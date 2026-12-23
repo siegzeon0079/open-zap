@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import html
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -15,6 +16,43 @@ from .plcopen import export_plcopen_xml
 from .svg_renderer import render_network_svg
 from .sysmac_migration import generate_sysmac_migration
 from .xref import build_xref
+
+
+_STYLE_TAG_RE = re.compile(r"(<style[^>]*>)(.*?)(</style>)", re.S | re.I)
+_CDATA_RE = re.compile(r"^\s*<!\[CDATA\[(.*?)\]\]>\s*$", re.S)
+
+
+def _scope_inline_svg_styles(svg_text: str, scope_selector: str) -> str:
+    """Prefix CSS selectors inside inline SVG <style> blocks with `scope_selector`."""
+
+    def _prefix_block(css_text: str) -> str:
+        out_lines: list[str] = []
+        for raw_line in css_text.splitlines():
+            stripped = raw_line.strip()
+            if not stripped or stripped.startswith("@") or "{" not in raw_line:
+                out_lines.append(raw_line)
+                continue
+            selector_part, rest = raw_line.split("{", 1)
+            selectors = [s.strip() for s in selector_part.split(",") if s.strip()]
+            if not selectors:
+                out_lines.append(raw_line)
+                continue
+            scoped = ", ".join(
+                s if s.startswith(scope_selector) else f"{scope_selector} {s}"
+                for s in selectors
+            )
+            out_lines.append(f"  {scoped} {{{rest}")
+        return "\n".join(out_lines)
+
+    def _replace_style(match: re.Match[str]) -> str:
+        open_tag, body, close_tag = match.group(1), match.group(2), match.group(3)
+        cdata_match = _CDATA_RE.match(body)
+        if cdata_match:
+            body = cdata_match.group(1)
+        scoped_css = _prefix_block(body)
+        return f"{open_tag}\n{scoped_css}\n{close_tag}"
+
+    return _STYLE_TAG_RE.sub(_replace_style, svg_text)
 
 
 def _esc(val: Any) -> str:
@@ -82,8 +120,8 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light") -> str
         if len(syms) > 16:
             chips_html += f'<span class="muted">+{len(syms) - 16} more</span>'
 
-        svg_light = render_network_svg(nw, theme="light")
-        svg_dark = render_network_svg(nw, theme="dark")
+        svg_light = _scope_inline_svg_styles(render_network_svg(nw, theme="light"), ".svg-light")
+        svg_dark = _scope_inline_svg_styles(render_network_svg(nw, theme="dark"), ".svg-dark")
 
         ladder_cards.append(
             f"""

@@ -94,6 +94,33 @@ def test_render_html_dossier_isa101_self_contained() -> None:
     assert not re.search(r'<link[^>]+href=["\']https?://', doc, re.I)
 
 
+def test_inline_svg_styles_are_scoped_per_theme() -> None:
+    project = {
+        "project_name": "ScopedSvgCell",
+        "metadata": {"tia_version": "V18"},
+        "networks": [
+            {
+                "index": 1,
+                "nid": "10",
+                "language": "LAD",
+                "elements": [
+                    {"uid": "1", "kind": "Part", "name": "Contact", "pins": {"operand": "StartBtn"}},
+                    {"uid": "2", "kind": "Part", "name": "Coil", "pins": {"operand": "MotorOut"}},
+                ],
+                "wires": [],
+                "operands": ["StartBtn", "MotorOut"],
+            }
+        ],
+    }
+
+    doc = render_html_dossier(project, theme="light")
+    assert ".svg-light .bg {" in doc
+    assert ".svg-dark .bg {" in doc
+    assert "\n  .bg {" not in doc
+    assert "\n.bg {" not in doc
+    assert "<![CDATA[" not in doc
+
+
 def test_cli_html_flag_writes_dossier(tmp_path: Path) -> None:
     zap = tmp_path / "cell.zap18"
     _write_synthetic_zap(zap, _synthetic_plf())
