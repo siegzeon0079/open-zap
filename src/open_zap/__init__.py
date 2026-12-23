@@ -11,15 +11,18 @@ from .linter import format_lint_report, lint_project
 from .plcopen import export_plcopen_xml, write_plcopen_xml
 from .svg_renderer import render_network_svg, render_project_svg, write_project_svgs
 from .sysmac_migration import generate_sysmac_migration, write_sysmac_migration
+from .xref import build_xref, format_xref_markdown
 
 __version__ = "0.2.0"
 
 __all__ = [
     "__version__",
+    "build_xref",
     "diff_projects",
     "export_plcopen_xml",
     "format_diff_markdown",
     "format_lint_report",
+    "format_xref_markdown",
     "generate_sysmac_migration",
     "lint_project",
     "parse_flgnets",

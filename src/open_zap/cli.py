@@ -12,6 +12,7 @@ from .diff import diff_projects, format_diff_markdown
 from .extractor import process_project
 from .linter import format_lint_report, lint_project
 from .sysmac_migration import write_sysmac_migration
+from .xref import build_xref, format_xref_markdown
 
 
 def _run_diff(argv: list[str]) -> int:
@@ -107,11 +108,47 @@ def _run_sysmac(argv: list[str]) -> int:
     return 0
 
 
+def _run_xref(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(
+        prog="open-zap xref",
+        description="Build offline tag cross-reference with Read/Write and dead-coil classification.",
+    )
+    parser.add_argument("archive", help="TIA Portal .zap*, .zip, project folder, or PEData.plf.")
+    parser.add_argument(
+        "--symbol",
+        default=None,
+        help="Optional case-insensitive substring filter for symbol names.",
+    )
+    parser.add_argument("--json", action="store_true", help="Output cross-reference as JSON.")
+    parser.add_argument("--output", "-o", help="Write cross-reference output to a file path.")
+    args = parser.parse_args(argv)
+
+    items = process_project(Path(args.archive), None)
+    xrefs = [build_xref(data) for data in items]
+    if args.json:
+        payload: Any = xrefs[0] if len(xrefs) == 1 else xrefs
+        if args.symbol:
+            needle = args.symbol.lower()
+            for x in xrefs:
+                x["symbols"] = {k: v for k, v in x["symbols"].items() if needle in k.lower()}
+        rendered = json.dumps(payload, indent=2, ensure_ascii=False)
+    else:
+        rendered = "\n\n---\n\n".join(format_xref_markdown(x, symbol_filter=args.symbol) for x in xrefs)
+
+    if args.output:
+        out_path = Path(args.output)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(rendered + "\n", encoding="utf-8")
+    else:
+        print(rendered)
+    return 0
+
+
 def _run_extract(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(
         prog="open-zap",
         description="Offline Siemens TIA Portal (.zap15-.zap21 / .ap* / PEData.plf) extractor.",
-        epilog="Subcommands: 'open-zap diff <old> <new>', 'open-zap lint <archive>', and 'open-zap sysmac <archive>'.",
+        epilog="Subcommands: 'open-zap diff <old> <new>', 'open-zap lint <archive>', 'open-zap xref <archive>', and 'open-zap sysmac <archive>'.",
     )
     parser.add_argument(
         "inputs",
@@ -143,6 +180,11 @@ def _run_extract(argv: list[str]) -> int:
         "--lint",
         action="store_true",
         help="Run static PLC lint rules (OZ001-OZ005) and print/save lint_report.txt.",
+    )
+    parser.add_argument(
+        "--xref",
+        action="store_true",
+        help="Build tag cross-reference and save xref.md and xref.json.",
     )
     parser.add_argument(
         "--sysmac",
@@ -182,6 +224,9 @@ def _run_extract(argv: list[str]) -> int:
             findings = lint_project(data) if args.lint else []
             if args.lint:
                 data["lint_findings"] = findings
+            xref_data = build_xref(data) if args.xref else None
+            if args.xref and xref_data is not None:
+                data["xref"] = xref_data
             results.append(data)
             if not args.json:
                 st = data["plf_stats"]
@@ -212,6 +257,17 @@ def _run_extract(argv: list[str]) -> int:
                         lint_txt = format_lint_report(findings)
                         (proj_dir / "lint_report.txt").write_text(lint_txt + "\n", encoding="utf-8")
                         print(f"  {lint_txt}")
+                    if args.xref and xref_data is not None:
+                        (proj_dir / "xref.md").write_text(format_xref_markdown(xref_data) + "\n", encoding="utf-8")
+                        (proj_dir / "xref.json").write_text(
+                            json.dumps(xref_data, indent=2, ensure_ascii=False) + "\n",
+                            encoding="utf-8",
+                        )
+                        print(
+                            f"  XRef: {xref_data['total_symbols']} symbols "
+                            f"({xref_data['internal_count']} internal, {xref_data['write_only_count']} write-only, "
+                            f"{xref_data['read_only_count']} read-only) -> {proj_dir / 'xref.md'}"
+                        )
                 elif args.lint:
                     print(f"  {format_lint_report(findings)}")
 
@@ -227,6 +283,8 @@ def main(argv: list[str] | None = None) -> int:
         return _run_diff(args_list[1:])
     if args_list and args_list[0] == "lint":
         return _run_lint(args_list[1:])
+    if args_list and args_list[0] == "xref":
+        return _run_xref(args_list[1:])
     if args_list and args_list[0] == "sysmac":
         return _run_sysmac(args_list[1:])
     return _run_extract(args_list)

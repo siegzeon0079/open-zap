@@ -30,12 +30,14 @@ Two complementary, read-only tools for inspecting Siemens TIA Portal projects.
     - `--svg`: write `svg/network_XX.svg` and combined `svg/ladder_all.svg` inside each project's output folder.
     - `--svg-theme {light,dark}`: select light (default) or dark SVG palette.
     - `--lint`: run static PLC lint rules (`OZ001`–`OZ005`) and write `lint_report.txt`.
+    - `--xref`: build a Read/Write tag cross-reference and write `xref.md` and `xref.json`.
     - `--sysmac`: generate a Sysmac Studio (Omron NJ/NX) migration pack (`sysmac/sysmac_program.st`, `local_variables.csv`, `global_variables.csv`, `sysmac_ladder_guide.md`, `migration_checklist.md`).
     - `--json`: print JSON summary to stdout.
     - `--no-write`: inspect only without writing output files.
-  - Semantic Diff, Static Linter, & Sysmac Migration:
+  - Semantic Diff, Static Linter, Tag Cross-Reference, & Sysmac Migration:
     - `open-zap diff <old_archive> <new_archive> [--json] [--output diff.md] [--exit-code]`
     - `open-zap lint <archive> [--json] [--strict]`
+    - `open-zap xref <archive> [--symbol <query>] [--json] [--output xref.md]`
     - `open-zap sysmac <archive> [--output ./sysmac_migration]`
 
 ### Static PLC Lint Rules (`OZ001`–`OZ005`)
