@@ -8,10 +8,13 @@ import zipfile
 from pathlib import Path
 
 from open_zap import (
+    LINT_RULES,
     diff_projects,
     format_diff_markdown,
     format_lint_report,
+    format_lint_sarif,
     lint_project,
+    write_lint_sarif,
 )
 from open_zap.cli import main as cli_main
 
@@ -241,3 +244,109 @@ def test_cli_diff_lint_and_extract_lint_flag(tmp_path: Path, capsys) -> None:
     assert rc_ext == 0
     assert (out_dir / "v1" / "lint_report.txt").is_file()
     _ = capsys.readouterr()
+
+
+def test_format_lint_sarif_schema_rules_and_sanitization(tmp_path: Path) -> None:
+    findings = [
+        {
+            "rule_id": "OZ001",
+            "severity": "ERROR",
+            "nid": "10",
+            "network_index": 3,
+            "symbol": "Q_Valve",
+            "message": "Duplicate coil",
+        },
+        {
+            "rule_id": "OZ002",
+            "severity": "WARNING",
+            "nid": "20",
+            "network_index": 4,
+            "symbol": "M_Latch",
+            "message": "Set/Reset imbalance",
+        },
+        {
+            "rule_id": "OZ005",
+            "severity": "INFO",
+            "nid": None,
+            "network_index": None,
+            "symbol": "Ref#99",
+            "message": "Unresolved ref",
+        },
+    ]
+
+    sarif = format_lint_sarif(findings, source_uri=r"C:\Users\Engineer\Projects\Cell1.zap18")
+    assert sarif["$schema"] == "https://json.schemastore.org/sarif-2.1.0.json"
+    assert sarif["version"] == "2.1.0"
+    run = sarif["runs"][0]
+    rules = run["tool"]["driver"]["rules"]
+    assert len(rules) == len(LINT_RULES) == 5
+    assert [r["id"] for r in rules] == ["OZ001", "OZ002", "OZ003", "OZ004", "OZ005"]
+
+    res = run["results"]
+    assert [r["level"] for r in res] == ["error", "warning", "note"]
+    loc0 = res[0]["locations"][0]
+    assert loc0["physicalLocation"]["artifactLocation"]["uri"] == "Cell1.zap18"
+    assert loc0["physicalLocation"]["region"]["startLine"] == 3
+    assert loc0["logicalLocations"][0]["name"] == "NW03 (NID:10)"
+    assert loc0["logicalLocations"][1]["name"] == "Q_Valve"
+
+    # Deterministic partialFingerprints
+    sarif_again = format_lint_sarif(findings, source_uri="/abs/posix/Cell1.zap18")
+    assert res[0]["partialFingerprints"]["openZapFindingId/v1"] == sarif_again["runs"][0]["results"][0]["partialFingerprints"]["openZapFindingId/v1"]
+    assert len(res[0]["partialFingerprints"]["openZapFindingId/v1"]) == 16
+
+    # Empty findings -> valid SARIF with results: []
+    empty_sarif = format_lint_sarif([])
+    assert empty_sarif["version"] == "2.1.0"
+    assert empty_sarif["runs"][0]["results"] == []
+
+    # write_lint_sarif writes UTF-8 JSON
+    out_file = write_lint_sarif(findings, tmp_path / "out.sarif", source_uri="Cell1.zap18")
+    assert out_file.is_file()
+    loaded = json.loads(out_file.read_text(encoding="utf-8"))
+    assert len(loaded["runs"][0]["results"]) == 3
+
+
+def test_cli_lint_sarif_and_json_compat(tmp_path: Path, capsys) -> None:
+    err_plf = b"""
+<IdentXmlPart>
+  <GlobalAccess><ID RID="1" N="Q_Out" S="Global"><CS><C NID="1" UID="1"/><C NID="2" UID="2"/></CS></ID></GlobalAccess>
+</IdentXmlPart>
+<FlgNet Lang="LAD">
+  <Parts><ORef UId="1" RefId="1"/><Part UId="10" Name="Coil"/></Parts>
+  <Wires><Wire UId="20"><Powerrail/><PCon UId="10" PinName="in"/></Wire><Wire UId="21"><OCon UId="1"/><PCon UId="10" PinName="operand"/></Wire></Wires>
+</FlgNet>
+<FlgNet Lang="LAD">
+  <Parts><ORef UId="2" RefId="1"/><Part UId="11" Name="Coil"/></Parts>
+  <Wires><Wire UId="22"><Powerrail/><PCon UId="11" PinName="in"/></Wire><Wire UId="23"><OCon UId="2"/><PCon UId="11" PinName="operand"/></Wire></Wires>
+</FlgNet>
+"""
+    clean_plf = b"""
+<IdentXmlPart>
+  <GlobalAccess><ID RID="1" N="Q_Clean" S="Global"><CS><C NID="1" UID="1"/></CS></ID></GlobalAccess>
+</IdentXmlPart>
+<FlgNet Lang="LAD">
+  <Parts><ORef UId="1" RefId="1"/><Part UId="10" Name="Coil"/></Parts>
+  <Wires><Wire UId="20"><Powerrail/><PCon UId="10" PinName="in"/></Wire><Wire UId="21"><OCon UId="1"/><PCon UId="10" PinName="operand"/></Wire></Wires>
+</FlgNet>
+"""
+    err_zap = tmp_path / "err.zap18"
+    clean_zap = tmp_path / "clean.zap18"
+    _write_synthetic_zap(err_zap, err_plf)
+    _write_synthetic_zap(clean_zap, clean_plf)
+
+    sarif_out = tmp_path / "open-zap.sarif"
+    assert cli_main(["lint", str(err_zap), "--format", "sarif", "-o", str(sarif_out)]) == 1
+    parsed = json.loads(sarif_out.read_text(encoding="utf-8"))
+    assert parsed["version"] == "2.1.0"
+    assert parsed["runs"][0]["results"][0]["ruleId"] == "OZ001"
+    assert parsed["runs"][0]["results"][0]["locations"][0]["physicalLocation"]["artifactLocation"]["uri"] == "err.zap18"
+
+    clean_sarif = tmp_path / "clean.sarif"
+    assert cli_main(["lint", str(clean_zap), "--format", "sarif", "-o", str(clean_sarif)]) == 0
+    assert json.loads(clean_sarif.read_text(encoding="utf-8"))["runs"][0]["results"] == []
+
+    # Backwards-compatible --json flag
+    assert cli_main(["lint", str(err_zap), "--json"]) == 1
+    json_stdout = json.loads(capsys.readouterr().out)
+    assert isinstance(json_stdout, list) and json_stdout[0]["rule_id"] == "OZ001"

@@ -11,7 +11,7 @@ from typing import Any
 from .diff import diff_projects, format_diff_markdown
 from .extractor import process_project
 from .html_dossier import write_html_dossier
-from .linter import format_lint_report, lint_project
+from .linter import format_lint_report, format_lint_sarif, lint_project
 from .sysmac_migration import write_sysmac_migration
 from .web_ui import serve_ui
 from .xref import build_xref, format_xref_markdown
@@ -59,8 +59,18 @@ def _run_lint(argv: list[str]) -> int:
         prog="open-zap lint",
         description="Static PLC Ladder Diagram linter (OZ001-OZ005).",
     )
-    parser.add_argument("archive", help="TIA Portal .zap*, .zip, project folder, or PEData.plf.")
-    parser.add_argument("--json", action="store_true", help="Output lint findings as JSON.")
+    parser.add_argument(
+        "archive",
+        help="TIA Portal .zap*, .zip, project folder, PEData.plf, or SimaticML .xml.",
+    )
+    parser.add_argument(
+        "--format",
+        choices=("text", "json", "sarif"),
+        default=None,
+        help="Output format: text (default), json, or sarif (SARIF 2.1.0).",
+    )
+    parser.add_argument("--json", action="store_true", help="Output lint findings as JSON (alias for --format json).")
+    parser.add_argument("--output", "-o", help="Write lint output to a file path.")
     parser.add_argument(
         "--strict",
         action="store_true",
@@ -68,15 +78,26 @@ def _run_lint(argv: list[str]) -> int:
     )
     args = parser.parse_args(argv)
 
+    fmt = args.format or ("json" if args.json else "text")
     items = process_project(Path(args.archive), None)
     all_findings: list[dict[str, Any]] = []
     for data in items:
         all_findings.extend(lint_project(data))
 
-    if args.json:
-        print(json.dumps(all_findings, indent=2, ensure_ascii=False))
+    if fmt == "sarif":
+        sarif_obj = format_lint_sarif(all_findings, source_uri=Path(args.archive).name)
+        rendered = json.dumps(sarif_obj, indent=2, ensure_ascii=False)
+    elif fmt == "json":
+        rendered = json.dumps(all_findings, indent=2, ensure_ascii=False)
     else:
-        print(format_lint_report(all_findings))
+        rendered = format_lint_report(all_findings)
+
+    if args.output:
+        out_path = Path(args.output)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(rendered + "\n", encoding="utf-8")
+    else:
+        print(rendered)
 
     has_error = any(f.get("severity") == "ERROR" for f in all_findings)
     has_warn = any(f.get("severity") == "WARNING" for f in all_findings)

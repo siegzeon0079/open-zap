@@ -5,7 +5,57 @@ for extracted open-zap TIA Portal projects.
 
 from __future__ import annotations
 
+import hashlib
+import json
+import ntpath
+from pathlib import Path
 from typing import Any
+
+_INFO_URI = "https://github.com/siegzeon0079/open-zap"
+_HELP_URI = f"{_INFO_URI}#static-plc-linter"
+
+LINT_RULES: list[dict[str, str]] = [
+    {
+        "id": "OZ001",
+        "name": "DuplicateCoilWrite",
+        "shortDescription": "Duplicate standard Coil writing to the same tag.",
+        "fullDescription": "Writing to the same tag from multiple standard Coil instructions causes last-rung-wins overwrites and unpredictable PLC output state.",
+        "defaultLevel": "error",
+        "helpUri": _HELP_URI,
+    },
+    {
+        "id": "OZ002",
+        "name": "SetResetImbalance",
+        "shortDescription": "Set/Reset coil imbalance (SCoil without RCoil or vice versa).",
+        "fullDescription": "A latched bit with only SCoil or only RCoil cannot be reliably cleared or set within the scanned LAD logic.",
+        "defaultLevel": "warning",
+        "helpUri": _HELP_URI,
+    },
+    {
+        "id": "OZ003",
+        "name": "UnguardedMotionCommand",
+        "shortDescription": "Motion command Execute pin has no gating operand.",
+        "fullDescription": "An MC_MOVE* or MC_HOME block with a missing or constant TRUE/1 Execute input can trigger unintended axis motion on PLC startup.",
+        "defaultLevel": "warning",
+        "helpUri": _HELP_URI,
+    },
+    {
+        "id": "OZ004",
+        "name": "DuplicateFbInstanceDb",
+        "shortDescription": "Duplicate FB instance DB reused across multiple call sites.",
+        "fullDescription": "Sharing a single instance DB across multiple FB calls corrupts internal state, edge triggers, and motion/timer status.",
+        "defaultLevel": "warning",
+        "helpUri": _HELP_URI,
+    },
+    {
+        "id": "OZ005",
+        "name": "UnresolvedSymbolicReference",
+        "shortDescription": "Unresolved symbol reference (Ref#...) in operand.",
+        "fullDescription": "An unresolved Ref# placeholder indicates a symbol reference that could not be mapped from IdentXmlPart metadata.",
+        "defaultLevel": "note",
+        "helpUri": _HELP_URI,
+    },
+]
 
 _STD_COIL_NAMES = {"coil", "ncoil", "pcoil"}
 _SET_COIL_NAMES = {"scoil", "setcoil"}
@@ -197,3 +247,113 @@ def format_lint_report(findings: list[dict[str, Any]]) -> str:
             loc += f" (NID:{f['nid']})"
         lines.append(f"  [{f['severity']}] {f['rule_id']} {loc} `{f['symbol']}`: {f['message']}")
     return "\n".join(lines)
+
+
+def _sanitize_source_uri(source_uri: str) -> str:
+    raw = (source_uri or "project").strip()
+    if not raw:
+        return "project"
+    # Strip Windows drive letters or POSIX leading slashes to keep URI portable.
+    if ntpath.splitdrive(raw)[0] or raw.startswith(("/", "\\")):
+        name = ntpath.basename(raw.rstrip("/\\"))
+        return name or "project"
+    return raw.replace("\\", "/").lstrip("/") or "project"
+
+
+def format_lint_sarif(
+    findings: list[dict[str, Any]],
+    *,
+    source_uri: str = "project",
+    tool_version: str | None = None,
+) -> dict[str, Any]:
+    """Format static PLC lint findings as a SARIF 2.1.0 dictionary."""
+    if tool_version is None:
+        from . import __version__
+
+        tool_version = __version__
+
+    artifact_uri = _sanitize_source_uri(source_uri)
+    level_map = {"ERROR": "error", "WARNING": "warning", "INFO": "note"}
+
+    rules = [
+        {
+            "id": r["id"],
+            "name": r["name"],
+            "shortDescription": {"text": r["shortDescription"]},
+            "fullDescription": {"text": r["fullDescription"]},
+            "defaultConfiguration": {"level": r["defaultLevel"]},
+            "helpUri": r["helpUri"],
+        }
+        for r in LINT_RULES
+    ]
+
+    results: list[dict[str, Any]] = []
+    for f in findings:
+        rule_id = str(f.get("rule_id") or "OZ005")
+        sev = str(f.get("severity") or "INFO").upper()
+        level = level_map.get(sev, "note")
+        nw_idx = f.get("network_index")
+        nid = f.get("nid")
+        symbol = str(f.get("symbol") or "")
+        start_line = max(1, int(nw_idx)) if isinstance(nw_idx, int) and nw_idx > 0 else 1
+
+        nw_label = f"NW{nw_idx:02d}" if isinstance(nw_idx, int) else "NW?"
+        if nid:
+            nw_label += f" (NID:{nid})"
+
+        fp_seed = f"{rule_id}|{symbol}|{nid if nid is not None else nw_idx}"
+        fp = hashlib.sha256(fp_seed.encode("utf-8")).hexdigest()[:16]
+
+        results.append(
+            {
+                "ruleId": rule_id,
+                "level": level,
+                "message": {"text": str(f.get("message") or "")},
+                "locations": [
+                    {
+                        "physicalLocation": {
+                            "artifactLocation": {"uri": artifact_uri},
+                            "region": {"startLine": start_line},
+                        },
+                        "logicalLocations": [
+                            {"name": nw_label, "kind": "network"},
+                            {"name": symbol or "<unknown>", "kind": "symbol"},
+                        ],
+                    }
+                ],
+                "partialFingerprints": {"openZapFindingId/v1": fp},
+            }
+        )
+
+    return {
+        "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+        "version": "2.1.0",
+        "runs": [
+            {
+                "tool": {
+                    "driver": {
+                        "name": "open-zap",
+                        "version": tool_version,
+                        "informationUri": _INFO_URI,
+                        "rules": rules,
+                    }
+                },
+                "results": results,
+            }
+        ],
+    }
+
+
+def write_lint_sarif(
+    findings: list[dict[str, Any]],
+    out_path: str | Path,
+    *,
+    source_uri: str = "project",
+    tool_version: str | None = None,
+) -> Path:
+    """Write SARIF 2.1.0 lint output to `out_path` and return the Path."""
+    target = Path(out_path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    sarif = format_lint_sarif(findings, source_uri=source_uri, tool_version=tool_version)
+    target.write_text(json.dumps(sarif, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    return target

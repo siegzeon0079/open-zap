@@ -8,7 +8,7 @@ from .extractor import (
     process_project,
 )
 from .html_dossier import render_html_dossier, write_html_dossier
-from .linter import format_lint_report, lint_project
+from .linter import LINT_RULES, format_lint_report, format_lint_sarif, lint_project, write_lint_sarif
 from .plcopen import export_plcopen_xml, write_plcopen_xml
 from .scl import decode_scl_source, parse_scl_sources
 from .simaticml import is_simaticml_xml, load_simaticml_project
@@ -20,12 +20,14 @@ __version__ = "0.2.0"
 
 __all__ = [
     "__version__",
+    "LINT_RULES",
     "build_xref",
     "decode_scl_source",
     "diff_projects",
     "export_plcopen_xml",
     "format_diff_markdown",
     "format_lint_report",
+    "format_lint_sarif",
     "format_xref_markdown",
     "generate_sysmac_migration",
     "is_simaticml_xml",
@@ -40,6 +42,7 @@ __all__ = [
     "render_network_svg",
     "render_project_svg",
     "write_html_dossier",
+    "write_lint_sarif",
     "write_plcopen_xml",
     "write_project_svgs",
     "write_sysmac_migration",
