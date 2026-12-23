@@ -7,6 +7,7 @@ from .extractor import (
     process_loaded_project,
     process_project,
 )
+from .html_dossier import render_html_dossier, write_html_dossier
 from .linter import format_lint_report, lint_project
 from .plcopen import export_plcopen_xml, write_plcopen_xml
 from .svg_renderer import render_network_svg, render_project_svg, write_project_svgs
@@ -29,8 +30,10 @@ __all__ = [
     "parse_ident_xml_parts",
     "process_loaded_project",
     "process_project",
+    "render_html_dossier",
     "render_network_svg",
     "render_project_svg",
+    "write_html_dossier",
     "write_plcopen_xml",
     "write_project_svgs",
     "write_sysmac_migration",

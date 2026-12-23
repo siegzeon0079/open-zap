@@ -10,8 +10,10 @@ from typing import Any
 
 from .diff import diff_projects, format_diff_markdown
 from .extractor import process_project
+from .html_dossier import write_html_dossier
 from .linter import format_lint_report, lint_project
 from .sysmac_migration import write_sysmac_migration
+from .web_ui import serve_ui
 from .xref import build_xref, format_xref_markdown
 
 
@@ -144,11 +146,39 @@ def _run_xref(argv: list[str]) -> int:
     return 0
 
 
+def _run_ui(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(
+        prog="open-zap ui",
+        description="Launch the localhost ISA-101 drag-and-drop browser GUI.",
+    )
+    parser.add_argument(
+        "archive",
+        nargs="?",
+        default=None,
+        help="Optional TIA Portal .zap*, .zip, project folder, or PEData.plf to pre-load.",
+    )
+    parser.add_argument(
+        "--port",
+        type=int,
+        default=8765,
+        help="Localhost port to bind (default: 8765).",
+    )
+    parser.add_argument(
+        "--no-browser",
+        action="store_true",
+        help="Do not automatically open the web browser on startup.",
+    )
+    args = parser.parse_args(argv)
+    init_path = Path(args.archive) if args.archive else None
+    serve_ui(init_path, port=args.port, open_browser=not args.no_browser)
+    return 0
+
+
 def _run_extract(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(
         prog="open-zap",
         description="Offline Siemens TIA Portal (.zap15-.zap21 / .ap* / PEData.plf) extractor.",
-        epilog="Subcommands: 'open-zap diff <old> <new>', 'open-zap lint <archive>', 'open-zap xref <archive>', and 'open-zap sysmac <archive>'.",
+        epilog="Subcommands: 'open-zap diff <old> <new>', 'open-zap lint <archive>', 'open-zap xref <archive>', 'open-zap sysmac <archive>', and 'open-zap ui [archive]'.",
     )
     parser.add_argument(
         "inputs",
@@ -185,6 +215,11 @@ def _run_extract(argv: list[str]) -> int:
         "--xref",
         action="store_true",
         help="Build tag cross-reference and save xref.md and xref.json.",
+    )
+    parser.add_argument(
+        "--html",
+        action="store_true",
+        help="Generate self-contained ISA-101 interactive HTML dossier (<out>/<project>/dossier.html).",
     )
     parser.add_argument(
         "--sysmac",
@@ -268,6 +303,9 @@ def _run_extract(argv: list[str]) -> int:
                             f"({xref_data['internal_count']} internal, {xref_data['write_only_count']} write-only, "
                             f"{xref_data['read_only_count']} read-only) -> {proj_dir / 'xref.md'}"
                         )
+                    if args.html:
+                        dossier_path = write_html_dossier(data, proj_dir / "dossier.html", theme=args.svg_theme)
+                        print(f"  HTML Dossier: {dossier_path}")
                 elif args.lint:
                     print(f"  {format_lint_report(findings)}")
 
@@ -287,6 +325,8 @@ def main(argv: list[str] | None = None) -> int:
         return _run_xref(args_list[1:])
     if args_list and args_list[0] == "sysmac":
         return _run_sysmac(args_list[1:])
+    if args_list and args_list[0] == "ui":
+        return _run_ui(args_list[1:])
     return _run_extract(args_list)
 
 

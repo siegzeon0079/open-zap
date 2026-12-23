@@ -1,0 +1,149 @@
+"""Synthetic tests for ISA-101 interactive HTML dossier (--html) and local UI (open-zap ui)."""
+
+from __future__ import annotations
+
+import json
+import re
+import threading
+import urllib.request
+import zipfile
+from pathlib import Path
+
+from open_zap import render_html_dossier
+from open_zap.cli import main as cli_main
+from open_zap.web_ui import create_ui_server
+
+
+def _synthetic_plf() -> bytes:
+    return b"""
+<IdentXmlPart>
+  <GlobalAccess><ID RID="1" N="BtnStart" S="Global"><CS><C NID="1" UID="1"/></CS></ID></GlobalAccess>
+  <GlobalAccess><ID RID="2" N="MotorRun" S="Global"><CS><C NID="1" UID="2"/></CS></ID></GlobalAccess>
+</IdentXmlPart>
+<FlgNet Lang="LAD">
+  <Parts>
+    <ORef UId="1" RefId="1"/><ORef UId="2" RefId="2"/>
+    <Part UId="10" Name="Contact"/>
+    <Part UId="11" Name="Coil"/>
+  </Parts>
+  <Wires>
+    <Wire UId="20"><Powerrail/><PCon UId="10" PinName="in"/></Wire>
+    <Wire UId="21"><OCon UId="1"/><PCon UId="10" PinName="operand"/></Wire>
+    <Wire UId="22"><PCon UId="10" PinName="out"/><PCon UId="11" PinName="in"/></Wire>
+    <Wire UId="23"><OCon UId="2"/><PCon UId="11" PinName="operand"/></Wire>
+  </Wires>
+</FlgNet>
+"""
+
+
+def _write_synthetic_zap(path: Path, plf_xml: bytes, ap_name: str = "Synth.ap18") -> None:
+    with zipfile.ZipFile(path, "w") as zf:
+        zf.writestr(ap_name, b"<Document><ProductName>TIA Portal</ProductName></Document>")
+        zf.writestr("System/PEData.plf", plf_xml)
+
+
+def test_render_html_dossier_isa101_self_contained() -> None:
+    project = {
+        "project_name": "DossierCell",
+        "metadata": {"tia_version": "V18"},
+        "hardware_mlfbs": ["6ES7 511-1TK01-0AB0"],
+        "technology_objects": {"types": ["TO_PositioningAxis"], "instances": ["Axis_1"]},
+        "hmi_inventory": {"has_hmi_runtime_file": False, "screens": ["MainScreen"], "widgets": []},
+        "networks": [
+            {
+                "index": 1,
+                "nid": "10",
+                "language": "LAD",
+                "elements": [
+                    {"uid": "1", "kind": "Part", "name": "Contact", "pins": {"operand": "StartBtn"}},
+                    {"uid": "2", "kind": "Part", "name": "Coil", "pins": {"operand": "MotorOut"}},
+                ],
+                "wires": [],
+                "operands": ["StartBtn", "MotorOut"],
+            },
+            {
+                "index": 2,
+                "nid": "20",
+                "language": "LAD",
+                "elements": [
+                    {"uid": "3", "kind": "Part", "name": "Coil", "pins": {"operand": "MotorOut"}},
+                    {"uid": "4", "kind": "Part", "name": "SCoil", "pins": {"operand": "OrphanLatch"}},
+                ],
+                "wires": [],
+                "operands": ["MotorOut", "OrphanLatch"],
+            },
+        ],
+    }
+
+    doc = render_html_dossier(project)
+    # ISA-101 color tokens
+    for token in ("#ECEEF2", "#1C2026", "#DC2626", "#D97706"):
+        assert token in doc
+
+    # Inline SVG, xref symbols, lint findings, Sysmac ST
+    assert "<svg" in doc
+    assert "StartBtn" in doc
+    assert "MotorOut" in doc
+    assert "OZ001" in doc
+    assert "OZ002" in doc
+    assert "sysmac_program.st" in doc
+    assert "plcopen.xml" in doc
+
+    # Zero external http(s) script/stylesheet links
+    assert not re.search(r'<script[^>]+src=["\']https?://', doc, re.I)
+    assert not re.search(r'<link[^>]+href=["\']https?://', doc, re.I)
+
+
+def test_cli_html_flag_writes_dossier(tmp_path: Path) -> None:
+    zap = tmp_path / "cell.zap18"
+    _write_synthetic_zap(zap, _synthetic_plf())
+    out_dir = tmp_path / "exports"
+    assert cli_main([str(zap), "--out", str(out_dir), "--html"]) == 0
+    dossier_path = out_dir / "cell" / "dossier.html"
+    assert dossier_path.is_file()
+    content = dossier_path.read_text(encoding="utf-8")
+    assert "#ECEEF2" in content
+    assert "BtnStart" in content
+
+
+def test_web_ui_server_inspect_and_download(tmp_path: Path) -> None:
+    zap = tmp_path / "ui_cell.zap18"
+    _write_synthetic_zap(zap, _synthetic_plf())
+    zap_bytes = zap.read_bytes()
+
+    server = create_ui_server(host="127.0.0.1", port=0)
+    port = server.server_address[1]
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        base = f"http://127.0.0.1:{port}"
+
+        # GET /
+        with urllib.request.urlopen(f"{base}/", timeout=5) as resp:
+            assert resp.status == 200
+            html_shell = resp.read().decode("utf-8")
+            assert "open-zap Local UI" in html_shell
+
+        # POST /api/inspect with raw archive bytes + X-Filename
+        req = urllib.request.Request(
+            f"{base}/api/inspect",
+            data=zap_bytes,
+            headers={"X-Filename": "ui_cell.zap18", "Content-Type": "application/octet-stream"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=5) as resp:
+            assert resp.status == 200
+            payload = json.loads(resp.read().decode("utf-8"))
+            assert payload["networks_count"] >= 1
+            assert payload["symbols_count"] == 2
+            assert "<svg" in payload["dossier_html"]
+
+        # GET /api/download/plcopen.xml
+        with urllib.request.urlopen(f"{base}/api/download/plcopen.xml", timeout=5) as resp:
+            assert resp.status == 200
+            xml_body = resp.read().decode("utf-8")
+            assert "http://www.plcopen.org/xml/tc6_0201" in xml_body
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
