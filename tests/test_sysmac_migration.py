@@ -1,0 +1,162 @@
+"""Synthetic tests for Sysmac Studio (Omron NJ/NX) Migration Pack generator."""
+
+from __future__ import annotations
+
+import csv
+import io
+import zipfile
+from pathlib import Path
+
+from open_zap import generate_sysmac_migration
+from open_zap.cli import main as cli_main
+
+
+def _build_synthetic_project() -> dict:
+    return {
+        "project_name": "ServoCell",
+        "metadata": {"tia_version": "V18"},
+        "hardware_mlfbs": ["6ES7 511-1TK01-0AB0", "6SL3 210-5FE10-4UF0"],
+        "technology_objects": {
+            "types": ["FBT.TO.PositioningAxis"],
+            "instances": ["PositioningAxis_1"],
+        },
+        "hmi_inventory": {"has_hmi_runtime_file": False, "screens": ["Screen_1"], "widgets": []},
+        "networks": [
+            # NW1: Parallel latch (StartBtn OR MotorLatched) AND NOT StopBtn -> MotorCoil, plus SCoil/RCoil
+            {
+                "index": 1,
+                "nid": "10",
+                "elements": [
+                    {"uid": "1", "kind": "Part", "name": "Contact", "instance": None, "pins": {"operand": "StartBtn"}, "negated": False, "negated_pins": []},
+                    {"uid": "2", "kind": "Part", "name": "Contact", "instance": None, "pins": {"operand": "MotorLatched"}, "negated": False, "negated_pins": []},
+                    {"uid": "3", "kind": "Part", "name": "O", "instance": None, "pins": {}},
+                    {"uid": "4", "kind": "Part", "name": "Contact", "instance": None, "pins": {"operand": "StopBtn"}, "negated": True, "negated_pins": ["operand"]},
+                    {"uid": "5", "kind": "Part", "name": "Coil", "instance": None, "pins": {"operand": "MotorLatched"}, "negated": False, "negated_pins": []},
+                    {"uid": "6", "kind": "Part", "name": "SCoil", "instance": None, "pins": {"operand": "RunLatch"}},
+                    {"uid": "7", "kind": "Part", "name": "RCoil", "instance": None, "pins": {"operand": "FaultLatch"}},
+                ],
+                "wires": [
+                    {"powerrail": True, "powerrail_links": [{"to_uid": "1", "to_pin": "in"}, {"to_uid": "2", "to_pin": "in"}], "pcon_links": []},
+                    {"powerrail": False, "powerrail_links": [], "pcon_links": [
+                        {"from_uid": "1", "from_pin": "out", "to_uid": "3", "to_pin": "in1"},
+                        {"from_uid": "2", "from_pin": "out", "to_uid": "3", "to_pin": "in2"},
+                        {"from_uid": "3", "from_pin": "out", "to_uid": "4", "to_pin": "in"},
+                        {"from_uid": "4", "from_pin": "out", "to_uid": "5", "to_pin": "in"},
+                        {"from_uid": "4", "from_pin": "out", "to_uid": "6", "to_pin": "in"},
+                        {"from_uid": "4", "from_pin": "out", "to_uid": "7", "to_pin": "in"},
+                    ]},
+                ],
+            },
+            # NW2: Move + SEL with dotted DB operand
+            {
+                "index": 2,
+                "nid": "20",
+                "elements": [
+                    {"uid": "10", "kind": "Part", "name": "Contact", "instance": None, "pins": {"operand": "DoCopy"}, "negated": False, "negated_pins": []},
+                    {"uid": "11", "kind": "Part", "name": "Move", "instance": None, "pins": {"in": "DB_calc.positionSD", "out1": "TargetPos"}, "pin_types": {"in": "REAL", "out1": "REAL"}},
+                    {"uid": "12", "kind": "Part", "name": "SEL", "instance": None, "pins": {"G": "UseFast", "IN0": "100.0", "IN1": "500.0", "OUT": "CmdVel"}, "pin_types": {"OUT": "REAL"}},
+                ],
+                "wires": [
+                    {"powerrail": True, "powerrail_links": [{"to_uid": "10", "to_pin": "in"}, {"to_uid": "12", "to_pin": "EN"}], "pcon_links": []},
+                    {"powerrail": False, "powerrail_links": [], "pcon_links": [{"from_uid": "10", "from_pin": "out", "to_uid": "11", "to_pin": "en"}]},
+                ],
+            },
+            # NW3: MC_POWER (ladder-wired Q_Power -> Enable) + MC_MOVEABSOLUTE (with Direction TODO)
+            {
+                "index": 3,
+                "nid": "30",
+                "elements": [
+                    {"uid": "20", "kind": "Part", "name": "Contact", "instance": None, "pins": {"operand": "Q_Power"}, "negated": False, "negated_pins": []},
+                    {"uid": "21", "kind": "Call", "name": "MC_POWER", "instance": "InstPower_DB", "pins": {"Axis": "PositioningAxis_1", "Status": "AxisReady"}},
+                    {"uid": "22", "kind": "Call", "name": "MC_MOVEABSOLUTE", "instance": "InstMoveAbs_DB", "pins": {"Axis": "PositioningAxis_1", "Execute": "StartMove", "Position": "DB_calc.positionSD", "Velocity": "CmdVel", "Direction": "1", "Done": "MoveDone"}},
+                ],
+                "wires": [
+                    {"powerrail": True, "powerrail_links": [{"to_uid": "20", "to_pin": "in"}, {"to_uid": "21", "to_pin": "EN"}, {"to_uid": "22", "to_pin": "EN"}], "pcon_links": []},
+                    {"powerrail": False, "powerrail_links": [], "pcon_links": [{"from_uid": "20", "from_pin": "out", "to_uid": "21", "to_pin": "Enable"}]},
+                ],
+            },
+        ],
+    }
+
+
+def test_sysmac_st_translation_and_sanitization() -> None:
+    proj = _build_synthetic_project()
+    pack = generate_sysmac_migration(proj)
+    st = pack["sysmac_program.st"]
+
+    # Parallel latch + NC contact
+    assert "(* Network 01 — NID: 10 *)" in st
+    assert "MotorLatched := (StartBtn OR MotorLatched) AND NOT StopBtn;" in st
+    assert "RunLatch := TRUE;" in st
+    assert "FaultLatch := FALSE;" in st
+
+    # Move + SEL + sanitized dotted DB identifier
+    assert "TargetPos := DB_calc_positionSD;" in st
+    assert "DB_calc.positionSD" not in st
+    assert "CmdVel := SEL(UseFast, 100.0, 500.0);" in st
+
+    # Omron Motion FBs + wired Enable + Direction TODO
+    assert "InstPower_DB(Enable := Q_Power, Axis := PositioningAxis_1, Status => AxisReady);" in st
+    assert "InstMoveAbs_DB(Axis := PositioningAxis_1, Execute := StartMove, Position := DB_calc_positionSD, Velocity := CmdVel, Direction := 1, Done => MoveDone);" in st
+    assert "(* TODO:" in st
+    assert "Direction" in st
+
+
+def test_sysmac_global_variables_csv_and_checklist() -> None:
+    proj = _build_synthetic_project()
+    pack = generate_sysmac_migration(proj)
+
+    rows = list(csv.DictReader(io.StringIO(pack["global_variables.csv"])))
+    by_name = {r["Name"]: r for r in rows}
+
+    assert "StartBtn" in by_name
+    assert by_name["StartBtn"]["DataType"] == "BOOL"
+    assert by_name["PositioningAxis_1"]["DataType"] == "_sAXIS_REF"
+    assert by_name["DB_calc_positionSD"]["DataType"] == "LREAL"
+    assert "DB_calc.positionSD" in by_name["DB_calc_positionSD"]["Comment"]
+    assert by_name["InstPower_DB"]["DataType"] == "MC_Power"
+    assert by_name["InstMoveAbs_DB"]["DataType"] == "MC_MoveAbsolute"
+
+    chk = pack["migration_checklist.md"]
+    assert "6ES7 511-1TK01-0AB0" in chk
+    assert "6SL3 210-5FE10-4UF0" in chk
+    assert "PositioningAxis_1" in chk
+    assert "Screen_1" in chk
+    assert "Direction" in chk
+
+
+def test_cli_sysmac_flag_and_subcommand(tmp_path: Path) -> None:
+    plf_xml = b"""
+<IdentXmlPart>
+  <GlobalAccess><ID RID="1" N="BtnRun" S="Global"><CS><C NID="1" UID="1"/></CS></ID></GlobalAccess>
+  <GlobalAccess><ID RID="2" N="OutLamp" S="Global"><CS><C NID="1" UID="2"/></CS></ID></GlobalAccess>
+</IdentXmlPart>
+<FlgNet Lang="LAD">
+  <Parts>
+    <ORef UId="1" RefId="1"/><ORef UId="2" RefId="2"/>
+    <Part UId="10" Name="Contact"/><Part UId="11" Name="Coil"/>
+  </Parts>
+  <Wires>
+    <Wire UId="20"><Powerrail/><PCon UId="10" PinName="in"/></Wire>
+    <Wire UId="21"><OCon UId="1"/><PCon UId="10" PinName="operand"/></Wire>
+    <Wire UId="22"><PCon UId="10" PinName="out"/><PCon UId="11" PinName="in"/></Wire>
+    <Wire UId="23"><OCon UId="2"/><PCon UId="11" PinName="operand"/></Wire>
+  </Wires>
+</FlgNet>
+"""
+    zap_path = tmp_path / "Mini.zap18"
+    with zipfile.ZipFile(zap_path, "w") as zf:
+        zf.writestr("Mini.ap18", b"<Document><ProductName>TIA Portal</ProductName></Document>")
+        zf.writestr("System/PEData.plf", plf_xml)
+
+    # 1. Default extract with --sysmac
+    ext_out = tmp_path / "ext"
+    assert cli_main([str(zap_path), "--out", str(ext_out), "--sysmac"]) == 0
+    for fname in ("sysmac_program.st", "global_variables.csv", "migration_checklist.md"):
+        assert (ext_out / "Mini" / "sysmac" / fname).is_file()
+
+    # 2. Dedicated open-zap sysmac subcommand
+    sub_out = tmp_path / "sysmac_only"
+    assert cli_main(["sysmac", str(zap_path), "--output", str(sub_out)]) == 0
+    for fname in ("sysmac_program.st", "global_variables.csv", "migration_checklist.md"):
+        assert (sub_out / fname).is_file()

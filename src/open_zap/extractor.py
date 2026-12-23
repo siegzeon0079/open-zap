@@ -817,9 +817,11 @@ def process_loaded_project(
     export_plcopen: bool = False,
     export_svg: bool = False,
     svg_theme: str = "light",
+    export_sysmac: bool = False,
 ) -> dict[str, Any]:
     from .plcopen import write_plcopen_xml
     from .svg_renderer import write_project_svgs
+    from .sysmac_migration import write_sysmac_migration
 
     plf: bytes = loaded["plf"]
     blobs, n_chunks = reconstruct_plf_blobs(plf)
@@ -875,6 +877,8 @@ def process_loaded_project(
             write_plcopen_xml(data, proj_dir / "plcopen.xml")
         if export_svg:
             write_project_svgs(data, proj_dir / "svg", theme=svg_theme)
+        if export_sysmac:
+            write_sysmac_migration(data, proj_dir / "sysmac")
 
     return data
 
@@ -886,6 +890,7 @@ def process_project(
     export_plcopen: bool = False,
     export_svg: bool = False,
     svg_theme: str = "light",
+    export_sysmac: bool = False,
 ) -> list[dict[str, Any]]:
     return [
         process_loaded_project(
@@ -894,6 +899,7 @@ def process_project(
             export_plcopen=export_plcopen,
             export_svg=export_svg,
             svg_theme=svg_theme,
+            export_sysmac=export_sysmac,
         )
         for item in load_project_inputs(input_path)
     ]

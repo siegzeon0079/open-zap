@@ -1,0 +1,461 @@
+"""
+sysmac_migration.py — Clean-room, zero-dependency Sysmac Studio (Omron NJ/NX)
+Migration Pack generator for extracted open-zap TIA Portal projects.
+"""
+
+from __future__ import annotations
+
+import csv
+import io
+import re
+from pathlib import Path
+from typing import Any
+
+_LITERAL_RE = re.compile(
+    r"^(?:TRUE|FALSE|[+-]?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|T#[^ ]+|TIME#[^ ]+|'.*'|\"[^\"]*\"|16#[0-9A-Fa-f_]+|2#[01_]+|8#[0-7_]+)$",
+    re.I,
+)
+
+_SYSMAC_MOTION_MAP: dict[str, str] = {
+    "MC_POWER": "MC_Power",
+    "MC_RESET": "MC_Reset",
+    "MC_HOME": "MC_Home",
+    "MC_MOVEABSOLUTE": "MC_MoveAbsolute",
+    "MC_MOVERELATIVE": "MC_MoveRelative",
+    "MC_MOVEVELOCITY": "MC_MoveVelocity",
+    "MC_STOP": "MC_Stop",
+    "MC_HALT": "MC_Stop",
+}
+
+_CONTACT_NAMES = {"contact", "pcontact", "ncontact", "nc_contact", "nocontact", "nccontact"}
+_COIL_NAMES = {"coil", "scoil", "rcoil", "setcoil", "resetcoil", "ncoil", "pcoil"}
+_OR_NAMES = {"o", "or"}
+
+_OUTPUT_PIN_RE = re.compile(r"^out\d*$", re.I)
+_OUTPUT_PIN_HINTS = {
+    "out",
+    "eno",
+    "q",
+    "q1",
+    "qv",
+    "et",
+    "done",
+    "busy",
+    "active",
+    "error",
+    "status",
+    "errorid",
+    "commandaborted",
+    "invelocity",
+    "inposition",
+    "output",
+    "ret_val",
+    "retval",
+}
+
+_LREAL_PINS = {
+    "position",
+    "distance",
+    "velocity",
+    "acceleration",
+    "deceleration",
+    "jerk",
+    "overv",
+    "overacc",
+    "overdec",
+}
+_DINT_PINS = {"direction", "buffermode", "mode", "stopmode", "donecode"}
+_BOOL_PINS = {
+    "en",
+    "eno",
+    "enable",
+    "execute",
+    "stop",
+    "halt",
+    "status",
+    "done",
+    "busy",
+    "active",
+    "error",
+    "commandaborted",
+    "invelocity",
+    "inposition",
+    "g",
+    "operand",
+}
+
+
+def _is_literal(sym: str) -> bool:
+    s = (sym or "").strip()
+    return bool(s and _LITERAL_RE.match(s))
+
+
+def _sanitize_ident(sym: str) -> str:
+    s = (sym or "").strip()
+    if not s or _is_literal(s):
+        return s
+    cleaned = re.sub(r"[^A-Za-z0-9_]", "_", s)
+    if cleaned and cleaned[0].isdigit():
+        cleaned = f"V_{cleaned}"
+    return cleaned or "UnnamedVar"
+
+
+def _is_negated(el: dict[str, Any]) -> bool:
+    neg_pins = {str(p).strip().lower() for p in (el.get("negated_pins") or [])}
+    name_low = (el.get("name") or "").strip().lower()
+    return (
+        bool(el.get("negated"))
+        or ("operand" in neg_pins)
+        or ("in" in neg_pins)
+        or name_low in ("nccontact", "nc_contact")
+    )
+
+
+def _primary_operand(el: dict[str, Any]) -> str:
+    pins = el.get("pins") or {}
+    for key in ("operand", "in", "bit", "Operand"):
+        if pins.get(key):
+            return str(pins[key]).strip()
+    for val in pins.values():
+        if val:
+            return str(val).strip()
+    return ""
+
+
+def _is_output_pin(pin_name: str) -> bool:
+    low = pin_name.strip().lower()
+    return low in _OUTPUT_PIN_HINTS or bool(_OUTPUT_PIN_RE.match(low))
+
+
+def _infer_var_type(pin_name: str, sym: str, siemens_dtype: str = "") -> str:
+    plow = pin_name.strip().lower()
+    dt_up = (siemens_dtype or "").strip().upper()
+    if plow == "axis" or "AXIS" in dt_up:
+        return "_sAXIS_REF"
+    if plow in _LREAL_PINS or dt_up in ("REAL", "LREAL"):
+        return "LREAL"
+    if plow in _DINT_PINS or dt_up in ("INT", "DINT", "UINT", "UDINT", "SINT", "USINT"):
+        return "DINT"
+    if plow in _BOOL_PINS or dt_up == "BOOL":
+        return "BOOL"
+    if _is_literal(sym):
+        return "LREAL" if "." in sym else "DINT"
+    return "BOOL"
+
+
+def _translate_network(
+    nw: dict[str, Any],
+    var_registry: dict[str, tuple[str, str]],
+    todo_items: list[str],
+) -> list[str]:
+    idx = int(nw.get("index") or 1)
+    nid = nw.get("nid")
+    hdr = f"(* Network {idx:02d}" + (f" — NID: {nid}" if nid else "") + " *)"
+    lines: list[str] = [hdr]
+
+    elements: list[dict[str, Any]] = nw.get("elements") or []
+    wires: list[dict[str, Any]] = nw.get("wires") or []
+    if not elements:
+        lines.append("(* Empty network *)")
+        return lines
+
+    el_by_uid = {str(el.get("uid", i)): el for i, el in enumerate(elements)}
+    powerrail_uids: set[str] = set()
+    in_links: dict[str, list[tuple[str, str, str]]] = {}
+
+    for w in wires:
+        for pr in w.get("powerrail_links") or []:
+            to_u = str(pr.get("to_uid", ""))
+            if to_u:
+                powerrail_uids.add(to_u)
+        for lnk in w.get("pcon_links") or []:
+            src_u = str(lnk.get("from_uid", ""))
+            src_p = str(lnk.get("from_pin") or "out")
+            dst_u = str(lnk.get("to_uid", ""))
+            dst_p = str(lnk.get("to_pin") or "in")
+            if src_u in el_by_uid and dst_u in el_by_uid:
+                in_links.setdefault(dst_u, []).append((src_u, src_p, dst_p))
+
+    def record_var(orig_sym: str, dtype: str, comment_override: str = "") -> str:
+        s = (orig_sym or "").strip()
+        if not s or _is_literal(s) or s.startswith("Ref#") or s.startswith("Inst#") or s.startswith("<"):
+            return _sanitize_ident(s)
+        ident = _sanitize_ident(s)
+        comment = comment_override or (f"Original Siemens tag: {s}" if ident != s else "")
+        if ident not in var_registry:
+            var_registry[ident] = (dtype, comment)
+        else:
+            prev_dt, prev_cmt = var_registry[ident]
+            # Prefer more specific types over fallback BOOL.
+            if prev_dt == "BOOL" and dtype != "BOOL":
+                prev_dt = dtype
+            if not prev_cmt and comment:
+                prev_cmt = comment
+            var_registry[ident] = (prev_dt, prev_cmt)
+        return ident
+
+    def expr_for(uid: str, visiting: set[str] | None = None) -> str:
+        vis = set(visiting or ())
+        if uid in vis or uid not in el_by_uid:
+            return "TRUE"
+        vis.add(uid)
+        el = el_by_uid[uid]
+        name_low = (el.get("name") or "").strip().lower()
+
+        if name_low in _OR_NAMES:
+            branches: list[str] = []
+            if uid in powerrail_uids:
+                branches.append("TRUE")
+            for src_u, _sp, _dp in in_links.get(uid, []):
+                branches.append(expr_for(src_u, vis))
+            if not branches:
+                return "TRUE"
+            if len(branches) == 1:
+                return branches[0]
+            wrapped = [f"({b})" if (" AND " in b or " OR " in b) else b for b in branches]
+            return " OR ".join(wrapped)
+
+        up_branches: list[str] = []
+        if uid in powerrail_uids:
+            up_branches.append("TRUE")
+        for src_u, _sp, dst_p in in_links.get(uid, []):
+            if dst_p.strip().lower() in ("en", "in"):
+                up_branches.append(expr_for(src_u, vis))
+        if not up_branches:
+            up = "TRUE"
+        elif len(up_branches) == 1:
+            up = up_branches[0]
+        else:
+            up = " OR ".join(f"({b})" if " AND " in b else b for b in up_branches)
+
+        if name_low in _CONTACT_NAMES and el.get("kind") != "Call":
+            raw_op = _primary_operand(el)
+            pin_dt = (el.get("pin_types") or {}).get("operand", "")
+            ident = record_var(raw_op, _infer_var_type("operand", raw_op, pin_dt)) if raw_op else "TRUE"
+            term = f"NOT {ident}" if _is_negated(el) else ident
+            if up == "TRUE":
+                return term
+            up_wrapped = f"({up})" if " OR " in up else up
+            return f"{up_wrapped} AND {term}"
+
+        return up
+
+    def upstream_en(uid: str) -> str:
+        ups = []
+        if uid in powerrail_uids:
+            ups.append("TRUE")
+        for src_u, _sp, dst_p in in_links.get(uid, []):
+            if dst_p.strip().lower() in ("en", "in"):
+                ups.append(expr_for(src_u))
+        if not ups:
+            return "TRUE"
+        if len(ups) == 1:
+            return ups[0]
+        return " OR ".join(f"({b})" if " AND " in b else b for b in ups)
+
+    for el in elements:
+        uid = str(el.get("uid", ""))
+        kind = el.get("kind", "Part")
+        name = (el.get("name") or "").strip()
+        name_low = name.lower()
+        pins = el.get("pins") or {}
+        pin_types = el.get("pin_types") or {}
+
+        if kind != "Call" and (name_low in _CONTACT_NAMES or name_low in _OR_NAMES):
+            # Register contact variable even if not terminal.
+            if name_low in _CONTACT_NAMES:
+                raw_op = _primary_operand(el)
+                if raw_op:
+                    record_var(raw_op, _infer_var_type("operand", raw_op, pin_types.get("operand", "")))
+            continue
+
+        if kind != "Call" and name_low in _COIL_NAMES:
+            raw_op = _primary_operand(el)
+            target = record_var(raw_op, "BOOL") if raw_op else "CoilOut"
+            en_expr = upstream_en(uid)
+            if name_low in ("scoil", "setcoil"):
+                lines.append(f"IF {en_expr} THEN")
+                lines.append(f"    {target} := TRUE;")
+                lines.append("END_IF;")
+            elif name_low in ("rcoil", "resetcoil"):
+                lines.append(f"IF {en_expr} THEN")
+                lines.append(f"    {target} := FALSE;")
+                lines.append("END_IF;")
+            elif _is_negated(el):
+                lines.append(f"{target} := NOT ({en_expr});")
+            else:
+                lines.append(f"{target} := {en_expr};")
+            continue
+
+        if kind != "Call" and name_low == "move":
+            en_expr = upstream_en(uid)
+            raw_in = str(pins.get("in") or pins.get("IN") or "0")
+            raw_out = str(pins.get("out1") or pins.get("OUT") or pins.get("out") or "OUT")
+            src_expr = record_var(raw_in, _infer_var_type("in", raw_in, pin_types.get("in", "")))
+            dst_expr = record_var(raw_out, _infer_var_type("out1", raw_out, pin_types.get("out1", "")))
+            if en_expr == "TRUE":
+                lines.append(f"{dst_expr} := {src_expr};")
+            else:
+                lines.append(f"IF {en_expr} THEN")
+                lines.append(f"    {dst_expr} := {src_expr};")
+                lines.append("END_IF;")
+            continue
+
+        if kind != "Call" and name_low == "sel":
+            en_expr = upstream_en(uid)
+            raw_g = str(pins.get("G") or pins.get("g") or en_expr)
+            raw_in0 = str(pins.get("IN0") or pins.get("in0") or "0")
+            raw_in1 = str(pins.get("IN1") or pins.get("in1") or "0")
+            raw_out = str(pins.get("OUT") or pins.get("out") or "OUT")
+            g_expr = record_var(raw_g, "BOOL") if raw_g != en_expr else en_expr
+            in0_expr = record_var(raw_in0, _infer_var_type("IN0", raw_in0, pin_types.get("IN0", "")))
+            in1_expr = record_var(raw_in1, _infer_var_type("IN1", raw_in1, pin_types.get("IN1", "")))
+            out_expr = record_var(raw_out, _infer_var_type("OUT", raw_out, pin_types.get("OUT", "")))
+            lines.append(f"{out_expr} := SEL({g_expr}, {in0_expr}, {in1_expr});")
+            continue
+
+        # FB / FC / Motion call
+        name_up = name.upper()
+        omron_fb = _SYSMAC_MOTION_MAP.get(name_up, name)
+        raw_inst = el.get("instance")
+        if raw_inst:
+            inst_ident = record_var(
+                str(raw_inst),
+                omron_fb if name_up in _SYSMAC_MOTION_MAP else name,
+                f"FB instance (Siemens: {name})",
+            )
+        else:
+            inst_ident = f"{omron_fb}_Inst_{uid}"
+
+        args_list: list[str] = []
+        wired_pin_names: set[str] = set()
+        for src_u, _sp, dst_p in in_links.get(uid, []):
+            if dst_p.strip().lower() == "en":
+                continue
+            wired_pin_names.add(dst_p)
+            args_list.append(f"{dst_p} := {expr_for(src_u)}")
+
+        has_direction_todo = False
+        for p_name, raw_val in pins.items():
+            if p_name.strip().lower() in ("en", "eno") or p_name in wired_pin_names:
+                continue
+            val_str = str(raw_val)
+            dt = _infer_var_type(p_name, val_str, pin_types.get(p_name, ""))
+            val_ident = record_var(val_str, dt)
+            if _is_output_pin(p_name):
+                args_list.append(f"{p_name} => {val_ident}")
+            else:
+                args_list.append(f"{p_name} := {val_ident}")
+            if name_up == "MC_MOVEABSOLUTE" and p_name.strip().lower() == "direction":
+                has_direction_todo = True
+
+        call_stmt = f"{inst_ident}({', '.join(args_list)});"
+        lines.append(call_stmt)
+
+        if has_direction_todo:
+            todo = f"NW{idx:02d}: Verify {inst_ident}.Direction enum mapping (_mcShortestWay / _mcPositiveDirection / _mcNegativeDirection)."
+            lines.append(f"(* TODO: {todo} *)")
+            todo_items.append(todo)
+        elif kind == "Call" and name_up not in _SYSMAC_MOTION_MAP:
+            todo = f"NW{idx:02d}: Map vendor FB '{name}' ({inst_ident}) to Sysmac Studio equivalent."
+            lines.append(f"(* TODO: {todo} *)")
+            todo_items.append(todo)
+
+    return lines
+
+
+def generate_sysmac_migration(project: dict[str, Any]) -> dict[str, str]:
+    """
+    Generate Sysmac Studio (Omron NJ/NX) migration pack artifacts:
+      - sysmac_program.st
+      - global_variables.csv
+      - migration_checklist.md
+    """
+    proj_name = project.get("project_name") or "ExtractedProject"
+    tia_ver = (project.get("metadata") or {}).get("tia_version") or "Unknown"
+
+    var_registry: dict[str, tuple[str, str]] = {}
+    todo_items: list[str] = []
+
+    # Seed Technology Object axes as _sAXIS_REF
+    to_instances: list[str] = (project.get("technology_objects") or {}).get("instances") or []
+    for to_name in to_instances:
+        ident = _sanitize_ident(to_name)
+        if "axis" in to_name.lower():
+            var_registry[ident] = ("_sAXIS_REF", f"Technology Object axis ({to_name})")
+
+    st_blocks: list[str] = [
+        f"(* Sysmac Studio (Omron NJ/NX) Migration ST — Project: {proj_name} (TIA {tia_ver}) *)",
+        "",
+    ]
+    for nw in project.get("networks") or []:
+        st_blocks.extend(_translate_network(nw, var_registry, todo_items))
+        st_blocks.append("")
+    sysmac_st = "\n".join(st_blocks).rstrip() + "\n"
+
+    # global_variables.csv
+    csv_buf = io.StringIO()
+    writer = csv.writer(csv_buf, lineterminator="\n")
+    writer.writerow(["Name", "DataType", "InitialValue", "AT", "Retain", "Constant", "NetworkPublish", "Comment"])
+    for vname in sorted(var_registry):
+        dtype, comment = var_registry[vname]
+        writer.writerow([vname, dtype, "", "", "False", "False", "DoNotPublish", comment])
+    global_csv = csv_buf.getvalue()
+
+    # migration_checklist.md
+    chk: list[str] = [
+        f"# Sysmac Studio Migration Checklist: {proj_name}",
+        "",
+        f"- **Source TIA Version:** {tia_ver}",
+        f"- **Networks Translated:** {len(project.get('networks') or [])}",
+        "",
+        "## Hardware MLFB Mapping",
+    ]
+    hw_list = project.get("hardware_mlfbs") or []
+    if hw_list:
+        for mlfb in hw_list:
+            chk.append(f"- [ ] `{mlfb}` -> Select equivalent Omron NJ/NX CPU, EtherCAT servo drive (1S / G5), or NX I/O slice.")
+    else:
+        chk.append("- *(No Siemens MLFBs detected)*")
+    chk.append("")
+
+    chk.append("## Technology Objects & Axis Settings")
+    if to_instances:
+        for to_inst in to_instances:
+            chk.append(f"- [ ] `{to_inst}` (`_sAXIS_REF`): configure EtherCAT node PDO mapping, gear ratio, lead screw pitch, homing mode, and software/hardware limits in Sysmac Axis Settings.")
+    else:
+        chk.append("- *(No Technology Objects detected)*")
+    chk.append("")
+
+    hmi_screens = (project.get("hmi_inventory") or {}).get("screens") or []
+    if hmi_screens:
+        chk.append("## HMI Screen Migration (WinCC -> NA Series)")
+        for scr in hmi_screens:
+            chk.append(f"- [ ] `{scr}` -> Recreate screen layout and tag bindings in Sysmac NA HMI.")
+        chk.append("")
+
+    chk.append("## Manual Review Items (`TODO`)")
+    if todo_items:
+        for item in todo_items:
+            chk.append(f"- [ ] {item}")
+    else:
+        chk.append("- *(No manual TODO items flagged)*")
+    chk.append("")
+
+    return {
+        "sysmac_program.st": sysmac_st,
+        "global_variables.csv": global_csv,
+        "migration_checklist.md": "\n".join(chk),
+    }
+
+
+def write_sysmac_migration(project: dict[str, Any], out_dir: Path) -> dict[str, Path]:
+    """Write all Sysmac Studio migration pack artifacts into `out_dir`."""
+    out_dir.mkdir(parents=True, exist_ok=True)
+    artifacts = generate_sysmac_migration(project)
+    written: dict[str, Path] = {}
+    for filename, content in artifacts.items():
+        target = out_dir / filename
+        target.write_text(content, encoding="utf-8")
+        written[filename] = target
+    return written

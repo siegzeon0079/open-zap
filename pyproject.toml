@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "open-zap"
-version = "0.1.0"
+version = "0.2.0"
 description = "Zero-dependency offline Siemens TIA Portal extractor and PLCopen TC6 XML 2.01 exporter"
 readme = "README.md"
 requires-python = ">=3.10"

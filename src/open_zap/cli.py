@@ -11,6 +11,7 @@ from typing import Any
 from .diff import diff_projects, format_diff_markdown
 from .extractor import process_project
 from .linter import format_lint_report, lint_project
+from .sysmac_migration import write_sysmac_migration
 
 
 def _run_diff(argv: list[str]) -> int:
@@ -81,11 +82,36 @@ def _run_lint(argv: list[str]) -> int:
     return 0
 
 
+def _run_sysmac(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(
+        prog="open-zap sysmac",
+        description="Generate Sysmac Studio (Omron NJ/NX) migration pack from a TIA Portal archive.",
+    )
+    parser.add_argument("archive", help="TIA Portal .zap*, .zip, project folder, or PEData.plf.")
+    parser.add_argument(
+        "--output",
+        "-o",
+        default="./sysmac_migration",
+        help="Output directory for sysmac_program.st, global_variables.csv, and migration_checklist.md.",
+    )
+    args = parser.parse_args(argv)
+
+    items = process_project(Path(args.archive), None)
+    out_base = Path(args.output)
+    for data in items:
+        target_dir = out_base / Path(data["out_slug"]) if len(items) > 1 else out_base
+        written = write_sysmac_migration(data, target_dir)
+        print(f"Sysmac Migration Pack written to: {target_dir}")
+        for name, fpath in written.items():
+            print(f"  - {name}: {fpath}")
+    return 0
+
+
 def _run_extract(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(
         prog="open-zap",
         description="Offline Siemens TIA Portal (.zap15-.zap21 / .ap* / PEData.plf) extractor.",
-        epilog="Subcommands: 'open-zap diff <old> <new>' and 'open-zap lint <archive>'.",
+        epilog="Subcommands: 'open-zap diff <old> <new>', 'open-zap lint <archive>', and 'open-zap sysmac <archive>'.",
     )
     parser.add_argument(
         "inputs",
@@ -119,6 +145,11 @@ def _run_extract(argv: list[str]) -> int:
         help="Run static PLC lint rules (OZ001-OZ005) and print/save lint_report.txt.",
     )
     parser.add_argument(
+        "--sysmac",
+        action="store_true",
+        help="Generate Sysmac Studio migration pack (<out>/<project>/sysmac/).",
+    )
+    parser.add_argument(
         "--json",
         action="store_true",
         help="Print JSON summary to stdout instead of human-readable console summary.",
@@ -142,6 +173,7 @@ def _run_extract(argv: list[str]) -> int:
                 export_plcopen=args.plcopen,
                 export_svg=args.svg,
                 svg_theme=args.svg_theme,
+                export_sysmac=args.sysmac,
             )
         except Exception as exc:
             print(f"[SKIP] {p}: {exc}", file=sys.stderr)
@@ -174,6 +206,8 @@ def _run_extract(argv: list[str]) -> int:
                         print(f"  PLCopen XML: {proj_dir / 'plcopen.xml'}")
                     if args.svg:
                         print(f"  SVG Ladder: {proj_dir / 'svg' / 'ladder_all.svg'}")
+                    if args.sysmac:
+                        print(f"  Sysmac Pack: {proj_dir / 'sysmac'}")
                     if args.lint:
                         lint_txt = format_lint_report(findings)
                         (proj_dir / "lint_report.txt").write_text(lint_txt + "\n", encoding="utf-8")
@@ -193,6 +227,8 @@ def main(argv: list[str] | None = None) -> int:
         return _run_diff(args_list[1:])
     if args_list and args_list[0] == "lint":
         return _run_lint(args_list[1:])
+    if args_list and args_list[0] == "sysmac":
+        return _run_sysmac(args_list[1:])
     return _run_extract(args_list)
 
 
