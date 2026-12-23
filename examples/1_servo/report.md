@@ -1,6 +1,6 @@
-# TIA Portal Offline Extract: Project1
+﻿# TIA Portal Offline Extract: Project1
 
-- **Source:** `Samples\1_servo.zap18`
+- **Source:** `1_servo.zap18`
 - **TIA Version:** V18 (`Project1.ap18`)
 - **PLF Stats:** `2,134,249` bytes | `165` logical blobs (`286` zlib chunks)
 - **LAD Extraction:** `10` `<FlgNet>` networks | `37/37` (100.0%) operands resolved

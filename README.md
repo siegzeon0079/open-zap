@@ -15,15 +15,25 @@ Two complementary, read-only tools for inspecting Siemens TIA Portal projects.
   - Hardware MLFB order numbers (CPU, SINAMICS drives, motors, ET 200SP modules, HMI panels — **TIA V10.5–V21**).
   - Technology Object inventory (`PositioningAxis`, `PID_Compact`, `High_Speed_Counter`, etc.).
   - WinCC HMI screen & widget inventory and watch-table tag addresses.
+- **Install (editable / CLI):**
+  ```bash
+  pip install -e .
+  ```
 - **Usage:**
   - Windows: drop archives next to `run_offline_extract.bat` and double-click (or drag-and-drop files onto it).
-  - CLI: `python tia_offline_extract.py project.zap18 --out ./offline_exports --plcopen --svg` (or `open-zap project.zap18 --out ./offline_exports --plcopen --svg --svg-theme dark` when installed).
+  - CLI (`open-zap` or `python -m open_zap` or `python tia_offline_extract.py`):
+    - `open-zap project.zap18 --out ./offline_exports --plcopen --svg`
+    - `python -m open_zap project.zap18 --out ./offline_exports --plcopen --svg --svg-theme dark`
+    - `python tia_offline_extract.py project.zap18 --out ./offline_exports`
   - Flags:
     - `--plcopen`: write `plcopen.xml` (IEC 61131-10 / PLCopen TC6 XML 2.01) inside each project's output folder.
     - `--svg`: write `svg/network_XX.svg` and combined `svg/ladder_all.svg` inside each project's output folder.
     - `--svg-theme {light,dark}`: select light (default) or dark SVG palette.
     - `--json`: print JSON summary to stdout.
     - `--no-write`: inspect only without writing output files.
+- **Curated Examples:**
+  - [`examples/1_servo/`](examples/1_servo/) — [`ladder_all.svg`](examples/1_servo/ladder_all.svg), [`plcopen.xml`](examples/1_servo/plcopen.xml), [`report.md`](examples/1_servo/report.md)
+  - [`examples/3_servos/`](examples/3_servos/) — [`ladder_all.svg`](examples/3_servos/ladder_all.svg), [`plcopen.xml`](examples/3_servos/plcopen.xml), [`report.md`](examples/3_servos/report.md)
 
 ## 2. Online TIA Portal V18 Openness USB Exporter (Full SimaticML)
 

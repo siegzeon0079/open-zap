@@ -119,7 +119,7 @@ def _load_from_zipfile(zf: zipfile.ZipFile, source_label: str, default_name: str
     names = zf.namelist()
     plf_files = [n for n in names if n.endswith("PEData.plf")]
     if plf_files:
-        ap_files = [n for n in names if re.search(r"\.ap\d+$", n, re.I)]
+        ap_files = [n for n in names if re.search(r"\.ap\d+(?:_\d+)?$", n, re.I)]
         rt_files = [n for n in names if n.endswith("RtData.plf")]
         return [
             {
@@ -134,7 +134,7 @@ def _load_from_zipfile(zf: zipfile.ZipFile, source_label: str, default_name: str
         ]
 
     # Check for nested .zap* or .zip archives inside a bundle zip
-    nested = [n for n in names if not n.endswith("/") and re.search(r"\.(?:zap\d+|zip)$", n, re.I)]
+    nested = [n for n in names if not n.endswith("/") and re.search(r"\.(?:zap\d+(?:_\d+)?|zip)$", n, re.I)]
     if nested:
         bundle_slug = safe_filename(default_name)
         loaded_list: list[dict[str, Any]] = []
@@ -168,7 +168,7 @@ def load_project_inputs(input_path: Path) -> list[dict[str, Any]]:
         plf_candidates = list(input_path.rglob("PEData.plf"))
         if not plf_candidates:
             raise FileNotFoundError(f"No PEData.plf found inside directory: {input_path}")
-        ap_candidates = [p for p in input_path.rglob("*.ap*") if re.search(r"\.ap\d+$", p.name, re.I)]
+        ap_candidates = [p for p in input_path.rglob("*.ap*") if re.search(r"\.ap\d+(?:_\d+)?$", p.name, re.I)]
         rt_candidates = list(input_path.rglob("RtData.plf"))
         return [
             {
@@ -206,9 +206,9 @@ def load_project_inputs(input_path: Path) -> list[dict[str, Any]]:
 def parse_ap_metadata(ap_file: str | None, ap_xml: bytes | None) -> dict[str, Any]:
     meta: dict[str, Any] = {"ap_file": ap_file, "tia_version": None, "products": []}
     if ap_file:
-        m = re.search(r"\.ap(\d+)$", ap_file, re.I)
+        m = re.search(r"\.ap(\d+(?:_\d+)?)$", ap_file, re.I)
         if m:
-            meta["tia_version"] = f"V{m.group(1)}"
+            meta["tia_version"] = f"V{m.group(1).replace('_', '.')}"
     if not ap_xml:
         return meta
     try:

@@ -1,6 +1,6 @@
-# TIA Portal Offline Extract: Motion_Control
+﻿# TIA Portal Offline Extract: Motion_Control
 
-- **Source:** `Samples\3_servos.zap18`
+- **Source:** `3_servos.zap18`
 - **TIA Version:** V18 (`Motion_Control.ap18`)
 - **PLF Stats:** `2,727,500` bytes | `206` logical blobs (`534` zlib chunks)
 - **LAD Extraction:** `10` `<FlgNet>` networks | `73/73` (100.0%) operands resolved

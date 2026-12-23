@@ -1,0 +1,202 @@
+"""Synthetic unit and integration tests for the core offline PLF extractor."""
+
+from __future__ import annotations
+
+import io
+import xml.etree.ElementTree as ET
+import zipfile
+import zlib
+from pathlib import Path
+
+from open_zap.cli import main as cli_main
+from open_zap.extractor import (
+    load_project_inputs,
+    parse_ap_metadata,
+    parse_flgnets,
+    parse_ident_xml_parts,
+    reconstruct_plf_blobs,
+)
+from open_zap.plcopen import TC6_NS
+
+
+def _encode_leb128(n: int) -> bytes:
+    out = bytearray()
+    while True:
+        byte = n & 0x7F
+        n >>= 7
+        if n:
+            out.append(byte | 0x80)
+        else:
+            out.append(byte)
+            break
+    return bytes(out)
+
+
+def _zlib_785e(payload: bytes) -> bytes:
+    comp = zlib.compress(payload, level=1)
+    assert comp[:2] == b"\x78\x5e" or comp[0] == 0x78
+    # Ensure exact 0x78 0x5E zlib header (level=1..5 on CPython uses 0x78 0x9C or 0x78 0x5E depending on window/level)
+    if comp[:2] != b"\x78\x5e":
+        # Re-encode with level=2/3 or explicit FLEVEL=1 (0x78 0x5E) + adjusted Adler/CMF-FLG
+        # Level 2-5 in zlib uses FLEVEL=1 (0x5E) when CMF=0x78.
+        for lvl in (2, 3, 4, 5, 1):
+            c = zlib.compress(payload, level=lvl)
+            if c[:2] == b"\x78\x5e":
+                return c
+    return comp
+
+
+def _build_plf_from_pages(pages: list[bytes]) -> bytes:
+    """Build a synthetic PEData.plf with LEB128-framed 0x78 0x5E zlib pages."""
+    buf = bytearray(b"PLF_HDR\x00\x01\x02")
+    for page in pages:
+        comp = _zlib_785e(page)
+        assert comp[:2] == b"\x78\x5e"
+        buf.extend(_encode_leb128(len(comp)))
+        buf.extend(comp)
+    buf.extend(b"\x00\x00PLF_END")
+    return bytes(buf)
+
+
+def _build_synthetic_zap_bytes(
+    *,
+    ap_name: str = "SynthProj.ap18",
+    project_name: str = "SynthProj",
+) -> bytes:
+    ident_page = b"""
+<IdentXmlPart>
+  <GlobalAccess>
+    <ID RID="50" N="WatchTag_Wrong" S="Global"><CS><C NID="-2147483648" UID="10"/></CS></ID>
+    <TD T="Elementary:BOOL"/>
+  </GlobalAccess>
+  <GlobalAccess>
+    <ID RID="50" N="OtherFB_Tag" S="Global"><CS><C NID="999" UID="10"/></CS></ID>
+    <TD T="Elementary:BOOL"/>
+  </GlobalAccess>
+  <GlobalAccess>
+    <ID RID="50" N="Actual_Start" S="Global"><CS><C NID="42" UID="10"/></CS></ID>
+    <TD T="Elementary:BOOL"/>
+  </GlobalAccess>
+  <StructuredTagAccess>
+    <ID RID="51" S="Global"><CS><C NID="42" UID="11"/></CS></ID>
+    <AO N="PID_Compact_1"/><AO N="Retain"/><AO N="CtrlParams"/><AO N="DeadZone"/>
+    <TD T="Elementary:REAL"/>
+  </StructuredTagAccess>
+  <SimpleAccess>
+    <ID RID="52" N="Done_Coil" S="Local"><CS><C NID="42" UID="12"/></CS></ID>
+    <TD T="Elementary:BOOL"/>
+  </SimpleAccess>
+</IdentXmlPart>
+"""
+    flg_page = b"""
+<FlgNet Lang="LAD">
+  <Parts>
+    <ORef UId="10" RefId="50"/>
+    <ORef UId="11" RefId="51"/>
+    <ORef UId="12" RefId="52"/>
+    <Part UId="20" Gate="Contact"/>
+    <Part UId="21" Gate="Move"/>
+    <Part UId="22" Gate="Coil"/>
+  </Parts>
+  <Wires>
+    <Wire UId="30"><Powerrail/><PCon UId="20" PinName="in"/></Wire>
+    <Wire UId="31"><OCon UId="10"/><PCon UId="20" PinName="operand"/></Wire>
+    <Wire UId="32"><PCon UId="20" PinName="out"/><PCon UId="21" PinName="en"/></Wire>
+    <Wire UId="33"><OCon UId="11"/><PCon UId="21" PinName="in"/></Wire>
+    <Wire UId="34"><PCon UId="21" PinName="eno"/><PCon UId="22" PinName="in"/></Wire>
+    <Wire UId="35"><OCon UId="12"/><PCon UId="22" PinName="operand"/></Wire>
+  </Wires>
+</FlgNet>
+"""
+    plf = _build_plf_from_pages([ident_page, flg_page])
+    ap_xml = f"<Document><ProductName>TIA Portal {project_name}</ProductName></Document>".encode("utf-8")
+
+    bio = io.BytesIO()
+    with zipfile.ZipFile(bio, "w") as zf:
+        zf.writestr(ap_name, ap_xml)
+        zf.writestr("System/PEData.plf", plf)
+    return bio.getvalue()
+
+
+def test_reconstruct_plf_blobs_multipage_chain() -> None:
+    p1 = b"<IdentXmlPart><GlobalAccess>" + b"A" * 120
+    p2 = b"<ID RID='1' N='Tag1'/></GlobalAccess></IdentXmlPart>"
+    plf = _build_plf_from_pages([p1, p2])
+
+    blobs, n_chunks = reconstruct_plf_blobs(plf)
+    assert n_chunks == 2
+    assert len(blobs) == 1
+    _offset, page_count, combined = blobs[0]
+    assert page_count == 2
+    assert combined == p1 + p2
+
+
+def test_rid_uid_nid_resolution_and_dotted_paths() -> None:
+    zap_bytes = _build_synthetic_zap_bytes()
+    with zipfile.ZipFile(io.BytesIO(zap_bytes), "r") as zf:
+        plf = zf.read("System/PEData.plf")
+
+    blobs, _ = reconstruct_plf_blobs(plf)
+    sources = [("RAW", plf)] + [(f"BLOB@{hex(s)}", d) for s, _, d in blobs]
+    by_rid, _ = parse_ident_xml_parts(sources)
+    networks, resolved, total = parse_flgnets(sources, by_rid)
+
+    assert resolved == total == 3
+    assert len(networks) == 1
+    nw = networks[0]
+    assert nw["nid"] == "42"
+
+    els = {el["uid"]: el for el in nw["elements"]}
+    # Watch-table NID -2147483648 and cross-FB NID 999 did NOT collide with NID 42
+    assert els["20"]["pins"]["operand"] == "Actual_Start"
+    # Multi-level <StructuredTagAccess> dotted path resolved
+    assert els["21"]["pins"]["in"] == "PID_Compact_1.Retain.CtrlParams.DeadZone"
+    assert els["22"]["pins"]["operand"] == "Done_Coil"
+
+
+def test_archive_loader_minor_version_and_nested_decoy_zip(tmp_path: Path) -> None:
+    # 1. Direct .zap15_1 with .ap15_1 inside
+    zap15_1 = tmp_path / "LineControl.zap15_1"
+    zap15_1.write_bytes(_build_synthetic_zap_bytes(ap_name="LineControl.ap15_1", project_name="LineControl"))
+
+    loaded = load_project_inputs(zap15_1)
+    assert len(loaded) == 1
+    meta = parse_ap_metadata(loaded[0]["ap_file"], loaded[0]["ap_xml"])
+    assert meta["tia_version"] == "V15.1"
+
+    # 2. Nested .zip bundle containing one valid .zap18 and one unrelated decoy .zip
+    decoy_bio = io.BytesIO()
+    with zipfile.ZipFile(decoy_bio, "w") as dzf:
+        dzf.writestr("readme.txt", b"not a TIA project")
+
+    bundle_path = tmp_path / "Bundle.zip"
+    with zipfile.ZipFile(bundle_path, "w") as bzf:
+        bzf.writestr("decoy.zip", decoy_bio.getvalue())
+        bzf.writestr("ServoDemo.zap18", _build_synthetic_zap_bytes(ap_name="ServoDemo.ap18", project_name="ServoDemo"))
+
+    bundle_loaded = load_project_inputs(bundle_path)
+    assert len(bundle_loaded) == 1
+    assert bundle_loaded[0]["project_name"] == "ServoDemo"
+    assert bundle_loaded[0]["out_slug"] == "Bundle/ServoDemo"
+
+
+def test_cli_end_to_end_plcopen_and_dark_svg(tmp_path: Path) -> None:
+    zap_path = tmp_path / "DemoServo.zap18"
+    zap_path.write_bytes(_build_synthetic_zap_bytes(ap_name="DemoServo.ap18", project_name="DemoServo"))
+    out_dir = tmp_path / "out"
+
+    rc = cli_main([str(zap_path), "--out", str(out_dir), "--plcopen", "--svg", "--svg-theme", "dark"])
+    assert rc == 0
+
+    proj_out = out_dir / "DemoServo"
+    plcopen_file = proj_out / "plcopen.xml"
+    svg_file = proj_out / "svg" / "ladder_all.svg"
+    assert plcopen_file.is_file()
+    assert svg_file.is_file()
+
+    plc_root = ET.parse(plcopen_file).getroot()
+    assert plc_root.tag == f"{{{TC6_NS}}}project"
+
+    svg_root = ET.parse(svg_file).getroot()
+    assert svg_root.tag == "{http://www.w3.org/2000/svg}svg"
+    assert "#0b1120" in svg_file.read_text(encoding="utf-8")

@@ -8,6 +8,8 @@ samples/
 # Generated exports
 exports/
 offline_exports/
+tia_offline_exports/
+open_zap_exports/
 
 # Python environments & caches
 .venv/
