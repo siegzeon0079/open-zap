@@ -386,3 +386,88 @@ def test_three_branch_parallel_latch_distinct_rows_and_vertical_merge() -> None:
                     assert not (lo_x < gx - 2.0 and hi_x > gx + 2.0), "Wire cuts across contact gap"
 
 
+def test_mc_power_wired_enable_pin_routes_to_own_pin_row() -> None:
+    """Regression: Powerrail->EN + Contact(Q_Power)->MC_POWER.Enable routes Enable to its own pin row."""
+    network = {
+        "index": 1,
+        "nid": "70",
+        "language": "LAD",
+        "elements": [
+            {
+                "uid": "10",
+                "kind": "Part",
+                "name": "Contact",
+                "instance": None,
+                "pins": {"operand": "Q_Power"},
+            },
+            {
+                "uid": "20",
+                "kind": "Call",
+                "name": "MC_POWER",
+                "instance": "MC_POWER_DB",
+                "pins": {"Axis": "PositioningAxis_1", "Status": "PowerStatus"},
+            },
+        ],
+        "wires": [
+            {"powerrail": True, "powerrail_links": [{"to_uid": "20", "to_pin": "EN"}], "pcon_links": []},
+            {"powerrail": True, "powerrail_links": [{"to_uid": "10", "to_pin": "in"}], "pcon_links": []},
+            {
+                "powerrail": False,
+                "powerrail_links": [],
+                "pcon_links": [{"from_uid": "10", "from_pin": "out", "to_uid": "20", "to_pin": "Enable"}],
+            },
+        ],
+    }
+    svg = render_network_svg(network, theme="light")
+    root = ET.fromstring(svg)
+    ns = {"svg": "http://www.w3.org/2000/svg"}
+
+    # a) MC_POWER box renders all three left pins (EN, Axis, Enable)
+    texts = [t for t in root.findall(".//svg:text", ns) if t.text]
+    by_text = {t.text: t for t in texts}
+    assert "EN" in by_text
+    assert "Axis" in by_text
+    assert "Enable" in by_text
+    assert "PositioningAxis_1" in by_text
+    assert "Q_Power" in by_text
+
+    # b) Q_Power's contact Y equals Enable pin's Y and differs from EN's Y
+    # Note: pin label text baseline is at py + 3.5; contact bars are centered at contact_y.
+    en_pin_y = float(by_text["EN"].attrib["y"]) - 3.5
+    enable_pin_y = float(by_text["Enable"].attrib["y"]) - 3.5
+    assert enable_pin_y > en_pin_y + 20.0
+
+    sym_bars = root.findall(".//svg:line[@class='sym']", ns)
+    assert len(sym_bars) == 2
+    contact_y = (float(sym_bars[0].attrib["y1"]) + float(sym_bars[0].attrib["y2"])) * 0.5
+    contact_gap_x = (float(sym_bars[0].attrib["x1"]) + float(sym_bars[1].attrib["x1"])) * 0.5
+    assert abs(contact_y - enable_pin_y) < 1.0
+    assert abs(contact_y - en_pin_y) > 20.0
+
+    # c) Powerrail -> EN wire stays at EN's Y and does not cross Q_Power's contact gap
+    rails = root.findall(".//svg:line[@class='rail']", ns)
+    left_rail_x = min(float(r.attrib["x1"]) for r in rails)
+    box = root.find(".//svg:rect[@class='fb-box']", ns)
+    assert box is not None
+    box_x = float(box.attrib["x"])
+
+    en_wires = [
+        ln
+        for ln in root.findall(".//svg:line[@class='wire']", ns)
+        if abs(float(ln.attrib["x1"]) - left_rail_x) < 1.0
+        and abs(float(ln.attrib["x2"]) - box_x) < 1.0
+    ]
+    assert len(en_wires) == 1
+    assert abs(float(en_wires[0].attrib["y1"]) - en_pin_y) < 1.0
+    assert abs(float(en_wires[0].attrib["y1"]) - contact_y) > 20.0
+
+    # Also verify no horizontal wire at contact_y cuts across Q_Power's gap
+    for ln in root.findall(".//svg:line[@class='wire']", ns):
+        x1, y1 = float(ln.attrib["x1"]), float(ln.attrib["y1"])
+        x2, y2 = float(ln.attrib["x2"]), float(ln.attrib["y2"])
+        if abs(y1 - y2) < 0.5 and abs(y1 - contact_y) < 2.0:
+            lo_x, hi_x = min(x1, x2), max(x1, x2)
+            assert not (lo_x < contact_gap_x - 2.0 and hi_x > contact_gap_x + 2.0)
+
+
+

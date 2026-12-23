@@ -158,7 +158,7 @@ def _primary_operand(el: dict[str, Any]) -> str:
 
 def _split_block_pins(
     el: dict[str, Any],
-    pcon_in_pins: set[str],
+    pcon_in_pins: list[str] | set[str],
     pcon_out_pins: set[str],
 ) -> tuple[list[tuple[str, str]], list[tuple[str, str]]]:
     pins: dict[str, str] = el.get("pins") or {}
@@ -166,13 +166,15 @@ def _split_block_pins(
     out_pins: list[tuple[str, str]] = []
     seen_in: set[str] = set()
     seen_out: set[str] = set()
+    wired_in_set = set(pcon_in_pins)
 
     # Always pin EN/en to left row 0.
     en_key = next((p for p in pcon_in_pins if p.strip().lower() == "en"), None)
     if en_key is None:
         en_key = next((p for p in pins if p.strip().lower() == "en"), None)
     if en_key is not None:
-        in_pins.append((en_key, str(pins.get(en_key, ""))))
+        val = "" if en_key in wired_in_set else str(pins.get(en_key, ""))
+        in_pins.append((en_key, val))
         seen_in.add(en_key)
     else:
         in_pins.append(("EN", ""))
@@ -196,7 +198,14 @@ def _split_block_pins(
             out_pins.append((p, str(val)))
             seen_out.add(p)
         else:
-            in_pins.append((p, str(val)))
+            # Omit static operand text when the pin is driven by a ladder wire.
+            in_pins.append((p, "" if p in wired_in_set else str(val)))
+            seen_in.add(p)
+
+    # Preserve ladder-wired non-EN input pins that have no static <OCon> operand.
+    for p in pcon_in_pins:
+        if p not in seen_in and p not in seen_out and not _is_output_pin(p, pcon_out_pins):
+            in_pins.append((p, ""))
             seen_in.add(p)
 
     for p in sorted(pcon_out_pins):
@@ -305,6 +314,17 @@ def _assign_rows(
     row_map: dict[str, int] = {}
     or_pr_row: dict[str, int] = {}
 
+    # Pre-reserve Powerrail -> Box.EN lanes so upstream contacts feeding non-EN
+    # pins (e.g. Contact -> MC_POWER.Enable) are placed on separate rows below EN.
+    for u in topo:
+        if kind_by_uid[u] == "block" and u in powerrail_uids and in_edges[u]:
+            cu = col_map.get(u, 0)
+            r = 0
+            while not lane_free(0, cu, r):
+                r += 1
+            row_map[u] = r
+            reserve_lane(0, cu, r)
+
     for u in topo:
         cu = col_map.get(u, 0)
         if kind_by_uid[u] == "or":
@@ -352,7 +372,7 @@ def _assign_rows(
 
 def _measure_node(
     el: dict[str, Any],
-    pcon_in_pins: set[str],
+    pcon_in_pins: list[str] | set[str],
     pcon_out_pins: set[str],
 ) -> dict[str, Any]:
     kind = _classify(el)
@@ -435,7 +455,7 @@ def _layout_network(network: dict[str, Any]) -> dict[str, Any]:
 
     powerrail_uids: set[str] = set()
     pcon_links: list[dict[str, Any]] = []
-    pcon_in_by_uid: dict[str, set[str]] = {}
+    pcon_in_by_uid: dict[str, list[str]] = {}
     pcon_out_by_uid: dict[str, set[str]] = {}
     incoming_edges: dict[str, list[tuple[str, str, str]]] = {}
 
@@ -451,7 +471,9 @@ def _layout_network(network: dict[str, Any]) -> dict[str, Any]:
             dst = str(lnk.get("to_uid", ""))
             dst_pin = str(lnk.get("to_pin") or "in")
             pcon_out_by_uid.setdefault(src, set()).add(src_pin)
-            pcon_in_by_uid.setdefault(dst, set()).add(dst_pin)
+            dst_list = pcon_in_by_uid.setdefault(dst, [])
+            if dst_pin not in dst_list:
+                dst_list.append(dst_pin)
             incoming_edges.setdefault(dst, []).append((src, src_pin, dst_pin))
 
     if not powerrail_uids and elements:
@@ -486,7 +508,7 @@ def _layout_network(network: dict[str, Any]) -> dict[str, Any]:
         u = str(el["uid"])
         c = col_map.get(u, 0)
         r = row_map.get(u, 0)
-        meta = _measure_node(el, pcon_in_by_uid.get(u, set()), pcon_out_by_uid.get(u, set()))
+        meta = _measure_node(el, pcon_in_by_uid.get(u, []), pcon_out_by_uid.get(u, set()))
         meta["uid"] = u
         meta["col"] = c
         meta["row"] = r
@@ -610,6 +632,10 @@ def _render_rung_svg(
             n["box_y"] = power_y - n["en_offset"]
             n["in_y"] = power_y
             n["out_y"] = power_y
+            n["in_pin_y"] = {
+                pin_name: n["box_y"] + _FB_HEADER_H + (i + 0.5) * _PIN_ROW_H
+                for i, (pin_name, _) in enumerate(n["in_pins"])
+            }
         elif n["kind"] == "or":
             n["x"] = cell_x + cell_w * 0.5
             n["in_y"] = power_y
@@ -634,6 +660,35 @@ def _render_rung_svg(
         if src_u in node_by_uid and dst_u in node_by_uid:
             out_links_by_uid.setdefault(src_u, []).append(lnk)
             in_links_by_uid.setdefault(dst_u, []).append(lnk)
+
+    # Align upstream branches feeding non-EN box pins to the exact destination pin Y
+    for n in nodes:
+        if n["kind"] != "block":
+            continue
+        pin_y_map: dict[str, float] = n.get("in_pin_y") or {}
+        for lnk in in_links_by_uid.get(n["uid"], []):
+            dst_pin = str(lnk.get("to_pin") or "in")
+            if dst_pin.strip().lower() == "en" or dst_pin not in pin_y_map:
+                continue
+            target_y = pin_y_map[dst_pin]
+            src_u = str(lnk.get("from_uid", ""))
+            src = node_by_uid.get(src_u)
+            if src is None or src["row"] == n["row"]:
+                continue
+            if len(out_links_by_uid.get(src_u, [])) == 1:
+                branch_row = src["row"]
+                cur = src
+                visited_b: set[str] = set()
+                while cur is not None and cur["uid"] not in visited_b and cur["row"] == branch_row:
+                    visited_b.add(cur["uid"])
+                    cur["in_y"] = target_y
+                    cur["out_y"] = target_y
+                    in_ls = in_links_by_uid.get(cur["uid"], [])
+                    if len(in_ls) == 1:
+                        prev_u = str(in_ls[0].get("from_uid", ""))
+                        cur = node_by_uid.get(prev_u)
+                    else:
+                        cur = None
 
     # Draw power rail -> node wires
     for u in sorted(powerrail_uids):
@@ -711,8 +766,13 @@ def _render_rung_svg(
             continue
         src = node_by_uid[src_u]
         dst = node_by_uid[dst_u]
+        dst_pin = str(lnk.get("to_pin") or "in")
         x1, y1 = src["right_x"], src["out_y"]
-        x2, y2 = dst["x"], dst["in_y"]
+        x2 = dst["x"]
+        if dst["kind"] == "block":
+            y2 = (dst.get("in_pin_y") or {}).get(dst_pin, dst["in_y"])
+        else:
+            y2 = dst["in_y"]
         if abs(y1 - y2) < 1.0:
             parts.append(f'  <line class="wire" x1="{x1:.1f}" y1="{y1:.1f}" x2="{x2:.1f}" y2="{y2:.1f}" />')
         else:
