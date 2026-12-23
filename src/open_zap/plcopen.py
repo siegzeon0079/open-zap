@@ -1,0 +1,583 @@
+"""
+plcopen.py — Zero-dependency PLCopen TC6 XML 2.01 (IEC 61131-10) exporter
+for extracted open-zap LAD networks.
+"""
+
+from __future__ import annotations
+
+import datetime as _dt
+import re
+import xml.etree.ElementTree as ET
+from collections import deque
+from pathlib import Path
+from typing import Any
+
+TC6_NS = "http://www.plcopen.org/xml/tc6_0201"
+
+# Standard IEC 61131-3 elementary types supported directly as <type><TYPE/></type>.
+_ELEMENTARY_TYPES: dict[str, str] = {
+    "BOOL": "BOOL",
+    "BYTE": "BYTE",
+    "WORD": "WORD",
+    "DWORD": "DWORD",
+    "LWORD": "LWORD",
+    "SINT": "SINT",
+    "INT": "INT",
+    "DINT": "DINT",
+    "LINT": "LINT",
+    "USINT": "USINT",
+    "UINT": "UINT",
+    "UDINT": "UDINT",
+    "ULINT": "ULINT",
+    "REAL": "REAL",
+    "LREAL": "LREAL",
+    "TIME": "TIME",
+    "DATE": "DATE",
+    "DT": "DT",
+    "DATE_AND_TIME": "DT",
+    "TOD": "TOD",
+    "TIME_OF_DAY": "TOD",
+    "STRING": "STRING",
+    "WSTRING": "WSTRING",
+}
+
+_CONTACT_NAMES = {"contact", "pcontact", "ncontact", "nc_contact", "nocontact", "nccontact"}
+_COIL_NAMES = {"coil", "scoil", "rcoil", "setcoil", "resetcoil", "ncoil", "pcoil"}
+_POWER_PINS = {"en", "in", "power", "pre", "req"}
+_OUTPUT_PIN_HINTS = {
+    "out",
+    "eno",
+    "q",
+    "q1",
+    "done",
+    "busy",
+    "active",
+    "error",
+    "status",
+    "errorid",
+    "commandaborted",
+    "output",
+    "ret_val",
+    "retval",
+}
+
+_LITERAL_RE = re.compile(
+    r"^(?:TRUE|FALSE|[+-]?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|T#[^ ]+|TIME#[^ ]+|'.*'|\"[^\"]*\"|16#[0-9A-Fa-f_]+|2#[01_]+|8#[0-7_]+)$",
+    re.I,
+)
+
+
+def _tag(name: str) -> str:
+    return f"{{{TC6_NS}}}{name}"
+
+
+def _is_literal_symbol(symbol: str, explicit_flag: bool = False) -> bool:
+    if explicit_flag:
+        return True
+    s = symbol.strip()
+    if not s or s.startswith("<") or s.startswith("Ref#"):
+        return False
+    return bool(_LITERAL_RE.match(s))
+
+
+def _is_external_operand(symbol: str, scope: str, watch_names: set[str]) -> bool:
+    if symbol in watch_names:
+        return True
+    if symbol.startswith("%"):
+        return True
+    sc = (scope or "").lower()
+    if "global" in sc or "extern" in sc:
+        return True
+    # Dotted DB/struct references (e.g., "DB_Axis.Enable") are treated as external.
+    if "." in symbol and not _is_literal_symbol(symbol):
+        return True
+    return False
+
+
+def _append_type(parent: ET.Element, data_type: str, default_type: str = "BOOL") -> None:
+    type_el = ET.SubElement(parent, _tag("type"))
+    cleaned = (data_type or "").strip()
+    if not cleaned:
+        ET.SubElement(type_el, _tag(default_type))
+        return
+    upper = cleaned.upper()
+    if upper in _ELEMENTARY_TYPES:
+        ET.SubElement(type_el, _tag(_ELEMENTARY_TYPES[upper]))
+    else:
+        ET.SubElement(type_el, _tag("derived"), {"name": cleaned})
+
+
+def _append_position(parent: ET.Element, x: int, y: int) -> None:
+    ET.SubElement(parent, _tag("position"), {"x": str(int(x)), "y": str(int(y))})
+
+
+def _append_connection_point_in(
+    parent: ET.Element,
+    connections: list[tuple[str, str | None]],
+) -> ET.Element:
+    cpi = ET.SubElement(parent, _tag("connectionPointIn"))
+    for ref_id, formal_param in connections:
+        attrs = {"refLocalId": str(ref_id)}
+        if formal_param:
+            attrs["formalParameter"] = formal_param
+        ET.SubElement(cpi, _tag("connection"), attrs)
+    return cpi
+
+
+def _classify_element(el: dict[str, Any]) -> str:
+    """Return 'contact', 'coil', or 'block' for an extracted network element."""
+    kind = el.get("kind", "Part")
+    name = (el.get("name") or "").strip().lower()
+    if kind == "Call":
+        return "block"
+    if name in _CONTACT_NAMES:
+        return "contact"
+    if name in _COIL_NAMES:
+        return "coil"
+    return "block"
+
+
+def _contact_attrs(el: dict[str, Any]) -> dict[str, str]:
+    name = (el.get("name") or "").strip().lower()
+    negated = bool(el.get("negated")) or ("operand" in el.get("negated_pins", [])) or ("in" in el.get("negated_pins", []))
+    if name == "nccontact" or name == "nc_contact":
+        negated = True
+    attrs: dict[str, str] = {"negated": "true" if negated else "false"}
+    if name == "pcontact":
+        attrs["edge"] = "rising"
+    elif name == "ncontact":
+        attrs["edge"] = "falling"
+    return attrs
+
+
+def _coil_attrs(el: dict[str, Any]) -> dict[str, str]:
+    name = (el.get("name") or "").strip().lower()
+    negated = bool(el.get("negated")) or ("operand" in el.get("negated_pins", [])) or ("in" in el.get("negated_pins", []))
+    attrs: dict[str, str] = {"negated": "true" if negated else "false"}
+    if name in ("scoil", "setcoil"):
+        attrs["storage"] = "set"
+    elif name in ("rcoil", "resetcoil"):
+        attrs["storage"] = "reset"
+    return attrs
+
+
+def _primary_operand(el: dict[str, Any]) -> str:
+    pins: dict[str, str] = el.get("pins") or {}
+    for key in ("operand", "in", "bit", "Operand"):
+        if key in pins and pins[key]:
+            return pins[key]
+    for val in pins.values():
+        if val:
+            return val
+    return ""
+
+
+def _guess_block_output_pins(el: dict[str, Any], pcon_out_pins: set[str]) -> list[str]:
+    out_pins: list[str] = []
+    seen: set[str] = set()
+    for p in pcon_out_pins:
+        if p and p not in seen:
+            out_pins.append(p)
+            seen.add(p)
+    for p in (el.get("pins") or {}):
+        if p.lower() in _OUTPUT_PIN_HINTS and p not in seen:
+            out_pins.append(p)
+            seen.add(p)
+    if not out_pins and el.get("kind") == "Call":
+        out_pins.append("ENO")
+    return out_pins
+
+
+def _compute_columns(
+    elements: list[dict[str, Any]],
+    powerrail_uids: set[str],
+    pcon_links: list[dict[str, Any]],
+) -> dict[str, int]:
+    """Compute deterministic left-to-right column index for each element in a network."""
+    uids = [str(el["uid"]) for el in elements]
+    uid_set = set(uids)
+    adj: dict[str, list[str]] = {u: [] for u in uids}
+    indeg: dict[str, int] = {u: 0 for u in uids}
+
+    for link in pcon_links:
+        src = str(link.get("from_uid", ""))
+        dst = str(link.get("to_uid", ""))
+        if src in uid_set and dst in uid_set and src != dst:
+            adj[src].append(dst)
+            indeg[dst] += 1
+
+    col: dict[str, int] = {}
+    queue: deque[str] = deque()
+    for u in uids:
+        if u in powerrail_uids or indeg[u] == 0:
+            col[u] = 1
+            queue.append(u)
+
+    visited_order: list[str] = []
+    while queue:
+        u = queue.popleft()
+        visited_order.append(u)
+        for v in adj[u]:
+            cand = col[u] + 1
+            if v not in col or cand > col[v]:
+                col[v] = cand
+            indeg[v] -= 1
+            if indeg[v] == 0:
+                queue.append(v)
+
+    # Handle cycles or disconnected nodes deterministically.
+    next_col = max(col.values(), default=0)
+    for u in uids:
+        if u not in col:
+            col[u] = max(1, next_col)
+    return col
+
+
+def _collect_variables(
+    data: dict[str, Any],
+) -> tuple[dict[str, str], dict[str, str]]:
+    """
+    Collect (local_vars, external_vars) mapping variable name -> IEC type name
+    from resolved network operands, pin types, FB instances, and watch tables.
+    """
+    watch_names = {t["name"] for t in data.get("tag_addresses", []) if t.get("name")}
+    local_vars: dict[str, str] = {}
+    external_vars: dict[str, str] = {}
+
+    def record(name: str, dtype: str, scope: str = "", is_literal: bool = False, default_type: str = "BOOL") -> None:
+        sym = (name or "").strip()
+        if not sym or sym.startswith("<") or sym.startswith("Ref#") or sym.startswith("Inst#"):
+            return
+        if _is_literal_symbol(sym, is_literal):
+            return
+        resolved_type = (dtype or "").strip() or default_type
+        if _is_external_operand(sym, scope, watch_names):
+            if sym not in external_vars or (external_vars[sym] == "BOOL" and resolved_type != "BOOL"):
+                external_vars[sym] = resolved_type
+        else:
+            if sym not in local_vars or (local_vars[sym] == "BOOL" and resolved_type != "BOOL"):
+                local_vars[sym] = resolved_type
+
+    for nw in data.get("networks", []):
+        for od in nw.get("operand_details", []):
+            record(
+                od.get("symbol", ""),
+                od.get("data_type", ""),
+                scope=od.get("scope", ""),
+                is_literal=bool(od.get("is_literal")),
+                default_type="BOOL",
+            )
+        for el in nw.get("elements", []):
+            kind = _classify_element(el)
+            inst = el.get("instance")
+            if inst and not str(inst).startswith("Inst#"):
+                call_type = el.get("name") or "FB"
+                if inst not in local_vars:
+                    local_vars[inst] = call_type
+            pin_types: dict[str, str] = el.get("pin_types") or {}
+            for pin_name, sym in (el.get("pins") or {}).items():
+                dtype = pin_types.get(pin_name, "")
+                default_t = "BOOL" if kind in ("contact", "coil") else "ANY"
+                if default_t == "ANY" and not dtype:
+                    dtype = "BOOL"
+                record(sym, dtype, default_type="BOOL")
+
+    # Include watch-table tags in externalVars if not already declared.
+    for tag in data.get("tag_addresses", []):
+        tname = (tag.get("name") or "").strip()
+        if tname and tname not in external_vars and tname not in local_vars:
+            external_vars[tname] = "BOOL"
+
+    return local_vars, external_vars
+
+
+def build_plcopen_tree(
+    data: dict[str, Any],
+    *,
+    product_version: str = "0.1.0",
+    pou_name: str = "Extracted_LAD",
+    creation_datetime: str | None = None,
+) -> ET.ElementTree:
+    """Build an ElementTree representing a PLCopen TC6 XML 2.01 project."""
+    ET.register_namespace("", TC6_NS)
+
+    project_name = data.get("project_name") or "open_zap_project"
+    ts = creation_datetime or _dt.datetime.now(_dt.timezone.utc).replace(microsecond=0).isoformat()
+
+    root = ET.Element(_tag("project"))
+
+    ET.SubElement(
+        root,
+        _tag("fileHeader"),
+        {
+            "companyName": "open-zap",
+            "productName": "open-zap",
+            "productVersion": product_version,
+            "creationDateTime": ts,
+        },
+    )
+
+    content_header = ET.SubElement(root, _tag("contentHeader"), {"name": project_name})
+    coord_info = ET.SubElement(content_header, _tag("coordinateInfo"))
+    for lang in ("fbd", "ld", "sfc"):
+        lang_el = ET.SubElement(coord_info, _tag(lang))
+        ET.SubElement(lang_el, _tag("scaling"), {"x": "1", "y": "1"})
+
+    types_el = ET.SubElement(root, _tag("types"))
+    ET.SubElement(types_el, _tag("dataTypes"))
+    pous_el = ET.SubElement(types_el, _tag("pous"))
+    pou_el = ET.SubElement(pous_el, _tag("pou"), {"name": pou_name, "pouType": "program"})
+
+    # Interface variables
+    iface_el = ET.SubElement(pou_el, _tag("interface"))
+    local_vars, external_vars = _collect_variables(data)
+    if local_vars:
+        lv_el = ET.SubElement(iface_el, _tag("localVars"))
+        for vname, vtype in sorted(local_vars.items()):
+            var_el = ET.SubElement(lv_el, _tag("variable"), {"name": vname})
+            _append_type(var_el, vtype)
+    if external_vars:
+        ev_el = ET.SubElement(iface_el, _tag("externalVars"))
+        for vname, vtype in sorted(external_vars.items()):
+            var_el = ET.SubElement(ev_el, _tag("variable"), {"name": vname})
+            _append_type(var_el, vtype)
+
+    # Body -> LD
+    body_el = ET.SubElement(pou_el, _tag("body"))
+    ld_el = ET.SubElement(body_el, _tag("LD"))
+
+    next_local_id = 1
+
+    def alloc_id() -> str:
+        nonlocal next_local_id
+        val = str(next_local_id)
+        next_local_id += 1
+        return val
+
+    dx = 160
+    dy_pin = 40
+    y_cursor = 60
+
+    for nw in data.get("networks", []):
+        elements: list[dict[str, Any]] = nw.get("elements") or []
+        wires: list[dict[str, Any]] = nw.get("wires") or []
+
+        if not elements:
+            continue
+
+        # Aggregate wire links
+        powerrail_uids: set[str] = set()
+        pcon_links: list[dict[str, Any]] = []
+        pcon_incoming: dict[str, list[tuple[str, str, str, bool]]] = {}
+        pcon_outgoing_pins: dict[str, set[str]] = {}
+
+        for w in wires:
+            for pr in w.get("powerrail_links", []):
+                to_uid = str(pr.get("to_uid", ""))
+                if to_uid:
+                    powerrail_uids.add(to_uid)
+            for link in w.get("pcon_links", []):
+                pcon_links.append(link)
+                src_uid = str(link.get("from_uid", ""))
+                src_pin = str(link.get("from_pin") or "out")
+                dst_uid = str(link.get("to_uid", ""))
+                dst_pin = str(link.get("to_pin") or "in")
+                neg = bool(link.get("negated"))
+                pcon_incoming.setdefault(dst_uid, []).append((src_uid, src_pin, dst_pin, neg))
+                pcon_outgoing_pins.setdefault(src_uid, set()).add(src_pin)
+
+        # If no explicit powerrail wire was recorded, connect root elements to left rail.
+        if not powerrail_uids:
+            has_in = set(pcon_incoming.keys())
+            for el in elements:
+                uid = str(el["uid"])
+                if uid not in has_in:
+                    powerrail_uids.add(uid)
+
+        col_map = _compute_columns(elements, powerrail_uids, pcon_links)
+        max_col = max(col_map.values(), default=1)
+
+        # Assign localIds up front so forward/cross links resolve cleanly.
+        uid_to_local_id: dict[str, str] = {}
+        left_rail_id = alloc_id()
+        for el in elements:
+            uid_to_local_id[str(el["uid"])] = alloc_id()
+
+        # Assign deterministic row positions within each column.
+        col_row_counter: dict[int, int] = {}
+        elem_pos: dict[str, tuple[int, int]] = {}
+        elem_height_rows = 1
+        for el in elements:
+            uid = str(el["uid"])
+            c = col_map.get(uid, 1)
+            r = col_row_counter.get(c, 0)
+            col_row_counter[c] = r + 1
+            x = c * dx
+            y = y_cursor + r * 80
+            elem_pos[uid] = (x, y)
+            pin_count = len(el.get("pins") or {})
+            if _classify_element(el) == "block" and pin_count > 1:
+                elem_height_rows = max(elem_height_rows, pin_count)
+                col_row_counter[c] = r + max(1, (pin_count + 1) // 2)
+
+        # Left power rail
+        lpr = ET.SubElement(ld_el, _tag("leftPowerRail"), {"localId": left_rail_id})
+        _append_position(lpr, 0, y_cursor)
+        ET.SubElement(lpr, _tag("connectionPointOut"))
+
+        coil_local_ids: list[str] = []
+        has_outgoing_uid = set(pcon_outgoing_pins.keys())
+
+        for el in elements:
+            uid = str(el["uid"])
+            lid = uid_to_local_id[uid]
+            kind = _classify_element(el)
+            x, y = elem_pos[uid]
+
+            # Build power/data incoming connection list
+            incoming_all = pcon_incoming.get(uid, [])
+            incoming_power: list[tuple[str, str | None]] = []
+            if uid in powerrail_uids:
+                incoming_power.append((left_rail_id, None))
+            for src_uid, src_pin, dst_pin, _neg in incoming_all:
+                if src_uid in uid_to_local_id and (kind != "block" or dst_pin.lower() in _POWER_PINS):
+                    fp = src_pin if src_pin and src_pin.lower() not in ("out",) else None
+                    incoming_power.append((uid_to_local_id[src_uid], fp))
+
+            if kind == "contact":
+                attrs = {"localId": lid, **_contact_attrs(el)}
+                c_el = ET.SubElement(ld_el, _tag("contact"), attrs)
+                _append_position(c_el, x, y)
+                _append_connection_point_in(c_el, incoming_power)
+                ET.SubElement(c_el, _tag("connectionPointOut"))
+                var_el = ET.SubElement(c_el, _tag("variable"))
+                var_el.text = _primary_operand(el)
+
+            elif kind == "coil":
+                attrs = {"localId": lid, **_coil_attrs(el)}
+                c_el = ET.SubElement(ld_el, _tag("coil"), attrs)
+                _append_position(c_el, x, y)
+                _append_connection_point_in(c_el, incoming_power)
+                ET.SubElement(c_el, _tag("connectionPointOut"))
+                var_el = ET.SubElement(c_el, _tag("variable"))
+                var_el.text = _primary_operand(el)
+                coil_local_ids.append(lid)
+
+            else:
+                type_name = el.get("name") or "Block"
+                blk_attrs = {"localId": lid, "typeName": type_name}
+                if el.get("instance"):
+                    blk_attrs["instanceName"] = str(el["instance"])
+                blk_el = ET.SubElement(ld_el, _tag("block"), blk_attrs)
+                _append_position(blk_el, x, y)
+
+                pins: dict[str, str] = el.get("pins") or {}
+                out_pins = _guess_block_output_pins(el, pcon_outgoing_pins.get(uid, set()))
+                out_pin_set = set(out_pins)
+
+                # Create <inVariable> nodes for operand-bound input pins
+                in_pin_conns: dict[str, list[tuple[str, str | None]]] = {}
+                for src_uid, src_pin, dst_pin, _neg in incoming_all:
+                    if src_uid in uid_to_local_id:
+                        fp = src_pin if src_pin and src_pin.lower() not in ("out",) else None
+                        in_pin_conns.setdefault(dst_pin, []).append((uid_to_local_id[src_uid], fp))
+
+                if uid in powerrail_uids and "EN" not in in_pin_conns and "en" not in {k.lower() for k in in_pin_conns}:
+                    in_pin_conns.setdefault("EN", []).append((left_rail_id, None))
+
+                in_var_idx = 0
+                for pin_name, sym in pins.items():
+                    if pin_name in out_pin_set:
+                        continue
+                    iv_id = alloc_id()
+                    iv_el = ET.SubElement(ld_el, _tag("inVariable"), {"localId": iv_id, "negated": "false"})
+                    _append_position(iv_el, max(20, x - 90), y + in_var_idx * dy_pin)
+                    ET.SubElement(iv_el, _tag("connectionPointOut"))
+                    expr_el = ET.SubElement(iv_el, _tag("expression"))
+                    expr_el.text = sym
+                    in_pin_conns.setdefault(pin_name, []).append((iv_id, None))
+                    in_var_idx += 1
+
+                # <inputVariables>
+                if in_pin_conns:
+                    ivars_el = ET.SubElement(blk_el, _tag("inputVariables"))
+                    for pin_name, conns in in_pin_conns.items():
+                        v_el = ET.SubElement(ivars_el, _tag("variable"), {"formalParameter": pin_name})
+                        _append_connection_point_in(v_el, conns)
+
+                # <outputVariables> + <outVariable> nodes for operand-bound output pins
+                if out_pins:
+                    ovars_el = ET.SubElement(blk_el, _tag("outputVariables"))
+                    out_var_idx = 0
+                    for pin_name in out_pins:
+                        v_el = ET.SubElement(ovars_el, _tag("variable"), {"formalParameter": pin_name})
+                        ET.SubElement(v_el, _tag("connectionPointOut"))
+                        sym = pins.get(pin_name)
+                        if sym:
+                            ov_id = alloc_id()
+                            ov_el = ET.SubElement(ld_el, _tag("outVariable"), {"localId": ov_id, "negated": "false"})
+                            _append_position(ov_el, x + 120, y + out_var_idx * dy_pin)
+                            _append_connection_point_in(ov_el, [(lid, pin_name)])
+                            expr_el = ET.SubElement(ov_el, _tag("expression"))
+                            expr_el.text = sym
+                            out_var_idx += 1
+
+                if uid not in has_outgoing_uid:
+                    coil_local_ids.append(lid)
+
+        # Right power rail connected to terminal coils/elements
+        right_rail_id = alloc_id()
+        rpr = ET.SubElement(ld_el, _tag("rightPowerRail"), {"localId": right_rail_id})
+        _append_position(rpr, (max_col + 1) * dx, y_cursor)
+        right_conns = [(lid, None) for lid in coil_local_ids]
+        if right_conns:
+            _append_connection_point_in(rpr, right_conns)
+        else:
+            ET.SubElement(rpr, _tag("connectionPointIn"))
+
+        max_rows = max(col_row_counter.values(), default=1)
+        y_cursor += max(120, max(max_rows, elem_height_rows) * 60 + 60)
+
+    instances_el = ET.SubElement(root, _tag("instances"))
+    ET.SubElement(instances_el, _tag("configurations"))
+
+    tree = ET.ElementTree(root)
+    ET.indent(tree, space="  ")
+    return tree
+
+
+def export_plcopen_xml(
+    data: dict[str, Any],
+    *,
+    product_version: str = "0.1.0",
+    pou_name: str = "Extracted_LAD",
+    creation_datetime: str | None = None,
+) -> str:
+    """Serialize extracted project data to a pretty-printed PLCopen TC6 XML 2.01 string."""
+    tree = build_plcopen_tree(
+        data,
+        product_version=product_version,
+        pou_name=pou_name,
+        creation_datetime=creation_datetime,
+    )
+    return ET.tostring(tree.getroot(), encoding="unicode", xml_declaration=True) + "\n"
+
+
+def write_plcopen_xml(
+    data: dict[str, Any],
+    output_path: Path,
+    *,
+    product_version: str = "0.1.0",
+    pou_name: str = "Extracted_LAD",
+    creation_datetime: str | None = None,
+) -> Path:
+    """Write extracted project data to a UTF-8 PLCopen TC6 XML 2.01 file."""
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    xml_text = export_plcopen_xml(
+        data,
+        product_version=product_version,
+        pou_name=pou_name,
+        creation_datetime=creation_datetime,
+    )
+    output_path.write_text(xml_text, encoding="utf-8")
+    return output_path

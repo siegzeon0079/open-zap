@@ -1,0 +1,877 @@
+"""
+extractor.py — Zero-dependency offline Siemens TIA Portal project inspector
+& LAD <FlgNet> extractor with full <Wire> topology preservation.
+
+Supports:
+  - .zap* archives (.zap15, .zap16, .zap17, .zap18, .zap19, ...)
+  - .zip archives containing a TIA Portal project folder (or nested .zap* bundles)
+  - Unzipped TIA Portal project folders (containing System/PEData.plf)
+  - Direct paths to System/PEData.plf
+"""
+
+from __future__ import annotations
+
+import io
+import json
+import re
+import xml.etree.ElementTree as ET
+import zipfile
+import zlib
+from pathlib import Path
+from typing import Any
+
+
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
+
+def _local_tag(tag: str) -> str:
+    return tag.split("}")[-1] if "}" in tag else tag
+
+
+def _is_truthy_attr(val: str | None) -> bool:
+    if val is None:
+        return False
+    return val.strip().lower() in ("true", "1", "yes")
+
+
+def decode_xml_escapes(text: str | None) -> str:
+    if not text:
+        return ""
+    return re.sub(r"_x([0-9A-Fa-f]{4})_", lambda m: chr(int(m.group(1), 16)), text)
+
+
+def safe_filename(name: str) -> str:
+    return re.sub(r'[<>:"/\\|?*\x00-\x1f]+', "_", name).strip(" ._") or "unnamed"
+
+
+def read_varint_backwards_match(buf: bytes, pos: int, expected_len: int) -> int | None:
+    """Return start offset if 1..4 bytes before `pos` decode as LEB128 == expected_len."""
+    for n in (1, 2, 3, 4):
+        if pos - n < 0:
+            continue
+        val = 0
+        shift = 0
+        ok = True
+        for i in range(n):
+            b = buf[pos - n + i]
+            val |= (b & 0x7F) << shift
+            shift += 7
+            if i < n - 1 and not (b & 0x80):
+                ok = False
+                break
+            if i == n - 1 and (b & 0x80):
+                ok = False
+                break
+        if ok and val == expected_len:
+            return pos - n
+    return None
+
+
+def reconstruct_plf_blobs(plf: bytes) -> tuple[list[tuple[int, int, bytes]], int]:
+    """
+    Find all LEB128-length-prefixed 0x78 0x5E zlib pages in PEData.plf and
+    chain contiguous back-to-back pages into logical multi-page blobs.
+    """
+    chunks: dict[int, tuple[int, bytes]] = {}
+    start = 0
+    plf_len = len(plf)
+
+    while True:
+        idx = plf.find(b"\x78\x5e", start)
+        if idx == -1:
+            break
+        start = idx + 1
+        try:
+            decomp = zlib.decompressobj()
+            window = plf[idx : min(plf_len, idx + 300_000)]
+            dec = decomp.decompress(window)
+            if decomp.eof and len(dec) > 0:
+                comp_len = len(window) - len(decomp.unused_data)
+                var_start = read_varint_backwards_match(plf, idx, comp_len)
+                if var_start is not None:
+                    chunks[var_start] = (idx + comp_len, dec)
+        except Exception:
+            pass
+
+    visited: set[int] = set()
+    blobs: list[tuple[int, int, bytes]] = []
+    for s in sorted(chunks):
+        if s in visited:
+            continue
+        cur = s
+        parts: list[bytes] = []
+        while cur in chunks and cur not in visited:
+            visited.add(cur)
+            nxt, dec = chunks[cur]
+            parts.append(dec)
+            cur = nxt
+        blobs.append((s, len(parts), b"".join(parts)))
+
+    return blobs, len(chunks)
+
+
+# ---------------------------------------------------------------------------
+# Project Input Loader
+# ---------------------------------------------------------------------------
+
+def _load_from_zipfile(zf: zipfile.ZipFile, source_label: str, default_name: str) -> list[dict[str, Any]]:
+    names = zf.namelist()
+    plf_files = [n for n in names if n.endswith("PEData.plf")]
+    if plf_files:
+        ap_files = [n for n in names if re.search(r"\.ap\d+$", n, re.I)]
+        rt_files = [n for n in names if n.endswith("RtData.plf")]
+        return [
+            {
+                "source": source_label,
+                "out_slug": safe_filename(default_name),
+                "project_name": Path(ap_files[0]).stem if ap_files else default_name,
+                "ap_file": Path(ap_files[0]).name if ap_files else None,
+                "ap_xml": zf.read(ap_files[0]) if ap_files else None,
+                "plf": zf.read(plf_files[0]),
+                "rt_plf": zf.read(rt_files[0]) if rt_files else None,
+            }
+        ]
+
+    # Check for nested .zap* or .zip archives inside a bundle zip
+    nested = [n for n in names if not n.endswith("/") and re.search(r"\.(?:zap\d+|zip)$", n, re.I)]
+    if nested:
+        bundle_slug = safe_filename(default_name)
+        loaded_list: list[dict[str, Any]] = []
+        for member in sorted(nested):
+            raw_bytes = zf.read(member)
+            bio = io.BytesIO(raw_bytes)
+            if not zipfile.is_zipfile(bio):
+                continue
+            bio.seek(0)
+            with zipfile.ZipFile(bio, "r") as sub_zf:
+                try:
+                    sub_items = _load_from_zipfile(
+                        sub_zf,
+                        f"{source_label}::{member}",
+                        Path(member).stem,
+                    )
+                except FileNotFoundError:
+                    continue
+                for item in sub_items:
+                    item["out_slug"] = f"{bundle_slug}/{item['out_slug']}"
+                    loaded_list.append(item)
+        if loaded_list:
+            return loaded_list
+
+    raise FileNotFoundError(f"No System/PEData.plf (or nested .zap* archives) found inside: {source_label}")
+
+
+def load_project_inputs(input_path: Path) -> list[dict[str, Any]]:
+    """Load one or more TIA Portal projects from a .zap*, .zip (including nested bundles), folder, or PEData.plf."""
+    if input_path.is_dir():
+        plf_candidates = list(input_path.rglob("PEData.plf"))
+        if not plf_candidates:
+            raise FileNotFoundError(f"No PEData.plf found inside directory: {input_path}")
+        ap_candidates = [p for p in input_path.rglob("*.ap*") if re.search(r"\.ap\d+$", p.name, re.I)]
+        rt_candidates = list(input_path.rglob("RtData.plf"))
+        return [
+            {
+                "source": str(input_path),
+                "out_slug": safe_filename(input_path.stem),
+                "project_name": ap_candidates[0].stem if ap_candidates else input_path.stem,
+                "ap_file": ap_candidates[0].name if ap_candidates else None,
+                "ap_xml": ap_candidates[0].read_bytes() if ap_candidates else None,
+                "plf": plf_candidates[0].read_bytes(),
+                "rt_plf": rt_candidates[0].read_bytes() if rt_candidates else None,
+            }
+        ]
+
+    if input_path.name.lower() == "pedata.plf":
+        proj_name = input_path.parent.parent.name or "PEData"
+        return [
+            {
+                "source": str(input_path),
+                "out_slug": safe_filename(proj_name),
+                "project_name": proj_name,
+                "ap_file": None,
+                "ap_xml": None,
+                "plf": input_path.read_bytes(),
+                "rt_plf": None,
+            }
+        ]
+
+    if zipfile.is_zipfile(input_path):
+        with zipfile.ZipFile(input_path, "r") as zf:
+            return _load_from_zipfile(zf, str(input_path), input_path.stem)
+
+    raise ValueError(f"Unsupported input (expected .zap*, .zip, project folder, or PEData.plf): {input_path}")
+
+
+def parse_ap_metadata(ap_file: str | None, ap_xml: bytes | None) -> dict[str, Any]:
+    meta: dict[str, Any] = {"ap_file": ap_file, "tia_version": None, "products": []}
+    if ap_file:
+        m = re.search(r"\.ap(\d+)$", ap_file, re.I)
+        if m:
+            meta["tia_version"] = f"V{m.group(1)}"
+    if not ap_xml:
+        return meta
+    try:
+        root = ET.fromstring(ap_xml)
+        prods: list[str] = []
+        for el in root.iter():
+            tag = _local_tag(el.tag)
+            if tag == "ProductName" and el.text and el.text.strip():
+                prods.append(el.text.strip())
+        meta["products"] = list(dict.fromkeys(prods))
+    except Exception:
+        pass
+    return meta
+
+
+# ---------------------------------------------------------------------------
+# IdentXmlPart & FlgNet Resolution
+# ---------------------------------------------------------------------------
+
+def parse_ident_xml_parts(sources: list[tuple[str, bytes]]) -> tuple[dict[str, list[dict[str, Any]]], int]:
+    """
+    Parse all <IdentXmlPart> XML documents and index entries by RID, recording
+    each entry's exact (NID, UID) call-site references from <CS><C .../></CS>.
+    """
+    pat = re.compile(rb"<IdentXmlPart\b.*?</IdentXmlPart>", re.S)
+    by_rid: dict[str, list[dict[str, Any]]] = {}
+    part_count = 0
+
+    for src_name, buf in sources:
+        for m in pat.finditer(buf):
+            part_count += 1
+            try:
+                root = ET.fromstring(m.group(0))
+            except Exception:
+                continue
+
+            for child in root:
+                kind = _local_tag(child.tag)
+                id_el = None
+                cb_el = None
+                td_el = None
+                ao_parts: list[str] = []
+                bit_offset: int | None = None
+
+                for sub in child.iter():
+                    st = _local_tag(sub.tag)
+                    if st == "ID" and id_el is None:
+                        id_el = sub
+                    elif st == "CB" and cb_el is None:
+                        cb_el = sub
+                    elif st == "TD" and td_el is None:
+                        td_el = sub
+                    elif st == "AO":
+                        n_attr = decode_xml_escapes(sub.attrib.get("N", ""))
+                        if n_attr:
+                            ao_parts.append(n_attr)
+                        if bit_offset is None and sub.attrib.get("BO", "").isdigit():
+                            bit_offset = int(sub.attrib["BO"])
+
+                if id_el is None:
+                    continue
+                rid = id_el.attrib.get("RID")
+                if not rid:
+                    continue
+
+                raw_name = decode_xml_escapes(id_el.attrib.get("N", ""))
+                scope = id_el.attrib.get("S", "")
+                cs_pairs: set[tuple[str, str]] = set()
+                uids: set[str] = set()
+                nids: set[str] = set()
+                for c in id_el.iter():
+                    if _local_tag(c.tag) == "C":
+                        cnid = c.attrib.get("NID", "")
+                        cuid = c.attrib.get("UID", "")
+                        if cnid:
+                            nids.add(cnid)
+                        if cuid:
+                            uids.add(cuid)
+                        if cnid and cuid:
+                            cs_pairs.add((cnid, cuid))
+
+                is_watch_table = bool(nids) and all(n == "-2147483648" for n in nids)
+                lit_val = decode_xml_escapes(cb_el.attrib.get("SV", "")) if cb_el is not None else ""
+                dtype = ""
+                if td_el is not None and td_el.attrib.get("T"):
+                    parts_t = td_el.attrib["T"].split(":")
+                    dtype = parts_t[-1] if parts_t[-1] else parts_t[0]
+
+                if ao_parts:
+                    symbol = ".".join(ao_parts)
+                elif raw_name:
+                    symbol = raw_name
+                elif lit_val:
+                    symbol = lit_val
+                else:
+                    symbol = f"<{kind}>"
+
+                entry = {
+                    "rid": rid,
+                    "kind": kind,
+                    "scope": scope,
+                    "symbol": symbol,
+                    "data_type": dtype,
+                    "is_literal": bool(lit_val and not raw_name and not ao_parts),
+                    "bit_offset": bit_offset,
+                    "is_watch_table": is_watch_table,
+                    "uids": uids,
+                    "cs_pairs": cs_pairs,
+                    "source": src_name,
+                }
+                by_rid.setdefault(rid, []).append(entry)
+
+    return by_rid, part_count
+
+
+def infer_network_nid(
+    net_pairs: list[tuple[str, str]],
+    by_rid: dict[str, list[dict[str, Any]]],
+) -> str | None:
+    """Vote on the exact NID for a <FlgNet> using its (UId, RefId) pairs."""
+    scores: dict[str, int] = {}
+    for uid, rid in net_pairs:
+        for entry in by_rid.get(rid, []):
+            if entry.get("is_watch_table"):
+                continue
+            for cnid, cuid in entry["cs_pairs"]:
+                if cuid == uid and cnid != "-2147483648":
+                    scores[cnid] = scores.get(cnid, 0) + 1
+    if not scores:
+        return None
+    return max(scores.items(), key=lambda kv: kv[1])[0]
+
+
+def resolve_rid(
+    rid: str | None,
+    by_rid: dict[str, list[dict[str, Any]]],
+    uid: str | None = None,
+    preferred_nid: str | None = None,
+) -> dict[str, Any] | None:
+    if not rid or rid not in by_rid:
+        return None
+    candidates = by_rid[rid]
+    block_cands = [c for c in candidates if not c.get("is_watch_table")]
+    pool = block_cands if block_cands else candidates
+
+    # 1. Exact (preferred_nid, uid) match
+    if preferred_nid and uid:
+        exact = [c for c in pool if (preferred_nid, uid) in c["cs_pairs"]]
+        if exact:
+            return exact[-1]
+
+    # 2. Exact uid match
+    if uid:
+        by_uid = [c for c in pool if uid in c["uids"]]
+        if by_uid:
+            return by_uid[-1]
+
+    # 3. Fallback: prefer access/literal kinds over bare block refs
+    for c in reversed(pool):
+        if c["kind"] in ("GlobalAccess", "StructuredTagAccess", "SimpleAccess", "InterfaceAccess", "LiteralConstant"):
+            return c
+    return pool[-1]
+
+
+def _extract_part_negation(el: ET.Element) -> tuple[bool, set[str]]:
+    """Extract element-level and pin-level negation from a <Part> or <LRef> element."""
+    negated = _is_truthy_attr(el.attrib.get("Neg")) or _is_truthy_attr(el.attrib.get("Negated"))
+    negated_pins: set[str] = set()
+    for sub in el:
+        st = _local_tag(sub.tag)
+        if st == "Neg":
+            pin = sub.attrib.get("Pin") or sub.attrib.get("Name") or sub.attrib.get("PinName") or ""
+            if pin:
+                negated_pins.add(pin)
+                if pin.lower() in ("operand", "in"):
+                    negated = True
+            else:
+                negated = True
+    return negated, negated_pins
+
+
+def parse_flgnets(
+    sources: list[tuple[str, bytes]],
+    by_rid: dict[str, list[dict[str, Any]]],
+) -> tuple[list[dict[str, Any]], int, int]:
+    """
+    Extract all <FlgNet> XML networks, resolve every <ORef> and <LRef> via (RID, UID, NID),
+    and preserve the full <Wire> connectivity graph (Powerrail links, Part-to-Part PCon->PCon
+    links, negated contacts/pins, and OCon->PCon operand bindings).
+    """
+    pat = re.compile(rb"<FlgNet\b.*?</FlgNet>", re.S)
+    networks: list[dict[str, Any]] = []
+    total_refs = 0
+    resolved_refs = 0
+
+    for src_name, buf in sources:
+        for m in pat.finditer(buf):
+            raw_xml = m.group(0)
+            try:
+                root = ET.fromstring(raw_xml)
+            except Exception:
+                continue
+
+            # Pre-collect (UId, RefId) pairs to determine this network's exact NID
+            net_pairs: list[tuple[str, str]] = []
+            for el in root.iter():
+                t = _local_tag(el.tag)
+                if t in ("ORef", "LRef", "Instance") and el.attrib.get("RefId") and el.attrib.get("UId"):
+                    net_pairs.append((el.attrib["UId"], el.attrib["RefId"]))
+            nid = infer_network_nid(net_pairs, by_rid)
+
+            parts_by_uid: dict[str, dict[str, Any]] = {}
+            orefs_by_uid: dict[str, dict[str, Any]] = {}
+
+            for el in root.iter():
+                tag = _local_tag(el.tag)
+                uid = el.attrib.get("UId", "")
+                if tag == "Part":
+                    gate = el.attrib.get("Gate") or el.attrib.get("Name") or "Part"
+                    part_neg, neg_pins = _extract_part_negation(el)
+                    parts_by_uid[uid] = {
+                        "kind": "Part",
+                        "name": gate,
+                        "instance": None,
+                        "pins": {},
+                        "pin_types": {},
+                        "negated": part_neg,
+                        "negated_pins": neg_pins,
+                    }
+                elif tag == "LRef":
+                    ref_id = el.attrib.get("RefId")
+                    total_refs += 1 if ref_id else 0
+                    has_instance = any(_local_tag(sub.tag) == "Instance" for sub in el)
+                    res = resolve_rid(ref_id, by_rid, uid=uid, preferred_nid=nid)
+                    if res and not has_instance and res["kind"] in ("FBBlock", "DepDBBlock", "AufDBBlock"):
+                        # Prefer FC/Instruction candidate if available for this RID
+                        fc_cands = [
+                            c for c in by_rid.get(ref_id, [])
+                            if not c.get("is_watch_table") and c["kind"] in ("FCBlock", "Instruction", "SysFuncBlock")
+                        ]
+                        if fc_cands:
+                            res = fc_cands[-1]
+                    if res:
+                        resolved_refs += 1
+                    call_name = res["symbol"] if res else f"Block#{ref_id}"
+                    inst_name = None
+                    for sub in el:
+                        if _local_tag(sub.tag) == "Instance":
+                            irid = sub.attrib.get("RefId")
+                            iuid = sub.attrib.get("UId", "")
+                            if irid:
+                                total_refs += 1
+                                ires = resolve_rid(irid, by_rid, uid=iuid, preferred_nid=nid)
+                                if ires:
+                                    resolved_refs += 1
+                                inst_name = ires["symbol"] if ires else f"Inst#{irid}"
+                    part_neg, neg_pins = _extract_part_negation(el)
+                    parts_by_uid[uid] = {
+                        "kind": "Call",
+                        "name": call_name,
+                        "instance": inst_name,
+                        "pins": {},
+                        "pin_types": {},
+                        "negated": part_neg,
+                        "negated_pins": neg_pins,
+                    }
+                elif tag == "ORef":
+                    ref_id = el.attrib.get("RefId")
+                    if ref_id:
+                        total_refs += 1
+                        res = resolve_rid(ref_id, by_rid, uid=uid, preferred_nid=nid)
+                        if res:
+                            resolved_refs += 1
+                        orefs_by_uid[uid] = {
+                            "uid": uid,
+                            "ref_id": ref_id,
+                            "symbol": res["symbol"] if res else f"Ref#{ref_id}",
+                            "data_type": res["data_type"] if res else "",
+                            "is_literal": res["is_literal"] if res else False,
+                            "scope": res.get("scope", "") if res else "",
+                            "kind": res.get("kind", "") if res else "",
+                        }
+
+            # Parse <Wire> topology graph
+            wires: list[dict[str, Any]] = []
+            for wire in root.iter():
+                if _local_tag(wire.tag) != "Wire":
+                    continue
+
+                wire_uid = wire.attrib.get("UId", "")
+                wire_neg = _is_truthy_attr(wire.attrib.get("Neg")) or _is_truthy_attr(wire.attrib.get("Negated"))
+                connections: list[dict[str, Any]] = []
+                ocon_items: list[dict[str, Any]] = []
+                pcon_items: list[dict[str, Any]] = []
+                has_powerrail = False
+                pending_neg = False
+
+                for sub in wire:
+                    st = _local_tag(sub.tag)
+                    if st.lower() == "powerrail":
+                        has_powerrail = True
+                        connections.append({"kind": "Powerrail"})
+                    elif st == "Neg":
+                        neg_pin = sub.attrib.get("Pin") or sub.attrib.get("Name") or sub.attrib.get("PinName") or ""
+                        connections.append({"kind": "Neg", "pin": neg_pin})
+                        wire_neg = True
+                        if neg_pin:
+                            for p in pcon_items:
+                                if p["pin"] == neg_pin:
+                                    p["negated"] = True
+                                    if p["uid"] in parts_by_uid:
+                                        parts_by_uid[p["uid"]]["negated_pins"].add(neg_pin)
+                        else:
+                            pending_neg = True
+                    elif st == "OCon" and sub.attrib.get("UId"):
+                        o_uid = sub.attrib["UId"]
+                        oinfo = orefs_by_uid.get(o_uid)
+                        entry = {
+                            "kind": "OCon",
+                            "uid": o_uid,
+                            "symbol": oinfo["symbol"] if oinfo else f"Ref#{o_uid}",
+                            "data_type": oinfo["data_type"] if oinfo else "",
+                            "is_literal": oinfo["is_literal"] if oinfo else False,
+                        }
+                        connections.append(entry)
+                        if oinfo:
+                            ocon_items.append(entry)
+                    elif st == "PCon" and sub.attrib.get("UId"):
+                        p_uid = sub.attrib["UId"]
+                        pin_name = sub.attrib.get("PinName", "") or sub.attrib.get("Name", "")
+                        p_neg = (
+                            _is_truthy_attr(sub.attrib.get("Neg"))
+                            or _is_truthy_attr(sub.attrib.get("Negated"))
+                            or pending_neg
+                        )
+                        pending_neg = False
+                        p_entry = {
+                            "kind": "PCon",
+                            "uid": p_uid,
+                            "pin": pin_name,
+                            "negated": p_neg,
+                        }
+                        connections.append(p_entry)
+                        pcon_items.append(p_entry)
+                        if p_neg and p_uid in parts_by_uid:
+                            parts_by_uid[p_uid]["negated_pins"].add(pin_name or "in")
+                    elif st == "OpenCon":
+                        connections.append({"kind": "OpenCon", "uid": sub.attrib.get("UId", "")})
+
+                # Record OCon -> PCon operand bindings (backwards-compatible `pins` + explicit links)
+                ocon_links: list[dict[str, Any]] = []
+                for o_entry in ocon_items:
+                    sym = o_entry["symbol"]
+                    dtype = o_entry["data_type"]
+                    for p_entry in pcon_items:
+                        p_uid = p_entry["uid"]
+                        pin_key = p_entry["pin"] or "in"
+                        if p_uid in parts_by_uid:
+                            parts_by_uid[p_uid]["pins"][pin_key] = sym
+                            if dtype:
+                                parts_by_uid[p_uid]["pin_types"][pin_key] = dtype
+                        ocon_links.append(
+                            {
+                                "ocon_uid": o_entry["uid"],
+                                "symbol": sym,
+                                "data_type": dtype,
+                                "is_literal": o_entry["is_literal"],
+                                "to_uid": p_uid,
+                                "to_pin": pin_key,
+                                "negated": bool(p_entry["negated"] or wire_neg),
+                            }
+                        )
+
+                # Record Powerrail -> PCon links
+                powerrail_links: list[dict[str, Any]] = []
+                if has_powerrail:
+                    for p_entry in pcon_items:
+                        powerrail_links.append(
+                            {
+                                "to_uid": p_entry["uid"],
+                                "to_pin": p_entry["pin"] or "in",
+                                "negated": bool(p_entry["negated"] or wire_neg),
+                            }
+                        )
+
+                # Record Part-to-Part PCon -> PCon links (when no Powerrail and no OCon drives the wire)
+                pcon_links: list[dict[str, Any]] = []
+                if not has_powerrail and not ocon_items and len(pcon_items) >= 2:
+                    src_pcon = pcon_items[0]
+                    for dst_pcon in pcon_items[1:]:
+                        pcon_links.append(
+                            {
+                                "from_uid": src_pcon["uid"],
+                                "from_pin": src_pcon["pin"] or "out",
+                                "to_uid": dst_pcon["uid"],
+                                "to_pin": dst_pcon["pin"] or "in",
+                                "negated": bool(dst_pcon["negated"] or wire_neg),
+                            }
+                        )
+
+                wires.append(
+                    {
+                        "uid": wire_uid,
+                        "powerrail": has_powerrail,
+                        "negated": wire_neg,
+                        "connections": connections,
+                        "powerrail_links": powerrail_links,
+                        "pcon_links": pcon_links,
+                        "ocon_links": ocon_links,
+                    }
+                )
+
+            elements: list[dict[str, Any]] = []
+            for uid, pinfo in parts_by_uid.items():
+                elements.append(
+                    {
+                        "uid": uid,
+                        "kind": pinfo["kind"],
+                        "name": pinfo["name"],
+                        "instance": pinfo["instance"],
+                        "pins": pinfo["pins"],
+                        "pin_types": pinfo["pin_types"],
+                        "negated": bool(pinfo["negated"]),
+                        "negated_pins": sorted(pinfo["negated_pins"]),
+                    }
+                )
+
+            operand_details = list(orefs_by_uid.values())
+            networks.append(
+                {
+                    "index": len(networks) + 1,
+                    "nid": nid,
+                    "source": src_name,
+                    "language": root.attrib.get("Lang", "LAD"),
+                    "elements": elements,
+                    "wires": wires,
+                    "operands": list(dict.fromkeys(v["symbol"] for v in operand_details)),
+                    "operand_details": operand_details,
+                    "raw_xml": raw_xml.decode("utf-8", errors="replace"),
+                }
+            )
+
+    return networks, resolved_refs, total_refs
+
+
+# ---------------------------------------------------------------------------
+# Hardware, Technology Objects, Tag Addresses, & HMI Inventory
+# ---------------------------------------------------------------------------
+
+def extract_hardware_mlfbs(all_bytes: bytes) -> list[str]:
+    """Extract clean Siemens MLFB order numbers (CPU, SINAMICS, Motors, HMI)."""
+    pat = re.compile(rb"\b((?:6ES7|6SL3|1FK2|6AV2|6GK7)\s?[0-9A-Za-z]{3,4}-[0-9A-Za-z*]{5}-[0-9A-Za-z*]{4})")
+    found: set[str] = set()
+    for m in pat.finditer(all_bytes):
+        code = m.group(1).decode("ascii", errors="ignore").strip()
+        if "xxxxx" in code.lower():
+            continue
+        found.add(code)
+    return sorted(found)
+
+
+def extract_technology_objects(all_bytes: bytes) -> dict[str, Any]:
+    to_types = sorted(
+        {
+            m.group(0).decode("ascii", errors="ignore")
+            for m in re.finditer(rb"FBT\.TO\.[A-Za-z0-9_.-]+", all_bytes)
+        }
+    )
+    to_names = sorted(
+        {
+            m.group(0).decode("ascii", errors="ignore")
+            for m in re.finditer(
+                rb"\b(?:PositioningAxis|SpeedAxis|SynchronousAxis|ExternalEncoder|Cam|MeasuringInput|PID_Compact|PID_3Step|PID_Temp|High_Speed_Counter)_[0-9]+\b",
+                all_bytes,
+            )
+        }
+    )
+    to_names = [n for n in to_names if "_Actor_" not in n and "_Sensor_" not in n]
+    return {"types": to_types, "instances": to_names}
+
+
+def extract_watch_table_addresses(sources: list[tuple[str, bytes]]) -> list[dict[str, str]]:
+    pat = re.compile(rb"<Address>([^<]+)</Address>\s*<Name>([^<]+)</Name>")
+    seen: set[tuple[str, str]] = set()
+    tags: list[dict[str, str]] = []
+    for _, buf in sources:
+        for m in pat.finditer(buf):
+            addr = m.group(1).decode("utf-8", errors="ignore").strip()
+            name = m.group(2).decode("utf-8", errors="ignore").strip().replace('"', "")
+            if (name, addr) not in seen:
+                seen.add((name, addr))
+                tags.append({"name": name, "address": addr})
+    return sorted(tags, key=lambda x: (x["address"], x["name"]))
+
+
+def extract_hmi_inventory(plf: bytes, rt_plf: bytes | None) -> dict[str, Any]:
+    combined = plf + (rt_plf or b"")
+    screens = sorted(
+        {
+            m.group(0).decode("ascii", errors="ignore")
+            for m in re.finditer(rb"\bScreen_[0-9]+(?=[^0-9A-Za-z_]|b\x00)", combined)
+        }
+    )
+    widgets = sorted(
+        {
+            m.group(0).decode("ascii", errors="ignore")
+            for m in re.finditer(
+                rb"\b(?:Button|Circle|Text field|IO field|Symbolic I/O field|Graphic view|Bar|Gauge|Switch|Rectangle|Ellipse)_[0-9]+\b",
+                combined,
+            )
+        }
+    )
+    return {
+        "has_hmi_runtime_file": rt_plf is not None,
+        "screens": screens,
+        "widgets": widgets,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Report Rendering & Processing
+# ---------------------------------------------------------------------------
+
+def render_markdown_report(data: dict[str, Any]) -> str:
+    lines: list[str] = []
+    lines.append(f"# TIA Portal Offline Extract: {data['project_name']}")
+    lines.append("")
+    lines.append(f"- **Source:** `{data['source']}`")
+    lines.append(f"- **TIA Version:** {data['metadata'].get('tia_version') or 'Unknown'} (`{data['metadata'].get('ap_file') or 'N/A'}`)")
+    lines.append(
+        f"- **PLF Stats:** `{data['plf_stats']['plf_bytes']:,}` bytes | "
+        f"`{data['plf_stats']['chained_blobs']}` logical blobs (`{data['plf_stats']['zlib_chunks']}` zlib chunks)"
+    )
+    lines.append(
+        f"- **LAD Extraction:** `{len(data['networks'])}` `<FlgNet>` networks | "
+        f"`{data['plf_stats']['resolved_refs']}/{data['plf_stats']['total_refs']}` "
+        f"({data['plf_stats']['resolution_pct']:.1f}%) operands resolved"
+    )
+    lines.append("")
+
+    lines.append("## Hardware MLFBs")
+    if data["hardware_mlfbs"]:
+        for code in data["hardware_mlfbs"]:
+            lines.append(f"- `{code}`")
+    else:
+        lines.append("- *(None detected)*")
+    lines.append("")
+
+    if data["technology_objects"]["instances"] or data["technology_objects"]["types"]:
+        lines.append("## Technology Objects (Inventory)")
+        if data["technology_objects"]["types"]:
+            lines.append("- **Types:** " + ", ".join(f"`{t}`" for t in data["technology_objects"]["types"]))
+        if data["technology_objects"]["instances"]:
+            lines.append("- **Instances:** " + ", ".join(f"`{i}`" for i in data["technology_objects"]["instances"]))
+        lines.append("")
+
+    if data["hmi_inventory"]["screens"] or data["hmi_inventory"]["widgets"]:
+        lines.append("## WinCC HMI (Inventory)")
+        lines.append(f"- **Runtime file (`RtData.plf`) present:** {data['hmi_inventory']['has_hmi_runtime_file']}")
+        lines.append("- **Screens:** " + (", ".join(f"`{s}`" for s in data["hmi_inventory"]["screens"]) or "None"))
+        lines.append("- **Widgets:** " + (", ".join(f"`{w}`" for w in data["hmi_inventory"]["widgets"]) or "None"))
+        lines.append("")
+
+    if data["tag_addresses"]:
+        lines.append("## Tag Addresses (Watch Tables)")
+        lines.append("| Tag | Address |")
+        lines.append("| --- | --- |")
+        for t in data["tag_addresses"]:
+            lines.append(f"| `{t['name']}` | `{t['address']}` |")
+        lines.append("")
+
+    lines.append("## Decoded LAD Networks")
+    for nw in data["networks"]:
+        lines.append(f"### Network {nw['index']:02d} (`{nw['source']}`)")
+        if not nw["elements"]:
+            lines.append("- *(Empty network)*")
+        for el in nw["elements"]:
+            label = f"**{el['name']}**"
+            if el["instance"]:
+                label += f" (`{el['instance']}`)"
+            if el.get("negated"):
+                label += " [NEG]"
+            if el["pins"]:
+                pin_str = ", ".join(f"`{k}`=`{v}`" for k, v in el["pins"].items())
+                lines.append(f"- {label}: {pin_str}")
+            else:
+                lines.append(f"- {label}")
+        lines.append("")
+
+    return "\n".join(lines)
+
+
+def process_loaded_project(
+    loaded: dict[str, Any],
+    out_root: Path | None,
+    *,
+    export_plcopen: bool = False,
+) -> dict[str, Any]:
+    from .plcopen import write_plcopen_xml
+
+    plf: bytes = loaded["plf"]
+    blobs, n_chunks = reconstruct_plf_blobs(plf)
+
+    sources: list[tuple[str, bytes]] = [("RAW", plf)] + [(f"BLOB@{hex(s)}", d) for s, _, d in blobs]
+    all_bytes = plf + b"".join(d for _, _, d in blobs)
+
+    metadata = parse_ap_metadata(loaded["ap_file"], loaded["ap_xml"])
+    by_rid, ident_count = parse_ident_xml_parts(sources)
+    networks, resolved_refs, total_refs = parse_flgnets(sources, by_rid)
+    hardware_mlfbs = extract_hardware_mlfbs(all_bytes)
+    tech_objects = extract_technology_objects(all_bytes)
+    tag_addresses = extract_watch_table_addresses(sources)
+    hmi_inventory = extract_hmi_inventory(plf, loaded["rt_plf"])
+
+    res_pct = (100.0 * resolved_refs / total_refs) if total_refs else 100.0
+    json_networks = [{k: v for k, v in nw.items() if k != "raw_xml"} for nw in networks]
+
+    data: dict[str, Any] = {
+        "project_name": loaded["project_name"],
+        "source": loaded["source"],
+        "out_slug": loaded["out_slug"],
+        "metadata": metadata,
+        "plf_stats": {
+            "plf_bytes": len(plf),
+            "zlib_chunks": n_chunks,
+            "chained_blobs": len(blobs),
+            "ident_xml_parts": ident_count,
+            "unique_rids": len(by_rid),
+            "resolved_refs": resolved_refs,
+            "total_refs": total_refs,
+            "resolution_pct": round(res_pct, 2),
+        },
+        "hardware_mlfbs": hardware_mlfbs,
+        "technology_objects": tech_objects,
+        "hmi_inventory": hmi_inventory,
+        "tag_addresses": tag_addresses,
+        "networks": json_networks,
+    }
+
+    if out_root is not None:
+        proj_dir = out_root / Path(loaded["out_slug"])
+        flg_dir = proj_dir / "flgnets"
+        flg_dir.mkdir(parents=True, exist_ok=True)
+
+        (proj_dir / "project_extract.json").write_text(
+            json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8"
+        )
+        (proj_dir / "report.md").write_text(render_markdown_report(data), encoding="utf-8")
+        for nw in networks:
+            (flg_dir / f"network_{nw['index']:02d}.xml").write_text(nw["raw_xml"], encoding="utf-8")
+        if export_plcopen:
+            write_plcopen_xml(data, proj_dir / "plcopen.xml")
+
+    return data
+
+
+def process_project(
+    input_path: Path,
+    out_root: Path | None,
+    *,
+    export_plcopen: bool = False,
+) -> list[dict[str, Any]]:
+    return [
+        process_loaded_project(item, out_root, export_plcopen=export_plcopen)
+        for item in load_project_inputs(input_path)
+    ]
