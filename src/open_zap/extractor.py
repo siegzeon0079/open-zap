@@ -882,29 +882,56 @@ def process_loaded_project(
     }
 
     if out_root is not None:
-        proj_dir = out_root / Path(loaded["out_slug"])
-        flg_dir = proj_dir / "flgnets"
-        flg_dir.mkdir(parents=True, exist_ok=True)
-
-        (proj_dir / "project_extract.json").write_text(
-            json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8"
+        _write_project_outputs(
+            data,
+            out_root,
+            raw_flgnets=networks,
+            export_plcopen=export_plcopen,
+            export_svg=export_svg,
+            svg_theme=svg_theme,
+            export_sysmac=export_sysmac,
         )
-        (proj_dir / "report.md").write_text(render_markdown_report(data), encoding="utf-8")
-        for nw in networks:
-            (flg_dir / f"network_{nw['index']:02d}.xml").write_text(nw["raw_xml"], encoding="utf-8")
-        if scl_blocks:
-            scl_dir = proj_dir / "scl"
-            scl_dir.mkdir(parents=True, exist_ok=True)
-            for blk in scl_blocks:
-                (scl_dir / f"block_{blk['index']:02d}.scl").write_text(blk["code"], encoding="utf-8")
-        if export_plcopen:
-            write_plcopen_xml(data, proj_dir / "plcopen.xml")
-        if export_svg:
-            write_project_svgs(data, proj_dir / "svg", theme=svg_theme)
-        if export_sysmac:
-            write_sysmac_migration(data, proj_dir / "sysmac")
 
     return data
+
+
+def _write_project_outputs(
+    data: dict[str, Any],
+    out_root: Path,
+    *,
+    raw_flgnets: list[dict[str, Any]] | None = None,
+    export_plcopen: bool = False,
+    export_svg: bool = False,
+    svg_theme: str = "light",
+    export_sysmac: bool = False,
+) -> None:
+    from .plcopen import write_plcopen_xml
+    from .svg_renderer import write_project_svgs
+    from .sysmac_migration import write_sysmac_migration
+
+    proj_dir = out_root / Path(data["out_slug"])
+    flg_dir = proj_dir / "flgnets"
+    flg_dir.mkdir(parents=True, exist_ok=True)
+
+    (proj_dir / "project_extract.json").write_text(
+        json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8"
+    )
+    (proj_dir / "report.md").write_text(render_markdown_report(data), encoding="utf-8")
+    for nw in raw_flgnets or []:
+        if nw.get("raw_xml"):
+            (flg_dir / f"network_{nw['index']:02d}.xml").write_text(nw["raw_xml"], encoding="utf-8")
+    scl_blocks = data.get("scl_blocks") or []
+    if scl_blocks:
+        scl_dir = proj_dir / "scl"
+        scl_dir.mkdir(parents=True, exist_ok=True)
+        for blk in scl_blocks:
+            (scl_dir / f"block_{blk['index']:02d}.scl").write_text(blk["code"], encoding="utf-8")
+    if export_plcopen:
+        write_plcopen_xml(data, proj_dir / "plcopen.xml")
+    if export_svg:
+        write_project_svgs(data, proj_dir / "svg", theme=svg_theme)
+    if export_sysmac:
+        write_sysmac_migration(data, proj_dir / "sysmac")
 
 
 def process_project(
@@ -916,6 +943,43 @@ def process_project(
     svg_theme: str = "light",
     export_sysmac: bool = False,
 ) -> list[dict[str, Any]]:
+    from .simaticml import is_simaticml_xml, load_simaticml_project
+
+    # Route single SimaticML .xml files directly.
+    if input_path.is_file() and input_path.suffix.lower() == ".xml" and is_simaticml_xml(input_path):
+        proj = load_simaticml_project(input_path)
+        raw_flgnets = list(proj["networks"])
+        proj["networks"] = [{k: v for k, v in nw.items() if k != "raw_xml"} for nw in raw_flgnets]
+        if out_root is not None:
+            _write_project_outputs(
+                proj,
+                out_root,
+                raw_flgnets=raw_flgnets,
+                export_plcopen=export_plcopen,
+                export_svg=export_svg,
+                svg_theme=svg_theme,
+                export_sysmac=export_sysmac,
+            )
+        return [proj]
+
+    # Route directories containing SimaticML .xml exports (when no PEData.plf is present).
+    if input_path.is_dir() and not list(input_path.rglob("PEData.plf")):
+        if any(is_simaticml_xml(p) for p in input_path.rglob("*.xml")):
+            proj = load_simaticml_project(input_path)
+            raw_flgnets = list(proj["networks"])
+            proj["networks"] = [{k: v for k, v in nw.items() if k != "raw_xml"} for nw in raw_flgnets]
+            if out_root is not None:
+                _write_project_outputs(
+                    proj,
+                    out_root,
+                    raw_flgnets=raw_flgnets,
+                    export_plcopen=export_plcopen,
+                    export_svg=export_svg,
+                    svg_theme=svg_theme,
+                    export_sysmac=export_sysmac,
+                )
+            return [proj]
+
     return [
         process_loaded_project(
             item,

@@ -6,7 +6,7 @@ Two complementary, read-only tools for inspecting Siemens TIA Portal projects.
 
 - **Files:** `tia_offline_extract.py`, `run_offline_extract.bat`
 - **Requirements:** Python 3.10+ (standard library only, zero external packages). Works on Windows, Linux, and macOS.
-- **Supported Inputs:** `.zap15`–`.zap21` archives, `.zip` project archives, nested `.zip`-of-`.zap*` bundles, unzipped TIA project folders, or `System/PEData.plf`.
+- **Supported Inputs:** `.zap15`–`.zap21` archives, `.zip` project archives, nested `.zip`-of-`.zap*` bundles, unzipped TIA project folders, `System/PEData.plf`, and **SimaticML / TIA Openness / VCI `.xml` files or folders** (both LAD `<FlgNet>` and SCL `<StructuredText>`).
 - **What It Extracts:**
   - **100% Offline LAD (`<FlgNet>`) and SCL (`<SCLSource>`) Extraction:**
     - Full LAD `<FlgNet>` networks with exact `(RID, UID, NID)` operand, DB/UDT path, literal, and `MC_*`/FB/FC call resolution (**TIA V14–V21**).

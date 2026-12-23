@@ -197,8 +197,8 @@ def _build_shell_html(initial_summary: dict[str, Any] | None) -> str:
 </header>
 <div class="drop-bar">
   <div class="drop-zone" id="drop-zone">
-    Drop a <code>.zap*</code> or <code>.zip</code> archive here, or choose a file:
-    <input type="file" id="file-input" accept=".zap15,.zap16,.zap17,.zap18,.zap19,.zap20,.zap21,.zip">
+    Drop a <code>.zap*</code>, <code>.zip</code>, or SimaticML <code>.xml</code> file here, or choose a file:
+    <input type="file" id="file-input" accept=".zap15,.zap16,.zap17,.zap18,.zap19,.zap20,.zap21,.zip,.xml">
   </div>
   <span id="status">{'Loaded pre-selected archive.' if has_proj else 'Waiting for archive...'}</span>
 </div>
