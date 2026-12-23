@@ -174,3 +174,137 @@ def test_cli_svg_flag_generates_files(tmp_path: Path) -> None:
     for path in (nw1_svg, nw2_svg, all_svg):
         root = ET.fromstring(path.read_text(encoding="utf-8"))
         assert root.tag == "{http://www.w3.org/2000/svg}svg"
+
+
+def test_move_out1_on_right_below_eno() -> None:
+    """Regression: Move with en, in, out1 places out1 on the right side below ENO."""
+    network = {
+        "index": 1,
+        "nid": "50",
+        "language": "LAD",
+        "elements": [
+            {
+                "uid": "1",
+                "kind": "Part",
+                "name": "Move",
+                "instance": None,
+                "pins": {"en": "", "in": "SrcVal", "out1": "DstVal"},
+            }
+        ],
+        "wires": [
+            {"powerrail": True, "powerrail_links": [{"to_uid": "1", "to_pin": "en"}], "pcon_links": []}
+        ],
+    }
+    svg = render_network_svg(network, theme="light")
+    root = ET.fromstring(svg)
+    ns = {"svg": "http://www.w3.org/2000/svg"}
+
+    box = root.find(".//svg:rect[@class='fn-box']", ns)
+    assert box is not None
+    box_x = float(box.attrib["x"])
+    box_w = float(box.attrib["width"])
+    box_mid = box_x + box_w * 0.5
+
+    texts = root.findall(".//svg:text", ns)
+    by_text = {t.text: t for t in texts if t.text}
+    assert "en" in by_text
+    assert "ENO" in by_text
+    assert "out1" in by_text
+    assert "DstVal" in by_text
+
+    # en on left, ENO & out1 on right
+    assert float(by_text["en"].attrib["x"]) < box_mid
+    assert float(by_text["ENO"].attrib["x"]) > box_mid
+    assert float(by_text["out1"].attrib["x"]) > box_mid
+    assert float(by_text["DstVal"].attrib["x"]) > box_x + box_w
+    # out1 is strictly below ENO (row 1 vs row 0)
+    assert float(by_text["out1"].attrib["y"]) > float(by_text["ENO"].attrib["y"])
+
+
+def test_sel_out_and_operand_below_eno_power_wire() -> None:
+    """Regression: SEL with EN, G, IN0, IN1, OUT puts OUT and operand on row 1, clear of ENO wire."""
+    network = {
+        "index": 1,
+        "nid": "51",
+        "language": "LAD",
+        "elements": [
+            {
+                "uid": "1",
+                "kind": "Part",
+                "name": "SEL",
+                "instance": None,
+                "pins": {"G": "SelCond", "IN0": "ValA", "IN1": "ValB", "OUT": "SelectedVal"},
+            }
+        ],
+        "wires": [
+            {"powerrail": True, "powerrail_links": [{"to_uid": "1", "to_pin": "EN"}], "pcon_links": []}
+        ],
+    }
+    svg = render_network_svg(network, theme="light")
+    root = ET.fromstring(svg)
+    ns = {"svg": "http://www.w3.org/2000/svg"}
+
+    box = root.find(".//svg:rect[@class='fn-box']", ns)
+    assert box is not None
+    box_right = float(box.attrib["x"]) + float(box.attrib["width"])
+
+    texts = {t.text: t for t in root.findall(".//svg:text", ns) if t.text}
+    assert "OUT" in texts
+    assert "SelectedVal" in texts
+    assert "ENO" in texts
+
+    # Find outgoing power wire from box right edge to right power rail
+    rails = root.findall(".//svg:line[@class='rail']", ns)
+    right_rail_x = max(float(r.attrib["x1"]) for r in rails)
+    out_wires = [
+        ln
+        for ln in root.findall(".//svg:line[@class='wire']", ns)
+        if abs(float(ln.attrib["x1"]) - box_right) < 1.0
+        and abs(float(ln.attrib["x2"]) - right_rail_x) < 1.0
+    ]
+    assert len(out_wires) == 1
+    eno_wire_y = float(out_wires[0].attrib["y1"])
+
+    # OUT and SelectedVal are on row 1, strictly below the row-0 ENO power wire
+    assert float(texts["OUT"].attrib["y"]) > eno_wire_y + 10.0
+    assert float(texts["SelectedVal"].attrib["y"]) > eno_wire_y + 10.0
+    # SelectedVal does not clip past the right power rail
+    assert float(texts["SelectedVal"].attrib["x"]) < right_rail_x
+
+
+def test_inline_contact_aligns_horizontally_with_move_en() -> None:
+    """Regression: Contact -> Move in the same branch has straight horizontal wire (no vertical jog)."""
+    network = {
+        "index": 1,
+        "nid": "52",
+        "language": "LAD",
+        "elements": [
+            {"uid": "1", "kind": "Part", "name": "Contact", "instance": None, "pins": {"operand": "EnableMove"}},
+            {"uid": "2", "kind": "Part", "name": "Move", "instance": None, "pins": {"in": "10", "out1": "Target"}},
+        ],
+        "wires": [
+            {"powerrail": True, "powerrail_links": [{"to_uid": "1", "to_pin": "in"}], "pcon_links": []},
+            {"powerrail": False, "powerrail_links": [], "pcon_links": [{"from_uid": "1", "from_pin": "out", "to_uid": "2", "to_pin": "en"}]},
+        ],
+    }
+    svg = render_network_svg(network, theme="light")
+    root = ET.fromstring(svg)
+    ns = {"svg": "http://www.w3.org/2000/svg"}
+
+    # No stepped polyline jogs in this straight branch
+    polylines = root.findall(".//svg:polyline[@class='wire']", ns)
+    assert polylines == []
+
+    # Power wire from left rail into contact, contact into Move, and Move to right rail all share the exact same Y
+    rails = root.findall(".//svg:line[@class='rail']", ns)
+    left_rail_x = min(float(r.attrib["x1"]) for r in rails)
+    right_rail_x = max(float(r.attrib["x1"]) for r in rails)
+
+    rail_wires = [
+        ln
+        for ln in root.findall(".//svg:line[@class='wire']", ns)
+        if abs(float(ln.attrib["x1"]) - left_rail_x) < 1.0 or abs(float(ln.attrib["x2"]) - right_rail_x) < 1.0
+    ]
+    ys = {round(float(ln.attrib["y1"]), 1) for ln in rail_wires}
+    assert len(ys) == 1
+

@@ -6,6 +6,7 @@ for extracted open-zap networks (matching crisp engineering IEC style).
 from __future__ import annotations
 
 import html
+import re
 from collections import deque
 from pathlib import Path
 from typing import Any
@@ -33,11 +34,14 @@ _PIN_LABEL_GAP = 10
 _CONTACT_NAMES = {"contact", "pcontact", "ncontact", "nc_contact", "nocontact", "nccontact"}
 _COIL_NAMES = {"coil", "scoil", "rcoil", "setcoil", "resetcoil", "ncoil", "pcoil"}
 _OR_NAMES = {"o", "or"}
+_OUTPUT_PIN_RE = re.compile(r"^out\d*$", re.I)
 _OUTPUT_PIN_HINTS = {
     "out",
     "eno",
     "q",
     "q1",
+    "qv",
+    "et",
     "done",
     "busy",
     "active",
@@ -45,11 +49,20 @@ _OUTPUT_PIN_HINTS = {
     "status",
     "errorid",
     "commandaborted",
+    "invelocity",
+    "inposition",
     "output",
     "ret_val",
     "retval",
 }
 _POWER_PINS = {"en", "in", "power", "pre", "req"}
+
+
+def _is_output_pin(pin_name: str, pcon_out_pins: set[str]) -> bool:
+    if pin_name in pcon_out_pins:
+        return True
+    low = pin_name.strip().lower()
+    return low in _OUTPUT_PIN_HINTS or bool(_OUTPUT_PIN_RE.match(low))
 
 
 def _esc(text: Any) -> str:
@@ -159,21 +172,32 @@ def _split_block_pins(
     seen_in: set[str] = set()
     seen_out: set[str] = set()
 
-    # Always put EN first on power-connected blocks.
-    has_en = False
-    for p in pcon_in_pins:
-        if p.lower() == "en":
-            in_pins.append((p, pins.get(p, "")))
-            seen_in.add(p)
-            has_en = True
-    if not has_en:
+    # Always pin EN/en to left row 0.
+    en_key = next((p for p in pcon_in_pins if p.strip().lower() == "en"), None)
+    if en_key is None:
+        en_key = next((p for p in pins if p.strip().lower() == "en"), None)
+    if en_key is not None:
+        in_pins.append((en_key, str(pins.get(en_key, ""))))
+        seen_in.add(en_key)
+    else:
         in_pins.append(("EN", ""))
         seen_in.add("EN")
+
+    # Always reserve right row 0 for ENO/eno (aligned with EN on left row 0).
+    eno_key = next((p for p in pcon_out_pins if p.strip().lower() == "eno"), None)
+    if eno_key is None:
+        eno_key = next((p for p in pins if p.strip().lower() == "eno"), None)
+    if eno_key is not None:
+        out_pins.append((eno_key, str(pins.get(eno_key, ""))))
+        seen_out.add(eno_key)
+    else:
+        out_pins.append(("ENO", ""))
+        seen_out.add("ENO")
 
     for p, val in pins.items():
         if p in seen_in or p in seen_out:
             continue
-        if p in pcon_out_pins or p.lower() in _OUTPUT_PIN_HINTS:
+        if _is_output_pin(p, pcon_out_pins):
             out_pins.append((p, str(val)))
             seen_out.add(p)
         else:
@@ -184,9 +208,6 @@ def _split_block_pins(
         if p not in seen_out:
             out_pins.append((p, str(pins.get(p, ""))))
             seen_out.add(p)
-
-    if not out_pins:
-        out_pins.append(("ENO", ""))
 
     return in_pins, out_pins
 
@@ -240,13 +261,40 @@ def _measure_node(
     if kind == "contact":
         lbl = _primary_operand(el)
         w = max(_CONTACT_W, len(lbl) * _CHAR_W + 24.0)
-        return {"kind": kind, "el": el, "w": w, "h": 46.0, "left_lbl_w": 0.0, "right_lbl_w": 0.0, "top_pad": 22.0, "bot_pad": 20.0}
+        return {
+            "kind": kind,
+            "el": el,
+            "w": w,
+            "h": 46.0,
+            "left_lbl_w": 0.0,
+            "right_lbl_w": 0.0,
+            "above_power": 32.0,
+            "below_power": 24.0,
+        }
     if kind == "coil":
         lbl = _primary_operand(el)
         w = max(_COIL_W, len(lbl) * _CHAR_W + 24.0)
-        return {"kind": kind, "el": el, "w": w, "h": 46.0, "left_lbl_w": 0.0, "right_lbl_w": 0.0, "top_pad": 22.0, "bot_pad": 20.0}
+        return {
+            "kind": kind,
+            "el": el,
+            "w": w,
+            "h": 46.0,
+            "left_lbl_w": 0.0,
+            "right_lbl_w": 0.0,
+            "above_power": 32.0,
+            "below_power": 24.0,
+        }
     if kind == "or":
-        return {"kind": kind, "el": el, "w": _OR_W, "h": 34.0, "left_lbl_w": 0.0, "right_lbl_w": 0.0, "top_pad": 18.0, "bot_pad": 18.0}
+        return {
+            "kind": kind,
+            "el": el,
+            "w": _OR_W,
+            "h": 34.0,
+            "left_lbl_w": 0.0,
+            "right_lbl_w": 0.0,
+            "above_power": 20.0,
+            "below_power": 20.0,
+        }
 
     in_pins, out_pins = _split_block_pins(el, pcon_in_pins, pcon_out_pins)
     max_in_lbl = max((len(p) for p, _ in in_pins), default=0)
@@ -266,6 +314,7 @@ def _measure_node(
     left_lbl_w = (max_in_var * _CHAR_W + _PIN_LABEL_GAP) if max_in_var else 14.0
     right_lbl_w = (max_out_var * _CHAR_W + _PIN_LABEL_GAP) if max_out_var else 14.0
     top_pad = 34.0 if inst else 20.0
+    en_offset = _FB_HEADER_H + _PIN_ROW_H * 0.5
     return {
         "kind": "block",
         "el": el,
@@ -276,7 +325,9 @@ def _measure_node(
         "left_lbl_w": left_lbl_w,
         "right_lbl_w": right_lbl_w,
         "top_pad": top_pad,
-        "bot_pad": max(16.0, box_h - _FB_HEADER_H),
+        "en_offset": en_offset,
+        "above_power": top_pad + en_offset,
+        "below_power": (box_h - en_offset) + 14.0,
     }
 
 
@@ -329,7 +380,8 @@ def _layout_network(network: dict[str, Any]) -> dict[str, Any]:
     num_cols = max(col_map.values(), default=0) + 1
     col_row_next: dict[int, int] = {}
     col_widths = [0.0] * num_cols
-    row_heights: dict[int, float] = {}
+    row_above: dict[int, float] = {}
+    row_below: dict[int, float] = {}
     nodes: list[dict[str, Any]] = []
 
     for el in elements:
@@ -343,12 +395,13 @@ def _layout_network(network: dict[str, Any]) -> dict[str, Any]:
         meta["row"] = r
         cell_w = meta["left_lbl_w"] + meta["w"] + meta["right_lbl_w"] + 16.0
         col_widths[c] = max(col_widths[c], cell_w)
-        cell_h = max(_ROW_H, meta["top_pad"] + meta["h"] + 14.0)
-        row_heights[r] = max(row_heights.get(r, _ROW_H), cell_h)
+        row_above[r] = max(row_above.get(r, 32.0), meta["above_power"])
+        row_below[r] = max(row_below.get(r, 24.0), meta["below_power"])
         nodes.append(meta)
 
-    num_rows = max(row_heights.keys(), default=0) + 1
-    rh_list = [row_heights.get(r, _ROW_H) for r in range(num_rows)]
+    num_rows = max(row_above.keys(), default=0) + 1
+    row_above_list = [row_above.get(r, 32.0) for r in range(num_rows)]
+    rh_list = [max(_ROW_H, row_above_list[r] + row_below.get(r, 24.0)) for r in range(num_rows)]
     rung_h = _RUNG_PAD_TOP + sum(rh_list) + _RUNG_PAD_BOT
     return {
         "network": network,
@@ -356,6 +409,7 @@ def _layout_network(network: dict[str, Any]) -> dict[str, Any]:
         "col_widths": col_widths,
         "num_rows": num_rows,
         "row_heights": rh_list,
+        "row_above": row_above_list,
         "rung_h": rung_h,
         "powerrail_uids": powerrail_uids,
         "pcon_links": pcon_links,
@@ -377,6 +431,7 @@ def _render_rung_svg(
     nodes: list[dict[str, Any]] = lay["nodes"]
     col_widths: list[float] = lay["col_widths"]
     row_heights: list[float] = lay["row_heights"]
+    row_above: list[float] = lay.get("row_above") or [32.0] * len(row_heights)
     powerrail_uids: set[str] = lay["powerrail_uids"]
     pcon_links: list[dict[str, Any]] = lay["pcon_links"]
     pcon_out_by_uid: dict[str, set[str]] = lay["pcon_out_by_uid"]
@@ -428,14 +483,16 @@ def _render_rung_svg(
         col_x.append(cx)
         cx += cw + _COL_GAP
 
-    # Compute row Y base coordinates
+    # Compute row Y base and power-flow baseline Y coordinates
     row_y_top: list[float] = []
+    row_power_y: list[float] = []
     ry = top_y + _RUNG_PAD_TOP
-    for rh in row_heights:
+    for r, rh in enumerate(row_heights):
         row_y_top.append(ry)
+        row_power_y.append(ry + row_above[r])
         ry += rh
 
-    # Place nodes
+    # Place nodes aligned on row_power_y[r]
     node_by_uid: dict[str, dict[str, Any]] = {}
     num_cols = len(col_widths)
     for n in nodes:
@@ -444,19 +501,20 @@ def _render_rung_svg(
         r = n["row"]
         cell_x = col_x[c]
         cell_w = col_widths[c]
+        power_y = row_power_y[r]
         if n["kind"] == "block":
             n["x"] = cell_x + n["left_lbl_w"] + 8.0
-            n["box_y"] = row_y_top[r] + n["top_pad"]
-            n["in_y"] = n["box_y"] + _FB_HEADER_H + _PIN_ROW_H * 0.5
-            n["out_y"] = n["in_y"]
+            n["box_y"] = power_y - n["en_offset"]
+            n["in_y"] = power_y
+            n["out_y"] = power_y
         elif n["kind"] == "coil" and c == num_cols - 1:
             n["x"] = right_rail_x - _RAIL_PAD - n["w"]
-            n["in_y"] = row_y_top[r] + row_heights[r] * 0.5
-            n["out_y"] = n["in_y"]
+            n["in_y"] = power_y
+            n["out_y"] = power_y
         else:
             n["x"] = cell_x + (cell_w - n["w"]) * 0.5
-            n["in_y"] = row_y_top[r] + row_heights[r] * 0.5
-            n["out_y"] = n["in_y"]
+            n["in_y"] = power_y
+            n["out_y"] = power_y
         n["right_x"] = n["x"] + n["w"]
         node_by_uid[u] = n
 
