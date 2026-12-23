@@ -1,0 +1,722 @@
+"""
+build_pages.py — Pure-stdlib static site generator for the open-zap GitHub Pages
+ISA-101 web app and 100% client-side Pyodide WebAssembly inspector.
+
+Usage:
+    python scripts/build_pages.py --out _site
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+import zipfile
+from pathlib import Path
+from typing import Any
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+SRC_DIR = REPO_ROOT / "src"
+PKG_DIR = SRC_DIR / "open_zap"
+
+if str(SRC_DIR) not in sys.path:
+    sys.path.insert(0, str(SRC_DIR))
+
+from open_zap import render_html_dossier  # noqa: E402
+
+
+def _demo_servo_station() -> dict[str, Any]:
+    return {
+        "project_name": "ServoStation_Demo",
+        "source": "demo/servo_station",
+        "out_slug": "servo_station",
+        "metadata": {"ap_file": "ServoStation.ap18", "tia_version": "V18", "products": ["TIA Portal V18"]},
+        "plf_stats": {
+            "plf_bytes": 0,
+            "zlib_chunks": 0,
+            "chained_blobs": 0,
+            "ident_xml_parts": 0,
+            "unique_rids": 0,
+            "resolved_refs": 14,
+            "total_refs": 14,
+            "resolution_pct": 100.0,
+        },
+        "hardware_mlfbs": [
+            "6ES7 511-1TK01-0AB0",
+            "6SL3 210-5FE10-4UF0",
+            "6ES7 131-6BF01-0BA0",
+        ],
+        "technology_objects": {
+            "types": ["FBT.TO.SMC.TO_PositioningAxis.V6.0"],
+            "instances": ["PositioningAxis_1"],
+        },
+        "hmi_inventory": {
+            "has_hmi_runtime_file": False,
+            "screens": ["MainOverview", "AxisManual"],
+            "widgets": [],
+        },
+        "tag_addresses": [],
+        "networks": [
+            {
+                "index": 1,
+                "nid": "10",
+                "source": "DEMO",
+                "language": "LAD",
+                "elements": [
+                    {"uid": "1", "kind": "Part", "name": "Contact", "instance": None, "pins": {"operand": "StartBtn"}, "negated": False, "negated_pins": []},
+                    {"uid": "2", "kind": "Part", "name": "Contact", "instance": None, "pins": {"operand": "RunSeal"}, "negated": False, "negated_pins": []},
+                    {"uid": "3", "kind": "Part", "name": "O", "instance": None, "pins": {}, "negated": False, "negated_pins": []},
+                    {"uid": "4", "kind": "Part", "name": "Contact", "instance": None, "pins": {"operand": "EStopOk"}, "negated": True, "negated_pins": ["operand"]},
+                    {"uid": "5", "kind": "Part", "name": "Coil", "instance": None, "pins": {"operand": "RunSeal"}, "negated": False, "negated_pins": []},
+                ],
+                "wires": [
+                    {"uid": "w1", "powerrail": True, "negated": False, "powerrail_links": [{"to_uid": "1", "to_pin": "in", "negated": False}, {"to_uid": "2", "to_pin": "in", "negated": False}], "pcon_links": [], "ocon_links": []},
+                    {"uid": "w2", "powerrail": False, "negated": False, "powerrail_links": [], "pcon_links": [{"from_uid": "1", "from_pin": "out", "to_uid": "3", "to_pin": "in1", "negated": False}, {"from_uid": "2", "from_pin": "out", "to_uid": "3", "to_pin": "in2", "negated": False}, {"from_uid": "3", "from_pin": "out", "to_uid": "4", "to_pin": "in", "negated": False}, {"from_uid": "4", "from_pin": "out", "to_uid": "5", "to_pin": "in", "negated": False}], "ocon_links": []},
+                ],
+                "operands": ["StartBtn", "RunSeal", "EStopOk"],
+                "operand_details": [],
+            },
+            {
+                "index": 2,
+                "nid": "20",
+                "source": "DEMO",
+                "language": "LAD",
+                "elements": [
+                    {"uid": "10", "kind": "Call", "name": "MC_POWER", "instance": "MC_POWER_DB", "pins": {"Axis": "PositioningAxis_1", "Enable": "RunSeal", "StopMode": "0", "Status": "DriveReady"}, "negated": False, "negated_pins": []},
+                ],
+                "wires": [
+                    {"uid": "w10", "powerrail": True, "negated": False, "powerrail_links": [{"to_uid": "10", "to_pin": "en", "negated": False}], "pcon_links": [], "ocon_links": []},
+                ],
+                "operands": ["PositioningAxis_1", "RunSeal", "0", "DriveReady"],
+                "operand_details": [],
+            },
+            {
+                "index": 3,
+                "nid": "30",
+                "source": "DEMO",
+                "language": "LAD",
+                "elements": [
+                    {"uid": "20", "kind": "Part", "name": "Contact", "instance": None, "pins": {"operand": "HomeCmd"}, "negated": False, "negated_pins": []},
+                    {"uid": "21", "kind": "Call", "name": "MC_HOME", "instance": "MC_HOME_DB", "pins": {"Axis": "PositioningAxis_1", "Execute": "HomeCmd", "Position": "0.0", "Done": "AxisHomed"}, "negated": False, "negated_pins": []},
+                ],
+                "wires": [
+                    {"uid": "w20", "powerrail": True, "negated": False, "powerrail_links": [{"to_uid": "20", "to_pin": "in", "negated": False}], "pcon_links": [], "ocon_links": []},
+                    {"uid": "w21", "powerrail": False, "negated": False, "powerrail_links": [], "pcon_links": [{"from_uid": "20", "from_pin": "out", "to_uid": "21", "to_pin": "en", "negated": False}], "ocon_links": []},
+                ],
+                "operands": ["HomeCmd", "PositioningAxis_1", "0.0", "AxisHomed"],
+                "operand_details": [],
+            },
+            {
+                "index": 4,
+                "nid": "40",
+                "source": "DEMO",
+                "language": "LAD",
+                "elements": [
+                    {"uid": "30", "kind": "Part", "name": "SEL", "instance": None, "pins": {"G": "HighSpeedMode", "IN0": "SlowSpeed", "IN1": "FastSpeed", "OUT": "TargetVel"}, "negated": False, "negated_pins": []},
+                    {"uid": "31", "kind": "Part", "name": "Move", "instance": None, "pins": {"in": "TargetVel", "out1": "ActiveVel"}, "negated": False, "negated_pins": []},
+                ],
+                "wires": [
+                    {"uid": "w30", "powerrail": True, "negated": False, "powerrail_links": [{"to_uid": "30", "to_pin": "en", "negated": False}], "pcon_links": [], "ocon_links": []},
+                    {"uid": "w31", "powerrail": False, "negated": False, "powerrail_links": [], "pcon_links": [{"from_uid": "30", "from_pin": "eno", "to_uid": "31", "to_pin": "en", "negated": False}], "ocon_links": []},
+                ],
+                "operands": ["HighSpeedMode", "SlowSpeed", "FastSpeed", "TargetVel", "ActiveVel"],
+                "operand_details": [],
+            },
+            {
+                "index": 5,
+                "nid": "50",
+                "source": "DEMO",
+                "language": "LAD",
+                "elements": [
+                    # Intentional OZ003 warning: Execute is constant TRUE
+                    {"uid": "40", "kind": "Call", "name": "MC_MOVEVELOCITY", "instance": "MC_MOVEVEL_DB", "pins": {"Axis": "PositioningAxis_1", "Execute": "TRUE", "Velocity": "ActiveVel", "InVelocity": "AtSpeed"}, "negated": False, "negated_pins": []},
+                ],
+                "wires": [
+                    {"uid": "w40", "powerrail": True, "negated": False, "powerrail_links": [{"to_uid": "40", "to_pin": "en", "negated": False}], "pcon_links": [], "ocon_links": []},
+                ],
+                "operands": ["PositioningAxis_1", "TRUE", "ActiveVel", "AtSpeed"],
+                "operand_details": [],
+            },
+        ],
+        "scl_blocks": [],
+    }
+
+
+def _demo_conveyor_scl_lad() -> dict[str, Any]:
+    state_machine_scl = "\n".join(
+        [
+            "// Conveyor cycle state machine",
+            "IF NOT SafetyOK THEN",
+            "    State := 0;",
+            "    ConveyorEnable := FALSE;",
+            "END_IF;",
+            "",
+            "CASE State OF",
+            "    0: // Idle",
+            "        IF StartCycle AND SafetyOK THEN",
+            "            State := 10;",
+            "        END_IF;",
+            "    10: // Feed",
+            "        ConveyorEnable := TRUE;",
+            "        IF PartAtSensor THEN",
+            "            State := 20;",
+            "        END_IF;",
+            "    20: // Transfer complete",
+            "        ConveyorEnable := FALSE;",
+            "        CycleDone := TRUE;",
+            "        State := 0;",
+            "END_CASE;",
+        ]
+    )
+    interlock_scl = "\n".join(
+        [
+            "// Safety interlock evaluation",
+            "IF GuardClosed AND NOT EStopTrip THEN",
+            "    InterlockReady := TRUE;",
+            "ELSE",
+            "    InterlockReady := FALSE;",
+            "END_IF;",
+        ]
+    )
+    return {
+        "project_name": "Conveyor_SCL_LAD_Demo",
+        "source": "demo/conveyor_scl_lad",
+        "out_slug": "conveyor_scl_lad",
+        "metadata": {"ap_file": "ConveyorCell.ap20", "tia_version": "V20", "products": ["TIA Portal V20"]},
+        "plf_stats": {
+            "plf_bytes": 0,
+            "zlib_chunks": 0,
+            "chained_blobs": 0,
+            "ident_xml_parts": 0,
+            "unique_rids": 0,
+            "resolved_refs": 5,
+            "total_refs": 5,
+            "resolution_pct": 100.0,
+        },
+        "hardware_mlfbs": ["6ES7 513-1AL02-0AB0", "6ES7 132-6BF01-0BA0"],
+        "technology_objects": {"types": [], "instances": []},
+        "hmi_inventory": {"has_hmi_runtime_file": False, "screens": ["ConveyorOverview"], "widgets": []},
+        "tag_addresses": [],
+        "networks": [
+            {
+                "index": 1,
+                "nid": "10",
+                "source": "DEMO",
+                "language": "LAD",
+                "elements": [
+                    {"uid": "1", "kind": "Part", "name": "Contact", "instance": None, "pins": {"operand": "GuardClosed"}, "negated": False, "negated_pins": []},
+                    {"uid": "2", "kind": "Part", "name": "Contact", "instance": None, "pins": {"operand": "EStopTrip"}, "negated": True, "negated_pins": ["operand"]},
+                    {"uid": "3", "kind": "Part", "name": "Coil", "instance": None, "pins": {"operand": "SafetyOK"}, "negated": False, "negated_pins": []},
+                ],
+                "wires": [
+                    {"uid": "w1", "powerrail": True, "negated": False, "powerrail_links": [{"to_uid": "1", "to_pin": "in", "negated": False}], "pcon_links": [], "ocon_links": []},
+                    {"uid": "w2", "powerrail": False, "negated": False, "powerrail_links": [], "pcon_links": [{"from_uid": "1", "from_pin": "out", "to_uid": "2", "to_pin": "in", "negated": False}, {"from_uid": "2", "from_pin": "out", "to_uid": "3", "to_pin": "in", "negated": False}], "ocon_links": []},
+                ],
+                "operands": ["GuardClosed", "EStopTrip", "SafetyOK"],
+                "operand_details": [],
+            },
+            {
+                "index": 2,
+                "nid": "20",
+                "source": "DEMO",
+                "language": "LAD",
+                "elements": [
+                    {"uid": "4", "kind": "Part", "name": "Contact", "instance": None, "pins": {"operand": "SafetyOK"}, "negated": False, "negated_pins": []},
+                    {"uid": "5", "kind": "Part", "name": "Contact", "instance": None, "pins": {"operand": "ConveyorEnable"}, "negated": False, "negated_pins": []},
+                    {"uid": "6", "kind": "Part", "name": "Coil", "instance": None, "pins": {"operand": "MotorRunCmd"}, "negated": False, "negated_pins": []},
+                ],
+                "wires": [
+                    {"uid": "w3", "powerrail": True, "negated": False, "powerrail_links": [{"to_uid": "4", "to_pin": "in", "negated": False}], "pcon_links": [], "ocon_links": []},
+                    {"uid": "w4", "powerrail": False, "negated": False, "powerrail_links": [], "pcon_links": [{"from_uid": "4", "from_pin": "out", "to_uid": "5", "to_pin": "in", "negated": False}, {"from_uid": "5", "from_pin": "out", "to_uid": "6", "to_pin": "in", "negated": False}], "ocon_links": []},
+                ],
+                "operands": ["SafetyOK", "ConveyorEnable", "MotorRunCmd"],
+                "operand_details": [],
+            },
+        ],
+        "scl_blocks": [
+            {
+                "index": 1,
+                "name": "Conveyor_StateMachine",
+                "inferred_name": "Conveyor_StateMachine",
+                "source": "DEMO",
+                "version": "2.0",
+                "line_count": len(state_machine_scl.splitlines()),
+                "code": state_machine_scl,
+                "symbols": ["SafetyOK", "State", "ConveyorEnable", "StartCycle", "PartAtSensor", "CycleDone"],
+                "calls": [],
+            },
+            {
+                "index": 2,
+                "name": "Safety_Interlock",
+                "inferred_name": "Safety_Interlock",
+                "source": "DEMO",
+                "version": "2.0",
+                "line_count": len(interlock_scl.splitlines()),
+                "code": interlock_scl,
+                "symbols": ["GuardClosed", "EStopTrip", "InterlockReady"],
+                "calls": [],
+            },
+        ],
+    }
+
+
+def _index_html() -> str:
+    return """<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>open-zap — Browser WASM PLC Inspector</title>
+<style>
+  :root, [data-theme="light"] {
+    --bg-canvas: #ECEEF2;
+    --bg-surface: #F7F8FA;
+    --bg-elevated: #FFFFFF;
+    --ink-primary: #1E242B;
+    --ink-secondary: #525D6B;
+    --border: #CFD5DE;
+    --accent-active: #2563EB;
+    --accent-active-bg: #DBEAFE;
+    --accent-error: #DC2626;
+    --accent-error-bg: #FEE2E2;
+    --accent-warn: #D97706;
+    --accent-info: #0369A1;
+    --accent-info-bg: #E0F2FE;
+  }
+  [data-theme="dark"] {
+    --bg-canvas: #1C2026;
+    --bg-surface: #252B33;
+    --bg-elevated: #2D3540;
+    --ink-primary: #E2E6EC;
+    --ink-secondary: #98A2B3;
+    --border: #38414D;
+    --accent-active: #2563EB;
+    --accent-active-bg: rgba(37, 99, 235, 0.24);
+    --accent-error: #DC2626;
+    --accent-error-bg: rgba(220, 38, 38, 0.22);
+    --accent-warn: #D97706;
+    --accent-info: #0369A1;
+    --accent-info-bg: rgba(3, 105, 161, 0.24);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+    background: var(--bg-canvas);
+    color: var(--ink-primary);
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+  }
+  header {
+    background: var(--bg-surface);
+    border-bottom: 1px solid var(--border);
+    padding: 10px 16px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .brand { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .brand h1 { margin: 0; font-size: 16px; font-weight: 700; }
+  .brand a { color: var(--accent-active); font-size: 12px; font-weight: 600; text-decoration: none; }
+  .brand a:hover { text-decoration: underline; }
+  .privacy-pill {
+    font-size: 11.5px;
+    font-weight: 600;
+    padding: 4px 10px;
+    border: 1px solid var(--accent-info);
+    background: var(--accent-info-bg);
+    color: var(--accent-info);
+    border-radius: 4px;
+  }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .btn {
+    padding: 6px 11px;
+    font-size: 12px;
+    font-weight: 600;
+    background: var(--bg-elevated);
+    color: var(--ink-primary);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    cursor: pointer;
+    text-decoration: none;
+  }
+  .btn:hover:not(:disabled) { border-color: var(--accent-active); }
+  .btn.active { border-color: var(--accent-active); background: var(--accent-active-bg); }
+  .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+  .subbar {
+    padding: 8px 16px;
+    background: var(--bg-surface);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .demo-group { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 12px; color: var(--ink-secondary); }
+  .drop-zone {
+    flex: 1;
+    min-width: 260px;
+    padding: 8px 12px;
+    border: 2px dashed var(--border);
+    border-radius: 4px;
+    font-size: 12.5px;
+    color: var(--ink-secondary);
+    text-align: center;
+    background: var(--bg-elevated);
+  }
+  .drop-zone.dragover { border-color: var(--accent-active); color: var(--ink-primary); }
+  .status-line { font-size: 12px; color: var(--ink-secondary); font-weight: 600; }
+  .error-banner {
+    display: none;
+    padding: 8px 16px;
+    background: var(--accent-error-bg);
+    color: var(--accent-error);
+    border-bottom: 1px solid var(--accent-error);
+    font-size: 12.5px;
+    font-weight: 600;
+  }
+  .error-banner.visible { display: block; }
+  .diff-panel {
+    display: none;
+    padding: 12px 16px;
+    background: var(--bg-surface);
+    border-bottom: 1px solid var(--border);
+  }
+  .diff-panel.visible { display: block; }
+  .diff-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; font-size: 12.5px; }
+  pre.diff-out {
+    margin: 0;
+    padding: 10px;
+    max-height: 280px;
+    overflow: auto;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    font-family: Consolas, monospace;
+    font-size: 12px;
+  }
+  iframe#dossier-frame {
+    flex: 1;
+    width: 100%;
+    border: none;
+    background: var(--bg-canvas);
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <h1>open-zap</h1>
+    <a href="https://github.com/siegzeon0079/open-zap" target="_blank" rel="noopener noreferrer">GitHub</a>
+    <span class="privacy-pill">100% Local in Your Browser (WebAssembly) — Files Never Leave Your Device</span>
+  </div>
+  <div class="toolbar">
+    <button type="button" class="btn" id="btn-load-wasm">Load WASM Engine</button>
+    <button type="button" class="btn" id="btn-toggle-diff">Semantic Diff (2 Files)</button>
+    <button type="button" class="btn" id="btn-theme">Toggle Theme</button>
+  </div>
+</header>
+
+<div class="subbar">
+  <div class="demo-group">
+    <span>Instant Demos:</span>
+    <button type="button" class="btn active" id="demo-servo" data-src="./demos/servo_station.html">Servo Station (LAD)</button>
+    <button type="button" class="btn" id="demo-conveyor" data-src="./demos/conveyor_scl_lad.html">Conveyor (LAD + SCL)</button>
+  </div>
+  <div class="drop-zone" id="drop-zone">
+    Drop <code>.zap*</code>, <code>.zip</code>, or SimaticML <code>.xml</code> here:
+    <input type="file" id="file-input" accept=".zap15,.zap16,.zap17,.zap18,.zap19,.zap20,.zap21,.zip,.xml">
+  </div>
+  <div class="toolbar">
+    <button type="button" class="btn" id="dl-dossier" disabled>dossier.html</button>
+    <button type="button" class="btn" id="dl-plcopen" disabled>plcopen.xml</button>
+    <button type="button" class="btn" id="dl-svg" disabled>ladder_all.svg</button>
+    <button type="button" class="btn" id="dl-sarif" disabled>lint.sarif</button>
+    <button type="button" class="btn" id="dl-sysmac" disabled>sysmac_migration.zip</button>
+  </div>
+</div>
+
+<div class="subbar" style="padding-top:4px;padding-bottom:4px;">
+  <span class="status-line" id="status">Showing instant demo: Servo Station (LAD)</span>
+</div>
+
+<div class="error-banner" id="error-banner"></div>
+
+<section class="diff-panel" id="diff-panel">
+  <div class="diff-controls">
+    <label>Old: <input type="file" id="diff-old" accept=".zap15,.zap16,.zap17,.zap18,.zap19,.zap20,.zap21,.zip,.xml"></label>
+    <label>New: <input type="file" id="diff-new" accept=".zap15,.zap16,.zap17,.zap18,.zap19,.zap20,.zap21,.zip,.xml"></label>
+    <button type="button" class="btn" id="btn-run-diff">Run Diff</button>
+    <button type="button" class="btn" id="btn-copy-diff">Copy Markdown</button>
+  </div>
+  <pre class="diff-out" id="diff-output">Select two archives or SimaticML XML files and click Run Diff.</pre>
+</section>
+
+<iframe id="dossier-frame" src="./demos/servo_station.html" title="open-zap ISA-101 Dossier"></iframe>
+
+<script>
+(function() {
+  const PYODIDE_URL = "https://cdn.jsdelivr.net/pyodide/v0.27.5/full/pyodide.js";
+  const statusEl = document.getElementById("status");
+  const errEl = document.getElementById("error-banner");
+  const frame = document.getElementById("dossier-frame");
+  let pyodide = null;
+  let pyodidePromise = null;
+  let exportsBlobMap = {};
+
+  function setStatus(msg) { statusEl.textContent = msg; }
+  function showError(msg) { errEl.textContent = msg; errEl.classList.add("visible"); }
+  function clearError() { errEl.textContent = ""; errEl.classList.remove("visible"); }
+
+  function sanitizeName(name) {
+    return (name || "upload.zap18").replace(/[^A-Za-z0-9._-]+/g, "_");
+  }
+
+  function loadScript(src) {
+    return new Promise((resolve, reject) => {
+      const s = document.createElement("script");
+      s.src = src;
+      s.onload = resolve;
+      s.onerror = () => reject(new Error("Failed to load script: " + src));
+      document.head.appendChild(s);
+    });
+  }
+
+  async function ensurePyodide() {
+    if (pyodide) return pyodide;
+    if (pyodidePromise) return pyodidePromise;
+    pyodidePromise = (async () => {
+      clearError();
+      setStatus("Loading Python WebAssembly runtime...");
+      await loadScript(PYODIDE_URL);
+      const py = await loadPyodide();
+      setStatus("Unpacking open-zap...");
+      const resp = await fetch("./open_zap.zip");
+      if (!resp.ok) throw new Error("Failed to fetch ./open_zap.zip (HTTP " + resp.status + ")");
+      const zipBuf = await resp.arrayBuffer();
+      py.unpackArchive(zipBuf, "zip");
+      setStatus("WASM engine ready.");
+      pyodide = py;
+      document.getElementById("btn-load-wasm").disabled = true;
+      document.getElementById("btn-load-wasm").textContent = "WASM Ready";
+      return py;
+    })().catch(err => {
+      pyodidePromise = null;
+      showError("Pyodide load error: " + err.message);
+      setStatus("WASM engine failed to load.");
+      throw err;
+    });
+    return pyodidePromise;
+  }
+
+  function setDownloadButtons(enabled) {
+    ["dl-dossier", "dl-plcopen", "dl-svg", "dl-sarif", "dl-sysmac"].forEach(id => {
+      document.getElementById(id).disabled = !enabled;
+    });
+  }
+
+  function triggerDownload(name, data, mime) {
+    const blob = new Blob([data], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  async function inspectFile(file) {
+    if (!file) return;
+    clearError();
+    try {
+      const py = await ensurePyodide();
+      setStatus("Inspecting " + file.name + "...");
+      const buf = new Uint8Array(await file.arrayBuffer());
+      const memPath = "/tmp/" + sanitizeName(file.name);
+      py.FS.writeFile(memPath, buf);
+      const theme = document.documentElement.dataset.theme || "light";
+      py.globals.set("_oz_path", memPath);
+      py.globals.set("_oz_theme", theme);
+      const resProxy = await py.runPythonAsync(`
+import io, json, zipfile
+from pathlib import Path
+from open_zap.extractor import process_project
+from open_zap.html_dossier import render_html_dossier
+from open_zap.plcopen import export_plcopen_xml
+from open_zap.svg_renderer import render_project_svg
+from open_zap.linter import lint_project, format_lint_sarif
+from open_zap.sysmac_migration import generate_sysmac_migration
+
+_items = process_project(Path(_oz_path), None)
+_proj = _items[0]
+_dossier = render_html_dossier(_proj, theme=_oz_theme)
+_plcopen = export_plcopen_xml(_proj)
+_svg = render_project_svg(_proj, theme=_oz_theme)
+_sarif = json.dumps(format_lint_sarif(lint_project(_proj), source_uri=Path(_oz_path).name), indent=2)
+_buf = io.BytesIO()
+with zipfile.ZipFile(_buf, "w", compression=zipfile.ZIP_DEFLATED) as _zf:
+    for _fn, _txt in generate_sysmac_migration(_proj).items():
+        _zf.writestr(_fn, _txt)
+{
+    "project_name": _proj.get("project_name", "project"),
+    "dossier": _dossier,
+    "plcopen": _plcopen,
+    "svg": _svg,
+    "sarif": _sarif,
+    "sysmac_zip": _buf.getvalue(),
+}
+`);
+      const res = resProxy.toJs({ dict_converter: Object.fromEntries });
+      resProxy.destroy();
+      exportsBlobMap = res;
+      frame.removeAttribute("src");
+      frame.srcdoc = res.dossier;
+      setDownloadButtons(true);
+      document.querySelectorAll(".demo-group .btn").forEach(b => b.classList.remove("active"));
+      setStatus("Inspected " + res.project_name + " locally in browser.");
+    } catch (err) {
+      showError("Inspect failed: " + err.message);
+      setStatus("Inspection error.");
+    }
+  }
+
+  document.getElementById("btn-load-wasm").addEventListener("click", () => { ensurePyodide(); });
+
+  document.getElementById("btn-theme").addEventListener("click", () => {
+    const root = document.documentElement;
+    root.dataset.theme = root.dataset.theme === "dark" ? "light" : "dark";
+    try {
+      if (frame.contentDocument && frame.contentDocument.documentElement) {
+        frame.contentDocument.documentElement.dataset.theme = root.dataset.theme;
+      }
+    } catch (e) {}
+  });
+
+  document.querySelectorAll(".demo-group .btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      clearError();
+      document.querySelectorAll(".demo-group .btn").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      frame.removeAttribute("srcdoc");
+      frame.src = btn.dataset.src;
+      setDownloadButtons(false);
+      setStatus("Showing instant demo: " + btn.textContent);
+    });
+  });
+
+  const dz = document.getElementById("drop-zone");
+  const fi = document.getElementById("file-input");
+  fi.addEventListener("change", () => inspectFile(fi.files[0]));
+  ["dragenter", "dragover"].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.add("dragover"); }));
+  ["dragleave", "drop"].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.remove("dragover"); }));
+  dz.addEventListener("drop", e => {
+    if (e.dataTransfer.files && e.dataTransfer.files.length) inspectFile(e.dataTransfer.files[0]);
+  });
+
+  document.getElementById("dl-dossier").addEventListener("click", () => triggerDownload("dossier.html", exportsBlobMap.dossier, "text/html"));
+  document.getElementById("dl-plcopen").addEventListener("click", () => triggerDownload("plcopen.xml", exportsBlobMap.plcopen, "application/xml"));
+  document.getElementById("dl-svg").addEventListener("click", () => triggerDownload("ladder_all.svg", exportsBlobMap.svg, "image/svg+xml"));
+  document.getElementById("dl-sarif").addEventListener("click", () => triggerDownload("lint.sarif", exportsBlobMap.sarif, "application/json"));
+  document.getElementById("dl-sysmac").addEventListener("click", () => triggerDownload("sysmac_migration.zip", exportsBlobMap.sysmac_zip, "application/zip"));
+
+  const diffPanel = document.getElementById("diff-panel");
+  document.getElementById("btn-toggle-diff").addEventListener("click", () => diffPanel.classList.toggle("visible"));
+
+  document.getElementById("btn-run-diff").addEventListener("click", async () => {
+    const fOld = document.getElementById("diff-old").files[0];
+    const fNew = document.getElementById("diff-new").files[0];
+    if (!fOld || !fNew) {
+      showError("Please select both Old and New files for semantic diff.");
+      return;
+    }
+    clearError();
+    try {
+      const py = await ensurePyodide();
+      setStatus("Diffing " + fOld.name + " vs " + fNew.name + "...");
+      const pOld = "/tmp/old_" + sanitizeName(fOld.name);
+      const pNew = "/tmp/new_" + sanitizeName(fNew.name);
+      py.FS.writeFile(pOld, new Uint8Array(await fOld.arrayBuffer()));
+      py.FS.writeFile(pNew, new Uint8Array(await fNew.arrayBuffer()));
+      py.globals.set("_oz_old", pOld);
+      py.globals.set("_oz_new", pNew);
+      const md = await py.runPythonAsync(`
+from pathlib import Path
+from open_zap.extractor import process_project
+from open_zap.diff import diff_projects, format_diff_markdown
+
+_a = process_project(Path(_oz_old), None)[0]
+_b = process_project(Path(_oz_new), None)[0]
+format_diff_markdown(diff_projects(_a, _b))
+`);
+      document.getElementById("diff-output").textContent = md;
+      setStatus("Diff complete.");
+    } catch (err) {
+      showError("Diff failed: " + err.message);
+      setStatus("Diff error.");
+    }
+  });
+
+  document.getElementById("btn-copy-diff").addEventListener("click", async () => {
+    const txt = document.getElementById("diff-output").textContent;
+    try { await navigator.clipboard.writeText(txt); } catch (e) {}
+  });
+})();
+</script>
+</body>
+</html>
+"""
+
+
+def build_pages(out_dir: Path) -> dict[str, Path]:
+    """Build the complete static GitHub Pages bundle inside `out_dir`."""
+    out_dir.mkdir(parents=True, exist_ok=True)
+    demos_dir = out_dir / "demos"
+    demos_dir.mkdir(parents=True, exist_ok=True)
+
+    # Disable Jekyll processing
+    nojekyll = out_dir / ".nojekyll"
+    nojekyll.write_text("", encoding="utf-8")
+
+    # Package src/open_zap/*.py into open_zap.zip for Pyodide unpackArchive()
+    zip_path = out_dir / "open_zap.zip"
+    with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        for py_file in sorted(PKG_DIR.glob("*.py")):
+            zf.write(py_file, arcname=f"open_zap/{py_file.name}")
+
+    # Generate instant synthetic demos
+    servo_path = demos_dir / "servo_station.html"
+    servo_path.write_text(render_html_dossier(_demo_servo_station(), theme="light"), encoding="utf-8")
+
+    conveyor_path = demos_dir / "conveyor_scl_lad.html"
+    conveyor_path.write_text(render_html_dossier(_demo_conveyor_scl_lad(), theme="light"), encoding="utf-8")
+
+    # Main ISA-101 app shell
+    index_path = out_dir / "index.html"
+    index_path.write_text(_index_html(), encoding="utf-8")
+
+    return {
+        "nojekyll": nojekyll,
+        "zip": zip_path,
+        "servo_demo": servo_path,
+        "conveyor_demo": conveyor_path,
+        "index": index_path,
+    }
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Build the open-zap GitHub Pages static site.")
+    parser.add_argument("--out", default="_site", help="Output directory (default: _site).")
+    args = parser.parse_args(argv)
+    written = build_pages(Path(args.out))
+    for k, p in written.items():
+        print(f"  {k}: {p}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

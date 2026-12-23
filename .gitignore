@@ -10,6 +10,7 @@ exports/
 offline_exports/
 tia_offline_exports/
 open_zap_exports/
+_site/
 
 # Python environments & caches
 .venv/
