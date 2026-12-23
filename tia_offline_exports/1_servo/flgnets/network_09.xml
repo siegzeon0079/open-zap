@@ -1,0 +1,78 @@
+<FlgNet xmlns="http://www.siemens.com/automation/2015/FunctionLadderDiagram" Version="14.0.0.2" Lang="LAD_CLASSIC" Routed="true">
+  <Parts>
+    <LRef UId="22" RefId="47">
+      <Instance UId="23" RefId="48" />
+    </LRef>
+    <ORef UId="25" RefId="3" />
+    <ORef UId="27" RefId="108" />
+    <ORef UId="29" RefId="128" />
+    <ORef UId="31" RefId="129" />
+    <ORef UId="33" RefId="149" />
+    <ORef UId="35" />
+    <ORef UId="37" RefId="59" />
+    <ORef UId="39" />
+    <ORef UId="41" />
+    <ORef UId="43" />
+    <ORef UId="45" />
+    <ORef UId="47" />
+    <ORef UId="49" />
+  </Parts>
+  <Wires>
+    <Wire UId="21">
+      <Powerrail />
+      <PCon UId="22" PinName="en" />
+    </Wire>
+    <Wire UId="24">
+      <OCon UId="25" />
+      <PCon UId="22" PinName="Axis" />
+    </Wire>
+    <Wire UId="26">
+      <OCon UId="27" />
+      <PCon UId="22" PinName="Execute" />
+    </Wire>
+    <Wire UId="28">
+      <OCon UId="29" />
+      <PCon UId="22" PinName="Position" />
+    </Wire>
+    <Wire UId="30">
+      <OCon UId="31" />
+      <PCon UId="22" PinName="Velocity" />
+    </Wire>
+    <Wire UId="32">
+      <OCon UId="33" />
+      <PCon UId="22" PinName="Acceleration" />
+    </Wire>
+    <Wire UId="34">
+      <OCon UId="35" />
+      <PCon UId="22" PinName="Deceleration" />
+    </Wire>
+    <Wire UId="36">
+      <OCon UId="37" />
+      <PCon UId="22" PinName="Jerk" />
+    </Wire>
+    <Wire UId="38">
+      <OCon UId="39" />
+      <PCon UId="22" PinName="Direction" />
+    </Wire>
+    <Wire UId="40">
+      <PCon UId="22" PinName="Done" />
+      <OCon UId="41" />
+    </Wire>
+    <Wire UId="42">
+      <PCon UId="22" PinName="Busy" />
+      <OCon UId="43" />
+    </Wire>
+    <Wire UId="44">
+      <PCon UId="22" PinName="CommandAborted" />
+      <OCon UId="45" />
+    </Wire>
+    <Wire UId="46">
+      <PCon UId="22" PinName="Error" />
+      <OCon UId="47" />
+    </Wire>
+    <Wire UId="48">
+      <PCon UId="22" PinName="ErrorId" />
+      <OCon UId="49" />
+    </Wire>
+  </Wires>
+</FlgNet>

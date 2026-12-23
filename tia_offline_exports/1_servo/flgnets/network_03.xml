@@ -1,0 +1,28 @@
+<FlgNet xmlns="http://www.siemens.com/automation/2015/FunctionLadderDiagram" Version="14.0.0.2" Lang="LAD_CLASSIC" Routed="true">
+  <Parts>
+    <Part UId="25" Gate="Contact">
+      <Negated PinName="operand" />
+    </Part>
+    <Part UId="21" Gate="Coil" />
+    <ORef UId="26" RefId="152" />
+    <ORef UId="22" RefId="108" />
+  </Parts>
+  <Wires>
+    <Wire UId="23">
+      <Powerrail />
+      <PCon UId="25" PinName="in" />
+    </Wire>
+    <Wire UId="28">
+      <OCon UId="26" />
+      <PCon UId="25" PinName="operand" />
+    </Wire>
+    <Wire UId="32">
+      <PCon UId="25" PinName="out" />
+      <PCon UId="21" PinName="in" />
+    </Wire>
+    <Wire UId="24">
+      <OCon UId="22" />
+      <PCon UId="21" PinName="operand" />
+    </Wire>
+  </Wires>
+</FlgNet>

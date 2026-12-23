@@ -1,0 +1,55 @@
+<FlgNet xmlns="http://www.siemens.com/automation/2015/FunctionLadderDiagram" Version="14.0.0.2" Lang="LAD_CLASSIC" Routed="true">
+  <Parts>
+    <Part UId="28" Gate="Coil" />
+    <Part UId="22" Gate="Move" DisableENO="true">
+      <TemplateValue Name="Card" Type="Cardinality">1</TemplateValue>
+    </Part>
+    <LRef UId="31" RefId="158" />
+    <ORef UId="29" RefId="108" />
+    <ORef UId="25" RefId="150" />
+    <ORef UId="26" RefId="129" />
+    <ORef UId="37" RefId="152" />
+    <ORef UId="38" RefId="161" />
+    <ORef UId="39" RefId="162" />
+    <ORef UId="40" RefId="164" />
+  </Parts>
+  <Wires>
+    <Wire UId="21">
+      <Powerrail />
+      <PCon UId="28" PinName="in" />
+      <PCon UId="31" PinName="en" />
+    </Wire>
+    <Wire UId="27">
+      <OCon UId="29" />
+      <PCon UId="28" PinName="operand" />
+    </Wire>
+    <Wire UId="30">
+      <PCon UId="28" PinName="out" />
+      <PCon UId="22" PinName="en" />
+    </Wire>
+    <Wire UId="23">
+      <OCon UId="25" />
+      <PCon UId="22" PinName="in" />
+    </Wire>
+    <Wire UId="24">
+      <PCon UId="22" PinName="out1" />
+      <OCon UId="26" />
+    </Wire>
+    <Wire UId="33">
+      <OCon UId="37" />
+      <PCon UId="31" PinName="G" />
+    </Wire>
+    <Wire UId="34">
+      <OCon UId="38" />
+      <PCon UId="31" PinName="IN0" />
+    </Wire>
+    <Wire UId="35">
+      <OCon UId="39" />
+      <PCon UId="31" PinName="IN1" />
+    </Wire>
+    <Wire UId="36">
+      <PCon UId="31" PinName="OUT" />
+      <OCon UId="40" />
+    </Wire>
+  </Wires>
+</FlgNet>

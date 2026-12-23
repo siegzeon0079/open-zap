@@ -1,0 +1,53 @@
+<FlgNet xmlns="http://www.siemens.com/automation/2015/FunctionLadderDiagram" Version="14.0.0.2" Lang="LAD_CLASSIC" Routed="true">
+  <Parts>
+    <LRef UId="21" RefId="12">
+      <Instance UId="22" RefId="13" />
+    </LRef>
+    <ORef UId="23" RefId="3" />
+    <ORef UId="24" RefId="115" />
+    <ORef UId="25" />
+    <ORef UId="26" />
+    <ORef UId="27" />
+    <ORef UId="28" />
+    <ORef UId="29" />
+    <ORef UId="30" />
+  </Parts>
+  <Wires>
+    <Wire UId="31">
+      <Powerrail />
+      <PCon UId="21" PinName="en" />
+    </Wire>
+    <Wire UId="32">
+      <OCon UId="23" />
+      <PCon UId="21" PinName="Axis" />
+    </Wire>
+    <Wire UId="33">
+      <OCon UId="24" />
+      <PCon UId="21" PinName="Enable" />
+    </Wire>
+    <Wire UId="34">
+      <OCon UId="25" />
+      <PCon UId="21" PinName="StartMode" />
+    </Wire>
+    <Wire UId="35">
+      <OCon UId="26" />
+      <PCon UId="21" PinName="StopMode" />
+    </Wire>
+    <Wire UId="36">
+      <PCon UId="21" PinName="Status" />
+      <OCon UId="27" />
+    </Wire>
+    <Wire UId="37">
+      <PCon UId="21" PinName="Busy" />
+      <OCon UId="28" />
+    </Wire>
+    <Wire UId="38">
+      <PCon UId="21" PinName="Error" />
+      <OCon UId="29" />
+    </Wire>
+    <Wire UId="39">
+      <PCon UId="21" PinName="ErrorId" />
+      <OCon UId="30" />
+    </Wire>
+  </Wires>
+</FlgNet>

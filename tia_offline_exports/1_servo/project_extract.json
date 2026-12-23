@@ -1,0 +1,2655 @@
+{
+  "project_name": "Project1",
+  "source": "Samples\\1_servo.zap18",
+  "out_slug": "1_servo",
+  "metadata": {
+    "ap_file": "Project1.ap18",
+    "tia_version": "V18",
+    "products": []
+  },
+  "plf_stats": {
+    "plf_bytes": 2134249,
+    "zlib_chunks": 286,
+    "chained_blobs": 165,
+    "ident_xml_parts": 17,
+    "unique_rids": 39,
+    "resolved_refs": 37,
+    "total_refs": 37,
+    "resolution_pct": 100.0
+  },
+  "hardware_mlfbs": [
+    "1FK2103-4AG0x-xMxx",
+    "1FK2103-4AGxx-xxxx",
+    "6ES7 511-1TK01-0AB0",
+    "6ES7 590-1***0-0AA0",
+    "6ES7511-1AK00-0AB0",
+    "6ES7591-1AA00-0AA0",
+    "6SL3210-5HB10-4xFx"
+  ],
+  "technology_objects": {
+    "types": [
+      "FBT.TO.SMC.TO_Axis.V6.0",
+      "FBT.TO.SMC.TO_Object.V6.0",
+      "FBT.TO.SMC.TO_PositioningAxis.V6.0",
+      "FBT.TO.SMC.TO_SpeedAxis.V6.0"
+    ],
+    "instances": [
+      "PositioningAxis_1"
+    ]
+  },
+  "hmi_inventory": {
+    "has_hmi_runtime_file": false,
+    "screens": [],
+    "widgets": []
+  },
+  "tag_addresses": [
+    {
+      "name": "PositioningAxis_1_Actor_Interface_AddressIn.G1_ZSW.Probe1Deflected",
+      "address": "%I266.0"
+    },
+    {
+      "name": "PositioningAxis_1_Actor_Interface_AddressIn.G1_ZSW.Probe2Deflected",
+      "address": "%I266.1"
+    },
+    {
+      "name": "enable_move",
+      "address": "%M100.0"
+    },
+    {
+      "name": "enable_home",
+      "address": "%M100.1"
+    },
+    {
+      "name": "enable_reset",
+      "address": "%M100.2"
+    },
+    {
+      "name": "enable_power",
+      "address": "%M100.4"
+    }
+  ],
+  "networks": [
+    {
+      "index": 1,
+      "nid": "8",
+      "source": "RAW",
+      "language": "LAD_CLASSIC",
+      "elements": [
+        {
+          "uid": "23",
+          "kind": "Part",
+          "name": "Coil",
+          "instance": null,
+          "pins": {
+            "operand": "enable_reset"
+          },
+          "pin_types": {
+            "operand": "Bool"
+          },
+          "negated": false,
+          "negated_pins": []
+        }
+      ],
+      "wires": [
+        {
+          "uid": "21",
+          "powerrail": true,
+          "negated": false,
+          "connections": [
+            {
+              "kind": "Powerrail"
+            },
+            {
+              "kind": "PCon",
+              "uid": "23",
+              "pin": "in",
+              "negated": false
+            }
+          ],
+          "powerrail_links": [
+            {
+              "to_uid": "23",
+              "to_pin": "in",
+              "negated": false
+            }
+          ],
+          "pcon_links": [],
+          "ocon_links": []
+        },
+        {
+          "uid": "22",
+          "powerrail": false,
+          "negated": false,
+          "connections": [
+            {
+              "kind": "OCon",
+              "uid": "24",
+              "symbol": "enable_reset",
+              "data_type": "Bool",
+              "is_literal": false
+            },
+            {
+              "kind": "PCon",
+              "uid": "23",
+              "pin": "operand",
+              "negated": false
+            }
+          ],
+          "powerrail_links": [],
+          "pcon_links": [],
+          "ocon_links": [
+            {
+              "ocon_uid": "24",
+              "symbol": "enable_reset",
+              "data_type": "Bool",
+              "is_literal": false,
+              "to_uid": "23",
+              "to_pin": "operand",
+              "negated": false
+            }
+          ]
+        }
+      ],
+      "operands": [
+        "enable_reset"
+      ],
+      "operand_details": [
+        {
+          "uid": "24",
+          "ref_id": "110",
+          "symbol": "enable_reset",
+          "data_type": "Bool",
+          "is_literal": false,
+          "scope": "Global",
+          "kind": "SimpleAccess"
+        }
+      ]
+    },
+    {
+      "index": 2,
+      "nid": "9",
+      "source": "RAW",
+      "language": "LAD_CLASSIC",
+      "elements": [
+        {
+          "uid": "23",
+          "kind": "Part",
+          "name": "Coil",
+          "instance": null,
+          "pins": {
+            "operand": "enable_home"
+          },
+          "pin_types": {
+            "operand": "Bool"
+          },
+          "negated": false,
+          "negated_pins": []
+        }
+      ],
+      "wires": [
+        {
+          "uid": "21",
+          "powerrail": true,
+          "negated": false,
+          "connections": [
+            {
+              "kind": "Powerrail"
+            },
+            {
+              "kind": "PCon",
+              "uid": "23",
+              "pin": "in",
+              "negated": false
+            }
+          ],
+          "powerrail_links": [
+            {
+              "to_uid": "23",
+              "to_pin": "in",
+              "negated": false
+            }
+          ],
+          "pcon_links": [],
+          "ocon_links": []
+        },
+        {
+          "uid": "22",
+          "powerrail": false,
+          "negated": false,
+          "connections": [
+            {
+              "kind": "OCon",
+              "uid": "24",
+              "symbol": "enable_home",
+              "data_type": "Bool",
+              "is_literal": false
+            },
+            {
+              "kind": "PCon",
+              "uid": "23",
+              "pin": "operand",
+              "negated": false
+            }
+          ],
+          "powerrail_links": [],
+          "pcon_links": [],
+          "ocon_links": [
+            {
+              "ocon_uid": "24",
+              "symbol": "enable_home",
+              "data_type": "Bool",
+              "is_literal": false,
+              "to_uid": "23",
+              "to_pin": "operand",
+              "negated": false
+            }
+          ]
+        }
+      ],
+      "operands": [
+        "enable_home"
+      ],
+      "operand_details": [
+        {
+          "uid": "24",
+          "ref_id": "109",
+          "symbol": "enable_home",
+          "data_type": "Bool",
+          "is_literal": false,
+          "scope": "Global",
+          "kind": "SimpleAccess"
+        }
+      ]
+    },
+    {
+      "index": 3,
+      "nid": "11",
+      "source": "RAW",
+      "language": "LAD_CLASSIC",
+      "elements": [
+        {
+          "uid": "25",
+          "kind": "Part",
+          "name": "Contact",
+          "instance": null,
+          "pins": {
+            "operand": "PositioningAxis_1_Actor_Interface_AddressIn.G1_ZSW.Probe1Deflected"
+          },
+          "pin_types": {
+            "operand": "Bool"
+          },
+          "negated": false,
+          "negated_pins": []
+        },
+        {
+          "uid": "21",
+          "kind": "Part",
+          "name": "Coil",
+          "instance": null,
+          "pins": {
+            "operand": "enable_move"
+          },
+          "pin_types": {
+            "operand": "Bool"
+          },
+          "negated": false,
+          "negated_pins": []
+        }
+      ],
+      "wires": [
+        {
+          "uid": "23",
+          "powerrail": true,
+          "negated": false,
+          "connections": [
+            {
+              "kind": "Powerrail"
+            },
+            {
+              "kind": "PCon",
+              "uid": "25",
+              "pin": "in",
+              "negated": false
+            }
+          ],
+          "powerrail_links": [
+            {
+              "to_uid": "25",
+              "to_pin": "in",
+              "negated": false
+            }
+          ],
+          "pcon_links": [],
+          "ocon_links": []
+        },
+        {
+          "uid": "28",
+          "powerrail": false,
+          "negated": false,
+          "connections": [
+            {
+              "kind": "OCon",
+              "uid": "26",
+              "symbol": "PositioningAxis_1_Actor_Interface_AddressIn.G1_ZSW.Probe1Deflected",
+              "data_type": "Bool",
+              "is_literal": false
+            },
+            {
+              "kind": "PCon",
+              "uid": "25",
+              "pin": "operand",
+              "negated": false
+            }
+          ],
+          "powerrail_links": [],
+          "pcon_links": [],
+          "ocon_links": [
+            {
+              "ocon_uid": "26",
+              "symbol": "PositioningAxis_1_Actor_Interface_AddressIn.G1_ZSW.Probe1Deflected",
+              "data_type": "Bool",
+              "is_literal": false,
+              "to_uid": "25",
+              "to_pin": "operand",
+              "negated": false
+            }
+          ]
+        },
+        {
+          "uid": "32",
+          "powerrail": false,
+          "negated": false,
+          "connections": [
+            {
+              "kind": "PCon",
+              "uid": "25",
+              "pin": "out",
+              "negated": false
+            },
+            {
+              "kind": "PCon",
+              "uid": "21",
+              "pin": "in",
+              "negated": false
+            }
+          ],
+          "powerrail_links": [],
+          "pcon_links": [
+            {
+              "from_uid": "25",
+              "from_pin": "out",
+              "to_uid": "21",
+              "to_pin": "in",
+              "negated": false
+            }
+          ],
+          "ocon_links": []
+        },
+        {
+          "uid": "24",
+          "powerrail": false,
+          "negated": false,
+          "connections": [
+            {
+              "kind": "OCon",
+              "uid": "22",
+              "symbol": "enable_move",
+              "data_type": "Bool",
+              "is_literal": false
+            },
+            {
+              "kind": "PCon",
+              "uid": "21",
+              "pin": "operand",
+              "negated": false
+            }
+          ],
+          "powerrail_links": [],
+          "pcon_links": [],
+          "ocon_links": [
+            {
+              "ocon_uid": "22",
+              "symbol": "enable_move",
+              "data_type": "Bool",
+              "is_literal": false,
+              "to_uid": "21",
+              "to_pin": "operand",
+              "negated": false
+            }
+          ]
+        }
+      ],
+      "operands": [
+        "PositioningAxis_1_Actor_Interface_AddressIn.G1_ZSW.Probe1Deflected",
+        "enable_move"
+      ],
+      "operand_details": [
+        {
+          "uid": "26",
+          "ref_id": "152",
+          "symbol": "PositioningAxis_1_Actor_Interface_AddressIn.G1_ZSW.Probe1Deflected",
+          "data_type": "Bool",
+          "is_literal": false,
+          "scope": "Global",
+          "kind": "StructuredTagAccess"
+        },
+        {
+          "uid": "22",
+          "ref_id": "108",
+          "symbol": "enable_move",
+          "data_type": "Bool",
+          "is_literal": false,
+          "scope": "Global",
+          "kind": "SimpleAccess"
+        }
+      ]
+    },
+    {
+      "index": 4,
+      "nid": "12",
+      "source": "RAW",
+      "language": "LAD_CLASSIC",
+      "elements": [
+        {
+          "uid": "25",
+          "kind": "Part",
+          "name": "Contact",
+          "instance": null,
+          "pins": {
+            "operand": "PositioningAxis_1_Actor_Interface_AddressIn.G1_ZSW.Probe2Deflected"
+          },
+          "pin_types": {
+            "operand": "Bool"
+          },
+          "negated": false,
+          "negated_pins": []
+        },
+        {
+          "uid": "23",
+          "kind": "Part",
+          "name": "Coil",
+          "instance": null,
+          "pins": {
+            "operand": "enable_power"
+          },
+          "pin_types": {
+            "operand": "Bool"
+          },
+          "negated": false,
+          "negated_pins": []
+        }
+      ],
+      "wires": [
+        {
+          "uid": "21",
+          "powerrail": true,
+          "negated": false,
+          "connections": [
+            {
+              "kind": "Powerrail"
+            },
+            {
+              "kind": "PCon",
+              "uid": "25",
+              "pin": "in",
+              "negated": false
+            }
+          ],
+          "powerrail_links": [
+            {
+              "to_uid": "25",
+              "to_pin": "in",
+              "negated": false
+            }
+          ],
+          "pcon_links": [],
+          "ocon_links": []
+        },
+        {
+          "uid": "32",
+          "powerrail": false,
+          "negated": false,
+          "connections": [
+            {
+              "kind": "OCon",
+              "uid": "33",
+              "symbol": "PositioningAxis_1_Actor_Interface_AddressIn.G1_ZSW.Probe2Deflected",
+              "data_type": "Bool",
+              "is_literal": false
+            },
+            {
+              "kind": "PCon",
+              "uid": "25",
+              "pin": "operand",
+              "negated": false
+            }
+          ],
+          "powerrail_links": [],
+          "pcon_links": [],
+          "ocon_links": [
+            {
+              "ocon_uid": "33",
+              "symbol": "PositioningAxis_1_Actor_Interface_AddressIn.G1_ZSW.Probe2Deflected",
+              "data_type": "Bool",
+              "is_literal": false,
+              "to_uid": "25",
+              "to_pin": "operand",
+              "negated": false
+            }
+          ]
+        },
+        {
+          "uid": "31",
+          "powerrail": false,
+          "negated": false,
+          "connections": [
+            {
+              "kind": "PCon",
+              "uid": "25",
+              "pin": "out",
+              "negated": false
+            },
+            {
+              "kind": "PCon",
+              "uid": "23",
+              "pin": "in",
+              "negated": false
+            }
+          ],
+          "powerrail_links": [],
+          "pcon_links": [
+            {
+              "from_uid": "25",
+              "from_pin": "out",
+              "to_uid": "23",
+              "to_pin": "in",
+              "negated": false
+            }
+          ],
+          "ocon_links": []
+        },
+        {
+          "uid": "22",
+          "powerrail": false,
+          "negated": false,
+          "connections": [
+            {
+              "kind": "OCon",
+              "uid": "24",
+              "symbol": "enable_power",
+              "data_type": "Bool",
+              "is_literal": false
+            },
+            {
+              "kind": "PCon",
+              "uid": "23",
+              "pin": "operand",
+              "negated": false
+            }
+          ],
+          "powerrail_links": [],
+          "pcon_links": [],
+          "ocon_links": [
+            {
+              "ocon_uid": "24",
+              "symbol": "enable_power",
+              "data_type": "Bool",
+              "is_literal": false,
+              "to_uid": "23",
+              "to_pin": "operand",
+              "negated": false
+            }
+          ]
+        }
+      ],
+      "operands": [
+        "PositioningAxis_1_Actor_Interface_AddressIn.G1_ZSW.Probe2Deflected",
+        "enable_power"
+      ],
+      "operand_details": [
+        {
+          "uid": "33",
+          "ref_id": "157",
+          "symbol": "PositioningAxis_1_Actor_Interface_AddressIn.G1_ZSW.Probe2Deflected",
+          "data_type": "Bool",
+          "is_literal": false,
+          "scope": "Global",
+          "kind": "StructuredTagAccess"
+        },
+        {
+          "uid": "24",
+          "ref_id": "115",
+          "symbol": "enable_power",
+          "data_type": "Bool",
+          "is_literal": false,
+          "scope": "Global",
+          "kind": "SimpleAccess"
+        }
+      ]
+    },
+    {
+      "index": 5,
+      "nid": "15",
+      "source": "RAW",
+      "language": "LAD_CLASSIC",
+      "elements": [
+        {
+          "uid": "28",
+          "kind": "Part",
+          "name": "Coil",
+          "instance": null,
+          "pins": {
+            "operand": "enable_move"
+          },
+          "pin_types": {
+            "operand": "Bool"
+          },
+          "negated": false,
+          "negated_pins": []
+        },
+        {
+          "uid": "22",
+          "kind": "Part",
+          "name": "Move",
+          "instance": null,
+          "pins": {
+            "in": "5000.0",
+            "out1": "DB_calc.positionSD"
+          },
+          "pin_types": {
+            "in": "LReal",
+            "out1": "LReal"
+          },
+          "negated": false,
+          "negated_pins": []
+        }
+      ],
+      "wires": [
+        {
+          "uid": "21",
+          "powerrail": true,
+          "negated": false,
+          "connections": [
+            {
+              "kind": "Powerrail"
+            },
+            {
+              "kind": "PCon",
+              "uid": "28",
+              "pin": "in",
+              "negated": false
+            }
+          ],
+          "powerrail_links": [
+            {
+              "to_uid": "28",
+              "to_pin": "in",
+              "negated": false
+            }
+          ],
+          "pcon_links": [],
+          "ocon_links": []
+        },
+        {
+          "uid": "23",
+          "powerrail": false,
+          "negated": false,
+          "connections": [
+            {
+              "kind": "OCon",
+              "uid": "29",
+              "symbol": "enable_move",
+              "data_type": "Bool",
+              "is_literal": false
+            },
+            {
+              "kind": "PCon",
+              "uid": "28",
+              "pin": "operand",
+              "negated": false
+            }
+          ],
+          "powerrail_links": [],
+          "pcon_links": [],
+          "ocon_links": [
+            {
+              "ocon_uid": "29",
+              "symbol": "enable_move",
+              "data_type": "Bool",
+              "is_literal": false,
+              "to_uid": "28",
+              "to_pin": "operand",
+              "negated": false
+            }
+          ]
+        },
+        {
+          "uid": "30",
+          "powerrail": false,
+          "negated": false,
+          "connections": [
+            {
+              "kind": "PCon",
+              "uid": "28",
+              "pin": "out",
+              "negated": false
+            },
+            {
+              "kind": "PCon",
+              "uid": "22",
+              "pin": "en",
+              "negated": false
+            }
+          ],
+          "powerrail_links": [],
+          "pcon_links": [
+            {
+              "from_uid": "28",
+              "from_pin": "out",
+              "to_uid": "22",
+              "to_pin": "en",
+              "negated": false
+            }
+          ],
+          "ocon_links": []
+        },
+        {
+          "uid": "24",
+          "powerrail": false,
+          "negated": false,
+          "connections": [
+            {
+              "kind": "OCon",
+              "uid": "26",
+              "symbol": "5000.0",
+              "data_type": "LReal",
+              "is_literal": true
+            },
+            {
+              "kind": "PCon",
+              "uid": "22",
+              "pin": "in",
+              "negated": false
+            }
+          ],
+          "powerrail_links": [],
+          "pcon_links": [],
+          "ocon_links": [
+            {
+              "ocon_uid": "26",
+              "symbol": "5000.0",
+              "data_type": "LReal",
+              "is_literal": true,
+              "to_uid": "22",
+              "to_pin": "in",
+              "negated": false
+            }
+          ]
+        },
+        {
+          "uid": "25",
+          "powerrail": false,
+          "negated": false,
+          "connections": [
+            {
+              "kind": "PCon",
+              "uid": "22",
+              "pin": "out1",
+              "negated": false
+            },
+            {
+              "kind": "OCon",
+              "uid": "27",
+              "symbol": "DB_calc.positionSD",
+              "data_type": "LReal",
+              "is_literal": false
+            }
+          ],
+          "powerrail_links": [],
+          "pcon_links": [],
+          "ocon_links": [
+            {
+              "ocon_uid": "27",
+              "symbol": "DB_calc.positionSD",
+              "data_type": "LReal",
+              "is_literal": false,
+              "to_uid": "22",
+              "to_pin": "out1",
+              "negated": false
+            }
+          ]
+        }
+      ],
+      "operands": [
+        "enable_move",
+        "5000.0",
+        "DB_calc.positionSD"
+      ],
+      "operand_details": [
+        {
+          "uid": "29",
+          "ref_id": "108",
+          "symbol": "enable_move",
+          "data_type": "Bool",
+          "is_literal": false,
+          "scope": "Global",
+          "kind": "SimpleAccess"
+        },
+        {
+          "uid": "26",
+          "ref_id": "142",
+          "symbol": "5000.0",
+          "data_type": "LReal",
+          "is_literal": true,
+          "scope": "Constant",
+          "kind": "LiteralConstant"
+        },
+        {
+          "uid": "27",
+          "ref_id": "128",
+          "symbol": "DB_calc.positionSD",
+          "data_type": "LReal",
+          "is_literal": false,
+          "scope": "Global",
+          "kind": "GlobalAccess"
+        }
+      ]
+    },
+    {
+      "index": 6,
+      "nid": "3",
+      "source": "BLOB@0x11d2c0",
+      "language": "LAD_CLASSIC",
+      "elements": [
+        {
+          "uid": "62",
+          "kind": "Call",
+          "name": "MC_RESET",
+          "instance": "MC_RESET_DB_1",
+          "pins": {
+            "Axis": "PositioningAxis_1",
+            "Execute": "enable_reset"
+          },
+          "pin_types": {
+            "Axis": "TO_PositioningAxis",
+            "Execute": "Bool"
+          },
+          "negated": false,
+          "negated_pins": []
+        }
+      ],
+      "wires": [
+        {
+          "uid": "21",
+          "powerrail": true,
+          "negated": false,
+          "connections": [
+            {
+              "kind": "Powerrail"
+            },
+            {
+              "kind": "PCon",
+              "uid": "62",
+              "pin": "en",
+              "negated": false
+            }
+          ],
+          "powerrail_links": [
+            {
+              "to_uid": "62",
+              "to_pin": "en",
+              "negated": false
+            }
+          ],
+          "pcon_links": [],
+          "ocon_links": []
+        },
+        {
+          "uid": "64",
+          "powerrail": false,
+          "negated": false,
+          "connections": [
+            {
+              "kind": "OCon",
+              "uid": "65",
+              "symbol": "PositioningAxis_1",
+              "data_type": "TO_PositioningAxis",
+              "is_literal": false
+            },
+            {
+              "kind": "PCon",
+              "uid": "62",
+              "pin": "Axis",
+              "negated": false
+            }
+          ],
+          "powerrail_links": [],
+          "pcon_links": [],
+          "ocon_links": [
+            {
+              "ocon_uid": "65",
+              "symbol": "PositioningAxis_1",
+              "data_type": "TO_PositioningAxis",
+              "is_literal": false,
+              "to_uid": "62",
+              "to_pin": "Axis",
+              "negated": false
+            }
+          ]
+        },
+        {
+          "uid": "66",
+          "powerrail": false,
+          "negated": false,
+          "connections": [
+            {
+              "kind": "OCon",
+              "uid": "67",
+              "symbol": "enable_reset",
+              "data_type": "Bool",
+              "is_literal": false
+            },
+            {
+              "kind": "PCon",
+              "uid": "62",
+              "pin": "Execute",
+              "negated": false
+            }
+          ],
+          "powerrail_links": [],
+          "pcon_links": [],
+          "ocon_links": [
+            {
+              "ocon_uid": "67",
+              "symbol": "enable_reset",
+              "data_type": "Bool",
+              "is_literal": false,
+              "to_uid": "62",
+              "to_pin": "Execute",
+              "negated": false
+            }
+          ]
+        },
+        {
+          "uid": "68",
+          "powerrail": false,
+          "negated": false,
+          "connections": [
+            {
+              "kind": "OCon",
+              "uid": "69",
+              "symbol": "Ref#69",
+              "data_type": "",
+              "is_literal": false
+            },
+            {
+              "kind": "PCon",
+              "uid": "62",
+              "pin": "Restart",
+              "negated": false
+            }
+          ],
+          "powerrail_links": [],
+          "pcon_links": [],
+          "ocon_links": []
+        },
+        {
+          "uid": "70",
+          "powerrail": false,
+          "negated": false,
+          "connections": [
+            {
+              "kind": "PCon",
+              "uid": "62",
+              "pin": "Done",
+              "negated": false
+            },
+            {
+              "kind": "OCon",
+              "uid": "71",
+              "symbol": "Ref#71",
+              "data_type": "",
+              "is_literal": false
+            }
+          ],
+          "powerrail_links": [],
+          "pcon_links": [],
+          "ocon_links": []
+        },
+        {
+          "uid": "72",
+          "powerrail": false,
+          "negated": false,
+          "connections": [
+            {
+              "kind": "PCon",
+              "uid": "62",
+              "pin": "Busy",
+              "negated": false
+            },
+            {
+              "kind": "OCon",
+              "uid": "73",
+              "symbol": "Ref#73",
+              "data_type": "",
+              "is_literal": false
+            }
+          ],
+          "powerrail_links": [],
+          "pcon_links": [],
+          "ocon_links": []
+        },
+        {
+          "uid": "74",
+          "powerrail": false,
+          "negated": false,
+          "connections": [
+            {
+              "kind": "PCon",
+              "uid": "62",
+              "pin": "CommandAborted",
+              "negated": false
+            },
+            {
+              "kind": "OCon",
+              "uid": "75",
+              "symbol": "Ref#75",
+              "data_type": "",
+              "is_literal": false
+            }
+          ],
+          "powerrail_links": [],
+          "pcon_links": [],
+          "ocon_links": []
+        },
+        {
+          "uid": "76",
+          "powerrail": false,
+          "negated": false,
+          "connections": [
+            {
+              "kind": "PCon",
+              "uid": "62",
+              "pin": "Error",
+              "negated": false
+            },
+            {
+              "kind": "OCon",
+              "uid": "77",
+              "symbol": "Ref#77",
+              "data_type": "",
+              "is_literal": false
+            }
+          ],
+          "powerrail_links": [],
+          "pcon_links": [],
+          "ocon_links": []
+        },
+        {
+          "uid": "78",
+          "powerrail": false,
+          "negated": false,
+          "connections": [
+            {
+              "kind": "PCon",
+              "uid": "62",
+              "pin": "ErrorId",
+              "negated": false
+            },
+            {
+              "kind": "OCon",
+              "uid": "79",
+              "symbol": "Ref#79",
+              "data_type": "",
+              "is_literal": false
+            }
+          ],
+          "powerrail_links": [],
+          "pcon_links": [],
+          "ocon_links": []
+        }
+      ],
+      "operands": [
+        "PositioningAxis_1",
+        "enable_reset"
+      ],
+      "operand_details": [
+        {
+          "uid": "65",
+          "ref_id": "3",
+          "symbol": "PositioningAxis_1",
+          "data_type": "TO_PositioningAxis",
+          "is_literal": false,
+          "scope": "Global",
+          "kind": "AufDBBlock"
+        },
+        {
+          "uid": "67",
+          "ref_id": "110",
+          "symbol": "enable_reset",
+          "data_type": "Bool",
+          "is_literal": false,
+          "scope": "Global",
+          "kind": "SimpleAccess"
+        }
+      ]
+    },
+    {
+      "index": 7,
+      "nid": "4",
+      "source": "BLOB@0x11d69e",
+      "language": "LAD_CLASSIC",
+      "elements": [
+        {
+          "uid": "21",
+          "kind": "Call",
+          "name": "MC_POWER",
+          "instance": "MC_POWER_DB",
+          "pins": {
+            "Axis": "PositioningAxis_1",
+            "Enable": "enable_power"
+          },
+          "pin_types": {
+            "Axis": "TO_PositioningAxis",
+            "Enable": "Bool"
+          },
+          "negated": false,
+          "negated_pins": []
+        }
+      ],
+      "wires": [
+        {
+          "uid": "31",
+          "powerrail": true,
+          "negated": false,
+          "connections": [
+            {
+              "kind": "Powerrail"
+            },
+            {
+              "kind": "PCon",
+              "uid": "21",
+              "pin": "en",
+              "negated": false
+            }
+          ],
+          "powerrail_links": [
+            {
+              "to_uid": "21",
+              "to_pin": "en",
+              "negated": false
+            }
+          ],
+          "pcon_links": [],
+          "ocon_links": []
+        },
+        {
+          "uid": "32",
+          "powerrail": false,
+          "negated": false,
+          "connections": [
+            {
+              "kind": "OCon",
+              "uid": "23",
+              "symbol": "PositioningAxis_1",
+              "data_type": "TO_PositioningAxis",
+              "is_literal": false
+            },
+            {
+              "kind": "PCon",
+              "uid": "21",
+              "pin": "Axis",
+              "negated": false
+            }
+          ],
+          "powerrail_links": [],
+          "pcon_links": [],
+          "ocon_links": [
+            {
+              "ocon_uid": "23",
+              "symbol": "PositioningAxis_1",
+              "data_type": "TO_PositioningAxis",
+              "is_literal": false,
+              "to_uid": "21",
+              "to_pin": "Axis",
+              "negated": false
+            }
+          ]
+        },
+        {
+          "uid": "33",
+          "powerrail": false,
+          "negated": false,
+          "connections": [
+            {
+              "kind": "OCon",
+              "uid": "24",
+              "symbol": "enable_power",
+              "data_type": "Bool",
+              "is_literal": false
+            },
+            {
+              "kind": "PCon",
+              "uid": "21",
+              "pin": "Enable",
+              "negated": false
+            }
+          ],
+          "powerrail_links": [],
+          "pcon_links": [],
+          "ocon_links": [
+            {
+              "ocon_uid": "24",
+              "symbol": "enable_power",
+              "data_type": "Bool",
+              "is_literal": false,
+              "to_uid": "21",
+              "to_pin": "Enable",
+              "negated": false
+            }
+          ]
+        },
+        {
+          "uid": "34",
+          "powerrail": false,
+          "negated": false,
+          "connections": [
+            {
+              "kind": "OCon",
+              "uid": "25",
+              "symbol": "Ref#25",
+              "data_type": "",
+              "is_literal": false
+            },
+            {
+              "kind": "PCon",
+              "uid": "21",
+              "pin": "StartMode",
+              "negated": false
+            }
+          ],
+          "powerrail_links": [],
+          "pcon_links": [],
+          "ocon_links": []
+        },
+        {
+          "uid": "35",
+          "powerrail": false,
+          "negated": false,
+          "connections": [
+            {
+              "kind": "OCon",
+              "uid": "26",
+              "symbol": "Ref#26",
+              "data_type": "",
+              "is_literal": false
+            },
+            {
+              "kind": "PCon",
+              "uid": "21",
+              "pin": "StopMode",
+              "negated": false
+            }
+          ],
+          "powerrail_links": [],
+          "pcon_links": [],
+          "ocon_links": []
+        },
+        {
+          "uid": "36",
+          "powerrail": false,
+          "negated": false,
+          "connections": [
+            {
+              "kind": "PCon",
+              "uid": "21",
+              "pin": "Status",
+              "negated": false
+            },
+            {
+              "kind": "OCon",
+              "uid": "27",
+              "symbol": "Ref#27",
+              "data_type": "",
+              "is_literal": false
+            }
+          ],
+          "powerrail_links": [],
+          "pcon_links": [],
+          "ocon_links": []
+        },
+        {
+          "uid": "37",
+          "powerrail": false,
+          "negated": false,
+          "connections": [
+            {
+              "kind": "PCon",
+              "uid": "21",
+              "pin": "Busy",
+              "negated": false
+            },
+            {
+              "kind": "OCon",
+              "uid": "28",
+              "symbol": "Ref#28",
+              "data_type": "",
+              "is_literal": false
+            }
+          ],
+          "powerrail_links": [],
+          "pcon_links": [],
+          "ocon_links": []
+        },
+        {
+          "uid": "38",
+          "powerrail": false,
+          "negated": false,
+          "connections": [
+            {
+              "kind": "PCon",
+              "uid": "21",
+              "pin": "Error",
+              "negated": false
+            },
+            {
+              "kind": "OCon",
+              "uid": "29",
+              "symbol": "Ref#29",
+              "data_type": "",
+              "is_literal": false
+            }
+          ],
+          "powerrail_links": [],
+          "pcon_links": [],
+          "ocon_links": []
+        },
+        {
+          "uid": "39",
+          "powerrail": false,
+          "negated": false,
+          "connections": [
+            {
+              "kind": "PCon",
+              "uid": "21",
+              "pin": "ErrorId",
+              "negated": false
+            },
+            {
+              "kind": "OCon",
+              "uid": "30",
+              "symbol": "Ref#30",
+              "data_type": "",
+              "is_literal": false
+            }
+          ],
+          "powerrail_links": [],
+          "pcon_links": [],
+          "ocon_links": []
+        }
+      ],
+      "operands": [
+        "PositioningAxis_1",
+        "enable_power"
+      ],
+      "operand_details": [
+        {
+          "uid": "23",
+          "ref_id": "3",
+          "symbol": "PositioningAxis_1",
+          "data_type": "TO_PositioningAxis",
+          "is_literal": false,
+          "scope": "Global",
+          "kind": "AufDBBlock"
+        },
+        {
+          "uid": "24",
+          "ref_id": "115",
+          "symbol": "enable_power",
+          "data_type": "Bool",
+          "is_literal": false,
+          "scope": "Global",
+          "kind": "SimpleAccess"
+        }
+      ]
+    },
+    {
+      "index": 8,
+      "nid": "5",
+      "source": "BLOB@0x11da6d",
+      "language": "LAD_CLASSIC",
+      "elements": [
+        {
+          "uid": "21",
+          "kind": "Call",
+          "name": "MC_HOME",
+          "instance": "MC_HOME_DB",
+          "pins": {
+            "Axis": "PositioningAxis_1",
+            "Execute": "enable_home"
+          },
+          "pin_types": {
+            "Axis": "TO_PositioningAxis",
+            "Execute": "Bool"
+          },
+          "negated": false,
+          "negated_pins": []
+        }
+      ],
+      "wires": [
+        {
+          "uid": "37",
+          "powerrail": true,
+          "negated": false,
+          "connections": [
+            {
+              "kind": "Powerrail"
+            },
+            {
+              "kind": "PCon",
+              "uid": "21",
+              "pin": "en",
+              "negated": false
+            }
+          ],
+          "powerrail_links": [
+            {
+              "to_uid": "21",
+              "to_pin": "en",
+              "negated": false
+            }
+          ],
+          "pcon_links": [],
+          "ocon_links": []
+        },
+        {
+          "uid": "23",
+          "powerrail": false,
+          "negated": false,
+          "connections": [
+            {
+              "kind": "OCon",
+              "uid": "24",
+              "symbol": "PositioningAxis_1",
+              "data_type": "TO_PositioningAxis",
+              "is_literal": false
+            },
+            {
+              "kind": "PCon",
+              "uid": "21",
+              "pin": "Axis",
+              "negated": false
+            }
+          ],
+          "powerrail_links": [],
+          "pcon_links": [],
+          "ocon_links": [
+            {
+              "ocon_uid": "24",
+              "symbol": "PositioningAxis_1",
+              "data_type": "TO_PositioningAxis",
+              "is_literal": false,
+              "to_uid": "21",
+              "to_pin": "Axis",
+              "negated": false
+            }
+          ]
+        },
+        {
+          "uid": "25",
+          "powerrail": false,
+          "negated": false,
+          "connections": [
+            {
+              "kind": "OCon",
+              "uid": "26",
+              "symbol": "enable_home",
+              "data_type": "Bool",
+              "is_literal": false
+            },
+            {
+              "kind": "PCon",
+              "uid": "21",
+              "pin": "Execute",
+              "negated": false
+            }
+          ],
+          "powerrail_links": [],
+          "pcon_links": [],
+          "ocon_links": [
+            {
+              "ocon_uid": "26",
+              "symbol": "enable_home",
+              "data_type": "Bool",
+              "is_literal": false,
+              "to_uid": "21",
+              "to_pin": "Execute",
+              "negated": false
+            }
+          ]
+        },
+        {
+          "uid": "27",
+          "powerrail": false,
+          "negated": false,
+          "connections": [
+            {
+              "kind": "OCon",
+              "uid": "28",
+              "symbol": "Ref#28",
+              "data_type": "",
+              "is_literal": false
+            },
+            {
+              "kind": "PCon",
+              "uid": "21",
+              "pin": "Position",
+              "negated": false
+            }
+          ],
+          "powerrail_links": [],
+          "pcon_links": [],
+          "ocon_links": []
+        },
+        {
+          "uid": "29",
+          "powerrail": false,
+          "negated": false,
+          "connections": [
+            {
+              "kind": "OCon",
+              "uid": "30",
+              "symbol": "Ref#30",
+              "data_type": "",
+              "is_literal": false
+            },
+            {
+              "kind": "PCon",
+              "uid": "21",
+              "pin": "Mode",
+              "negated": false
+            }
+          ],
+          "powerrail_links": [],
+          "pcon_links": [],
+          "ocon_links": []
+        },
+        {
+          "uid": "31",
+          "powerrail": false,
+          "negated": false,
+          "connections": [
+            {
+              "kind": "PCon",
+              "uid": "21",
+              "pin": "ReferenceMarkPosition",
+              "negated": false
+            },
+            {
+              "kind": "OCon",
+              "uid": "32",
+              "symbol": "Ref#32",
+              "data_type": "",
+              "is_literal": false
+            }
+          ],
+          "powerrail_links": [],
+          "pcon_links": [],
+          "ocon_links": []
+        },
+        {
+          "uid": "33",
+          "powerrail": false,
+          "negated": false,
+          "connections": [
+            {
+              "kind": "PCon",
+              "uid": "21",
+              "pin": "Done",
+              "negated": false
+            },
+            {
+              "kind": "OCon",
+              "uid": "34",
+              "symbol": "Ref#34",
+              "data_type": "",
+              "is_literal": false
+            }
+          ],
+          "powerrail_links": [],
+          "pcon_links": [],
+          "ocon_links": []
+        },
+        {
+          "uid": "35",
+          "powerrail": false,
+          "negated": false,
+          "connections": [
+            {
+              "kind": "PCon",
+              "uid": "21",
+              "pin": "Busy",
+              "negated": false
+            },
+            {
+              "kind": "OCon",
+              "uid": "36",
+              "symbol": "Ref#36",
+              "data_type": "",
+              "is_literal": false
+            }
+          ],
+          "powerrail_links": [],
+          "pcon_links": [],
+          "ocon_links": []
+        },
+        {
+          "uid": "38",
+          "powerrail": false,
+          "negated": false,
+          "connections": [
+            {
+              "kind": "PCon",
+              "uid": "21",
+              "pin": "CommandAborted",
+              "negated": false
+            },
+            {
+              "kind": "OCon",
+              "uid": "39",
+              "symbol": "Ref#39",
+              "data_type": "",
+              "is_literal": false
+            }
+          ],
+          "powerrail_links": [],
+          "pcon_links": [],
+          "ocon_links": []
+        },
+        {
+          "uid": "40",
+          "powerrail": false,
+          "negated": false,
+          "connections": [
+            {
+              "kind": "PCon",
+              "uid": "21",
+              "pin": "Error",
+              "negated": false
+            },
+            {
+              "kind": "OCon",
+              "uid": "41",
+              "symbol": "Ref#41",
+              "data_type": "",
+              "is_literal": false
+            }
+          ],
+          "powerrail_links": [],
+          "pcon_links": [],
+          "ocon_links": []
+        },
+        {
+          "uid": "42",
+          "powerrail": false,
+          "negated": false,
+          "connections": [
+            {
+              "kind": "PCon",
+              "uid": "21",
+              "pin": "ErrorId",
+              "negated": false
+            },
+            {
+              "kind": "OCon",
+              "uid": "43",
+              "symbol": "Ref#43",
+              "data_type": "",
+              "is_literal": false
+            }
+          ],
+          "powerrail_links": [],
+          "pcon_links": [],
+          "ocon_links": []
+        }
+      ],
+      "operands": [
+        "PositioningAxis_1",
+        "enable_home"
+      ],
+      "operand_details": [
+        {
+          "uid": "24",
+          "ref_id": "3",
+          "symbol": "PositioningAxis_1",
+          "data_type": "TO_PositioningAxis",
+          "is_literal": false,
+          "scope": "Global",
+          "kind": "AufDBBlock"
+        },
+        {
+          "uid": "26",
+          "ref_id": "109",
+          "symbol": "enable_home",
+          "data_type": "Bool",
+          "is_literal": false,
+          "scope": "Global",
+          "kind": "SimpleAccess"
+        }
+      ]
+    },
+    {
+      "index": 9,
+      "nid": "6",
+      "source": "BLOB@0x11de6e",
+      "language": "LAD_CLASSIC",
+      "elements": [
+        {
+          "uid": "22",
+          "kind": "Call",
+          "name": "MC_MOVEABSOLUTE",
+          "instance": "MC_MOVEABSOLUTE_DB",
+          "pins": {
+            "Axis": "PositioningAxis_1",
+            "Execute": "enable_move",
+            "Position": "DB_calc.positionSD",
+            "Velocity": "DB_calc.velocitySD",
+            "Acceleration": "3000.0",
+            "Jerk": "1.0"
+          },
+          "pin_types": {
+            "Axis": "TO_PositioningAxis",
+            "Execute": "Bool",
+            "Position": "LReal",
+            "Velocity": "LReal",
+            "Acceleration": "LReal",
+            "Jerk": "LReal"
+          },
+          "negated": false,
+          "negated_pins": []
+        }
+      ],
+      "wires": [
+        {
+          "uid": "21",
+          "powerrail": true,
+          "negated": false,
+          "connections": [
+            {
+              "kind": "Powerrail"
+            },
+            {
+              "kind": "PCon",
+              "uid": "22",
+              "pin": "en",
+              "negated": false
+            }
+          ],
+          "powerrail_links": [
+            {
+              "to_uid": "22",
+              "to_pin": "en",
+              "negated": false
+            }
+          ],
+          "pcon_links": [],
+          "ocon_links": []
+        },
+        {
+          "uid": "24",
+          "powerrail": false,
+          "negated": false,
+          "connections": [
+            {
+              "kind": "OCon",
+              "uid": "25",
+              "symbol": "PositioningAxis_1",
+              "data_type": "TO_PositioningAxis",
+              "is_literal": false
+            },
+            {
+              "kind": "PCon",
+              "uid": "22",
+              "pin": "Axis",
+              "negated": false
+            }
+          ],
+          "powerrail_links": [],
+          "pcon_links": [],
+          "ocon_links": [
+            {
+              "ocon_uid": "25",
+              "symbol": "PositioningAxis_1",
+              "data_type": "TO_PositioningAxis",
+              "is_literal": false,
+              "to_uid": "22",
+              "to_pin": "Axis",
+              "negated": false
+            }
+          ]
+        },
+        {
+          "uid": "26",
+          "powerrail": false,
+          "negated": false,
+          "connections": [
+            {
+              "kind": "OCon",
+              "uid": "27",
+              "symbol": "enable_move",
+              "data_type": "Bool",
+              "is_literal": false
+            },
+            {
+              "kind": "PCon",
+              "uid": "22",
+              "pin": "Execute",
+              "negated": false
+            }
+          ],
+          "powerrail_links": [],
+          "pcon_links": [],
+          "ocon_links": [
+            {
+              "ocon_uid": "27",
+              "symbol": "enable_move",
+              "data_type": "Bool",
+              "is_literal": false,
+              "to_uid": "22",
+              "to_pin": "Execute",
+              "negated": false
+            }
+          ]
+        },
+        {
+          "uid": "28",
+          "powerrail": false,
+          "negated": false,
+          "connections": [
+            {
+              "kind": "OCon",
+              "uid": "29",
+              "symbol": "DB_calc.positionSD",
+              "data_type": "LReal",
+              "is_literal": false
+            },
+            {
+              "kind": "PCon",
+              "uid": "22",
+              "pin": "Position",
+              "negated": false
+            }
+          ],
+          "powerrail_links": [],
+          "pcon_links": [],
+          "ocon_links": [
+            {
+              "ocon_uid": "29",
+              "symbol": "DB_calc.positionSD",
+              "data_type": "LReal",
+              "is_literal": false,
+              "to_uid": "22",
+              "to_pin": "Position",
+              "negated": false
+            }
+          ]
+        },
+        {
+          "uid": "30",
+          "powerrail": false,
+          "negated": false,
+          "connections": [
+            {
+              "kind": "OCon",
+              "uid": "31",
+              "symbol": "DB_calc.velocitySD",
+              "data_type": "LReal",
+              "is_literal": false
+            },
+            {
+              "kind": "PCon",
+              "uid": "22",
+              "pin": "Velocity",
+              "negated": false
+            }
+          ],
+          "powerrail_links": [],
+          "pcon_links": [],
+          "ocon_links": [
+            {
+              "ocon_uid": "31",
+              "symbol": "DB_calc.velocitySD",
+              "data_type": "LReal",
+              "is_literal": false,
+              "to_uid": "22",
+              "to_pin": "Velocity",
+              "negated": false
+            }
+          ]
+        },
+        {
+          "uid": "32",
+          "powerrail": false,
+          "negated": false,
+          "connections": [
+            {
+              "kind": "OCon",
+              "uid": "33",
+              "symbol": "3000.0",
+              "data_type": "LReal",
+              "is_literal": true
+            },
+            {
+              "kind": "PCon",
+              "uid": "22",
+              "pin": "Acceleration",
+              "negated": false
+            }
+          ],
+          "powerrail_links": [],
+          "pcon_links": [],
+          "ocon_links": [
+            {
+              "ocon_uid": "33",
+              "symbol": "3000.0",
+              "data_type": "LReal",
+              "is_literal": true,
+              "to_uid": "22",
+              "to_pin": "Acceleration",
+              "negated": false
+            }
+          ]
+        },
+        {
+          "uid": "34",
+          "powerrail": false,
+          "negated": false,
+          "connections": [
+            {
+              "kind": "OCon",
+              "uid": "35",
+              "symbol": "Ref#35",
+              "data_type": "",
+              "is_literal": false
+            },
+            {
+              "kind": "PCon",
+              "uid": "22",
+              "pin": "Deceleration",
+              "negated": false
+            }
+          ],
+          "powerrail_links": [],
+          "pcon_links": [],
+          "ocon_links": []
+        },
+        {
+          "uid": "36",
+          "powerrail": false,
+          "negated": false,
+          "connections": [
+            {
+              "kind": "OCon",
+              "uid": "37",
+              "symbol": "1.0",
+              "data_type": "LReal",
+              "is_literal": true
+            },
+            {
+              "kind": "PCon",
+              "uid": "22",
+              "pin": "Jerk",
+              "negated": false
+            }
+          ],
+          "powerrail_links": [],
+          "pcon_links": [],
+          "ocon_links": [
+            {
+              "ocon_uid": "37",
+              "symbol": "1.0",
+              "data_type": "LReal",
+              "is_literal": true,
+              "to_uid": "22",
+              "to_pin": "Jerk",
+              "negated": false
+            }
+          ]
+        },
+        {
+          "uid": "38",
+          "powerrail": false,
+          "negated": false,
+          "connections": [
+            {
+              "kind": "OCon",
+              "uid": "39",
+              "symbol": "Ref#39",
+              "data_type": "",
+              "is_literal": false
+            },
+            {
+              "kind": "PCon",
+              "uid": "22",
+              "pin": "Direction",
+              "negated": false
+            }
+          ],
+          "powerrail_links": [],
+          "pcon_links": [],
+          "ocon_links": []
+        },
+        {
+          "uid": "40",
+          "powerrail": false,
+          "negated": false,
+          "connections": [
+            {
+              "kind": "PCon",
+              "uid": "22",
+              "pin": "Done",
+              "negated": false
+            },
+            {
+              "kind": "OCon",
+              "uid": "41",
+              "symbol": "Ref#41",
+              "data_type": "",
+              "is_literal": false
+            }
+          ],
+          "powerrail_links": [],
+          "pcon_links": [],
+          "ocon_links": []
+        },
+        {
+          "uid": "42",
+          "powerrail": false,
+          "negated": false,
+          "connections": [
+            {
+              "kind": "PCon",
+              "uid": "22",
+              "pin": "Busy",
+              "negated": false
+            },
+            {
+              "kind": "OCon",
+              "uid": "43",
+              "symbol": "Ref#43",
+              "data_type": "",
+              "is_literal": false
+            }
+          ],
+          "powerrail_links": [],
+          "pcon_links": [],
+          "ocon_links": []
+        },
+        {
+          "uid": "44",
+          "powerrail": false,
+          "negated": false,
+          "connections": [
+            {
+              "kind": "PCon",
+              "uid": "22",
+              "pin": "CommandAborted",
+              "negated": false
+            },
+            {
+              "kind": "OCon",
+              "uid": "45",
+              "symbol": "Ref#45",
+              "data_type": "",
+              "is_literal": false
+            }
+          ],
+          "powerrail_links": [],
+          "pcon_links": [],
+          "ocon_links": []
+        },
+        {
+          "uid": "46",
+          "powerrail": false,
+          "negated": false,
+          "connections": [
+            {
+              "kind": "PCon",
+              "uid": "22",
+              "pin": "Error",
+              "negated": false
+            },
+            {
+              "kind": "OCon",
+              "uid": "47",
+              "symbol": "Ref#47",
+              "data_type": "",
+              "is_literal": false
+            }
+          ],
+          "powerrail_links": [],
+          "pcon_links": [],
+          "ocon_links": []
+        },
+        {
+          "uid": "48",
+          "powerrail": false,
+          "negated": false,
+          "connections": [
+            {
+              "kind": "PCon",
+              "uid": "22",
+              "pin": "ErrorId",
+              "negated": false
+            },
+            {
+              "kind": "OCon",
+              "uid": "49",
+              "symbol": "Ref#49",
+              "data_type": "",
+              "is_literal": false
+            }
+          ],
+          "powerrail_links": [],
+          "pcon_links": [],
+          "ocon_links": []
+        }
+      ],
+      "operands": [
+        "PositioningAxis_1",
+        "enable_move",
+        "DB_calc.positionSD",
+        "DB_calc.velocitySD",
+        "3000.0",
+        "1.0"
+      ],
+      "operand_details": [
+        {
+          "uid": "25",
+          "ref_id": "3",
+          "symbol": "PositioningAxis_1",
+          "data_type": "TO_PositioningAxis",
+          "is_literal": false,
+          "scope": "Global",
+          "kind": "AufDBBlock"
+        },
+        {
+          "uid": "27",
+          "ref_id": "108",
+          "symbol": "enable_move",
+          "data_type": "Bool",
+          "is_literal": false,
+          "scope": "Global",
+          "kind": "SimpleAccess"
+        },
+        {
+          "uid": "29",
+          "ref_id": "128",
+          "symbol": "DB_calc.positionSD",
+          "data_type": "LReal",
+          "is_literal": false,
+          "scope": "Global",
+          "kind": "GlobalAccess"
+        },
+        {
+          "uid": "31",
+          "ref_id": "129",
+          "symbol": "DB_calc.velocitySD",
+          "data_type": "LReal",
+          "is_literal": false,
+          "scope": "Global",
+          "kind": "GlobalAccess"
+        },
+        {
+          "uid": "33",
+          "ref_id": "149",
+          "symbol": "3000.0",
+          "data_type": "LReal",
+          "is_literal": true,
+          "scope": "Constant",
+          "kind": "LiteralConstant"
+        },
+        {
+          "uid": "37",
+          "ref_id": "59",
+          "symbol": "1.0",
+          "data_type": "LReal",
+          "is_literal": true,
+          "scope": "Constant",
+          "kind": "LiteralConstant"
+        }
+      ]
+    },
+    {
+      "index": 10,
+      "nid": "16",
+      "source": "BLOB@0x11f9eb",
+      "language": "LAD_CLASSIC",
+      "elements": [
+        {
+          "uid": "28",
+          "kind": "Part",
+          "name": "Coil",
+          "instance": null,
+          "pins": {
+            "operand": "enable_move"
+          },
+          "pin_types": {
+            "operand": "Bool"
+          },
+          "negated": false,
+          "negated_pins": []
+        },
+        {
+          "uid": "22",
+          "kind": "Part",
+          "name": "Move",
+          "instance": null,
+          "pins": {
+            "in": "250.0",
+            "out1": "DB_calc.velocitySD"
+          },
+          "pin_types": {
+            "in": "LReal",
+            "out1": "LReal"
+          },
+          "negated": false,
+          "negated_pins": []
+        },
+        {
+          "uid": "31",
+          "kind": "Call",
+          "name": "SEL",
+          "instance": null,
+          "pins": {
+            "G": "PositioningAxis_1_Actor_Interface_AddressIn.G1_ZSW.Probe1Deflected",
+            "IN0": "1",
+            "IN1": "2",
+            "OUT": "MC_MOVEABSOLUTE_DB.Direction"
+          },
+          "pin_types": {
+            "G": "Bool",
+            "IN0": "Int",
+            "IN1": "Int",
+            "OUT": "Int"
+          },
+          "negated": false,
+          "negated_pins": []
+        }
+      ],
+      "wires": [
+        {
+          "uid": "21",
+          "powerrail": true,
+          "negated": false,
+          "connections": [
+            {
+              "kind": "Powerrail"
+            },
+            {
+              "kind": "PCon",
+              "uid": "28",
+              "pin": "in",
+              "negated": false
+            },
+            {
+              "kind": "PCon",
+              "uid": "31",
+              "pin": "en",
+              "negated": false
+            }
+          ],
+          "powerrail_links": [
+            {
+              "to_uid": "28",
+              "to_pin": "in",
+              "negated": false
+            },
+            {
+              "to_uid": "31",
+              "to_pin": "en",
+              "negated": false
+            }
+          ],
+          "pcon_links": [],
+          "ocon_links": []
+        },
+        {
+          "uid": "27",
+          "powerrail": false,
+          "negated": false,
+          "connections": [
+            {
+              "kind": "OCon",
+              "uid": "29",
+              "symbol": "enable_move",
+              "data_type": "Bool",
+              "is_literal": false
+            },
+            {
+              "kind": "PCon",
+              "uid": "28",
+              "pin": "operand",
+              "negated": false
+            }
+          ],
+          "powerrail_links": [],
+          "pcon_links": [],
+          "ocon_links": [
+            {
+              "ocon_uid": "29",
+              "symbol": "enable_move",
+              "data_type": "Bool",
+              "is_literal": false,
+              "to_uid": "28",
+              "to_pin": "operand",
+              "negated": false
+            }
+          ]
+        },
+        {
+          "uid": "30",
+          "powerrail": false,
+          "negated": false,
+          "connections": [
+            {
+              "kind": "PCon",
+              "uid": "28",
+              "pin": "out",
+              "negated": false
+            },
+            {
+              "kind": "PCon",
+              "uid": "22",
+              "pin": "en",
+              "negated": false
+            }
+          ],
+          "powerrail_links": [],
+          "pcon_links": [
+            {
+              "from_uid": "28",
+              "from_pin": "out",
+              "to_uid": "22",
+              "to_pin": "en",
+              "negated": false
+            }
+          ],
+          "ocon_links": []
+        },
+        {
+          "uid": "23",
+          "powerrail": false,
+          "negated": false,
+          "connections": [
+            {
+              "kind": "OCon",
+              "uid": "25",
+              "symbol": "250.0",
+              "data_type": "LReal",
+              "is_literal": true
+            },
+            {
+              "kind": "PCon",
+              "uid": "22",
+              "pin": "in",
+              "negated": false
+            }
+          ],
+          "powerrail_links": [],
+          "pcon_links": [],
+          "ocon_links": [
+            {
+              "ocon_uid": "25",
+              "symbol": "250.0",
+              "data_type": "LReal",
+              "is_literal": true,
+              "to_uid": "22",
+              "to_pin": "in",
+              "negated": false
+            }
+          ]
+        },
+        {
+          "uid": "24",
+          "powerrail": false,
+          "negated": false,
+          "connections": [
+            {
+              "kind": "PCon",
+              "uid": "22",
+              "pin": "out1",
+              "negated": false
+            },
+            {
+              "kind": "OCon",
+              "uid": "26",
+              "symbol": "DB_calc.velocitySD",
+              "data_type": "LReal",
+              "is_literal": false
+            }
+          ],
+          "powerrail_links": [],
+          "pcon_links": [],
+          "ocon_links": [
+            {
+              "ocon_uid": "26",
+              "symbol": "DB_calc.velocitySD",
+              "data_type": "LReal",
+              "is_literal": false,
+              "to_uid": "22",
+              "to_pin": "out1",
+              "negated": false
+            }
+          ]
+        },
+        {
+          "uid": "33",
+          "powerrail": false,
+          "negated": false,
+          "connections": [
+            {
+              "kind": "OCon",
+              "uid": "37",
+              "symbol": "PositioningAxis_1_Actor_Interface_AddressIn.G1_ZSW.Probe1Deflected",
+              "data_type": "Bool",
+              "is_literal": false
+            },
+            {
+              "kind": "PCon",
+              "uid": "31",
+              "pin": "G",
+              "negated": false
+            }
+          ],
+          "powerrail_links": [],
+          "pcon_links": [],
+          "ocon_links": [
+            {
+              "ocon_uid": "37",
+              "symbol": "PositioningAxis_1_Actor_Interface_AddressIn.G1_ZSW.Probe1Deflected",
+              "data_type": "Bool",
+              "is_literal": false,
+              "to_uid": "31",
+              "to_pin": "G",
+              "negated": false
+            }
+          ]
+        },
+        {
+          "uid": "34",
+          "powerrail": false,
+          "negated": false,
+          "connections": [
+            {
+              "kind": "OCon",
+              "uid": "38",
+              "symbol": "1",
+              "data_type": "Int",
+              "is_literal": true
+            },
+            {
+              "kind": "PCon",
+              "uid": "31",
+              "pin": "IN0",
+              "negated": false
+            }
+          ],
+          "powerrail_links": [],
+          "pcon_links": [],
+          "ocon_links": [
+            {
+              "ocon_uid": "38",
+              "symbol": "1",
+              "data_type": "Int",
+              "is_literal": true,
+              "to_uid": "31",
+              "to_pin": "IN0",
+              "negated": false
+            }
+          ]
+        },
+        {
+          "uid": "35",
+          "powerrail": false,
+          "negated": false,
+          "connections": [
+            {
+              "kind": "OCon",
+              "uid": "39",
+              "symbol": "2",
+              "data_type": "Int",
+              "is_literal": true
+            },
+            {
+              "kind": "PCon",
+              "uid": "31",
+              "pin": "IN1",
+              "negated": false
+            }
+          ],
+          "powerrail_links": [],
+          "pcon_links": [],
+          "ocon_links": [
+            {
+              "ocon_uid": "39",
+              "symbol": "2",
+              "data_type": "Int",
+              "is_literal": true,
+              "to_uid": "31",
+              "to_pin": "IN1",
+              "negated": false
+            }
+          ]
+        },
+        {
+          "uid": "36",
+          "powerrail": false,
+          "negated": false,
+          "connections": [
+            {
+              "kind": "PCon",
+              "uid": "31",
+              "pin": "OUT",
+              "negated": false
+            },
+            {
+              "kind": "OCon",
+              "uid": "40",
+              "symbol": "MC_MOVEABSOLUTE_DB.Direction",
+              "data_type": "Int",
+              "is_literal": false
+            }
+          ],
+          "powerrail_links": [],
+          "pcon_links": [],
+          "ocon_links": [
+            {
+              "ocon_uid": "40",
+              "symbol": "MC_MOVEABSOLUTE_DB.Direction",
+              "data_type": "Int",
+              "is_literal": false,
+              "to_uid": "31",
+              "to_pin": "OUT",
+              "negated": false
+            }
+          ]
+        }
+      ],
+      "operands": [
+        "enable_move",
+        "250.0",
+        "DB_calc.velocitySD",
+        "PositioningAxis_1_Actor_Interface_AddressIn.G1_ZSW.Probe1Deflected",
+        "1",
+        "2",
+        "MC_MOVEABSOLUTE_DB.Direction"
+      ],
+      "operand_details": [
+        {
+          "uid": "29",
+          "ref_id": "108",
+          "symbol": "enable_move",
+          "data_type": "Bool",
+          "is_literal": false,
+          "scope": "Global",
+          "kind": "SimpleAccess"
+        },
+        {
+          "uid": "25",
+          "ref_id": "150",
+          "symbol": "250.0",
+          "data_type": "LReal",
+          "is_literal": true,
+          "scope": "Constant",
+          "kind": "LiteralConstant"
+        },
+        {
+          "uid": "26",
+          "ref_id": "129",
+          "symbol": "DB_calc.velocitySD",
+          "data_type": "LReal",
+          "is_literal": false,
+          "scope": "Global",
+          "kind": "GlobalAccess"
+        },
+        {
+          "uid": "37",
+          "ref_id": "152",
+          "symbol": "PositioningAxis_1_Actor_Interface_AddressIn.G1_ZSW.Probe1Deflected",
+          "data_type": "Bool",
+          "is_literal": false,
+          "scope": "Global",
+          "kind": "StructuredTagAccess"
+        },
+        {
+          "uid": "38",
+          "ref_id": "161",
+          "symbol": "1",
+          "data_type": "Int",
+          "is_literal": true,
+          "scope": "Constant",
+          "kind": "LiteralConstant"
+        },
+        {
+          "uid": "39",
+          "ref_id": "162",
+          "symbol": "2",
+          "data_type": "Int",
+          "is_literal": true,
+          "scope": "Constant",
+          "kind": "LiteralConstant"
+        },
+        {
+          "uid": "40",
+          "ref_id": "164",
+          "symbol": "MC_MOVEABSOLUTE_DB.Direction",
+          "data_type": "Int",
+          "is_literal": false,
+          "scope": "Global",
+          "kind": "GlobalAccess"
+        }
+      ]
+    }
+  ]
+}
