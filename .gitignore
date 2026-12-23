@@ -2,6 +2,8 @@
 *.zap*
 *.ap*
 *.plf
+Samples/
+samples/
 
 # Generated exports
 exports/
