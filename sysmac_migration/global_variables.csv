@@ -1,0 +1,28 @@
+Name,DataType,InitialValue,AT,Retain,Constant,NetworkPublish,Comment
+MC_MOVEVELOCITY_DB,MC_MoveVelocity,,,False,False,DoNotPublish,FB instance (Siemens: MC_MOVEVELOCITY)
+MC_MOVEVELOCITY_DB_3,MC_MoveVelocity,,,False,False,DoNotPublish,FB instance (Siemens: MC_MOVEVELOCITY)
+MC_MOVEVELOCITY_DB_3_InVelocity,BOOL,,,False,False,DoNotPublish,Original Siemens tag: MC_MOVEVELOCITY_DB_3.InVelocity
+MC_MOVEVELOCITY_DB_4,MC_MoveVelocity,,,False,False,DoNotPublish,FB instance (Siemens: MC_MOVEVELOCITY)
+MC_MOVEVELOCITY_DB_InVelocity,BOOL,,,False,False,DoNotPublish,Original Siemens tag: MC_MOVEVELOCITY_DB.InVelocity
+MC_POWER_DB,MC_Power,,,False,False,DoNotPublish,FB instance (Siemens: MC_POWER)
+MC_POWER_DB_1,MC_Power,,,False,False,DoNotPublish,FB instance (Siemens: MC_POWER)
+MC_POWER_DB_2,MC_Power,,,False,False,DoNotPublish,FB instance (Siemens: MC_POWER)
+MC_RESET_DB,MC_Reset,,,False,False,DoNotPublish,FB instance (Siemens: MC_RESET)
+MC_RESET_DB_1,MC_Reset,,,False,False,DoNotPublish,FB instance (Siemens: MC_RESET)
+MC_RESET_DB_2,MC_Reset,,,False,False,DoNotPublish,FB instance (Siemens: MC_RESET)
+MQ_1,BOOL,,,False,False,DoNotPublish,
+MQ_2,BOOL,,,False,False,DoNotPublish,
+MQ_3,BOOL,,,False,False,DoNotPublish,
+M_Power,BOOL,,,False,False,DoNotPublish,
+M_Reset,BOOL,,,False,False,DoNotPublish,
+M_Stop,BOOL,,,False,False,DoNotPublish,
+Marca_de_Reversa,BOOL,,,False,False,DoNotPublish,
+PositioningAxis_1,_sAXIS_REF,,,False,False,DoNotPublish,Technology Object axis (PositioningAxis_1)
+PositioningAxis_1_Actor_Interface_AddressIn_G1_ZSW_Probe1Deflected,BOOL,,,False,False,DoNotPublish,Original Siemens tag: PositioningAxis_1_Actor_Interface_AddressIn.G1_ZSW.Probe1Deflected
+PositioningAxis_1_Actor_Interface_AddressIn_G1_ZSW_Probe2Deflected,BOOL,,,False,False,DoNotPublish,Original Siemens tag: PositioningAxis_1_Actor_Interface_AddressIn.G1_ZSW.Probe2Deflected
+PositioningAxis_2,_sAXIS_REF,,,False,False,DoNotPublish,Technology Object axis (PositioningAxis_2)
+PositioningAxis_3,_sAXIS_REF,,,False,False,DoNotPublish,Technology Object axis (PositioningAxis_3)
+Q_Power,BOOL,,,False,False,DoNotPublish,
+Reversa,BOOL,,,False,False,DoNotPublish,
+Runnig_Servo,BOOL,,,False,False,DoNotPublish,
+Transition,BOOL,,,False,False,DoNotPublish,
