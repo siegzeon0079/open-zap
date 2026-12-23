@@ -146,6 +146,7 @@ def _infer_var_type(pin_name: str, sym: str, siemens_dtype: str = "") -> str:
 def _translate_network(
     nw: dict[str, Any],
     var_registry: dict[str, tuple[str, str]],
+    fb_instances: dict[str, str],
     todo_items: list[str],
 ) -> list[str]:
     idx = int(nw.get("index") or 1)
@@ -262,11 +263,21 @@ def _translate_network(
         pin_types = el.get("pin_types") or {}
 
         if kind != "Call" and (name_low in _CONTACT_NAMES or name_low in _OR_NAMES):
-            # Register contact variable even if not terminal.
+            # Register contact variable even if not terminal, and flag P/N edge contacts.
             if name_low in _CONTACT_NAMES:
                 raw_op = _primary_operand(el)
                 if raw_op:
-                    record_var(raw_op, _infer_var_type("operand", raw_op, pin_types.get("operand", "")))
+                    ident = record_var(raw_op, _infer_var_type("operand", raw_op, pin_types.get("operand", "")))
+                else:
+                    ident = "TRUE"
+                if name_low == "pcontact":
+                    todo = f"NW{idx:02d} — replace rising edge contact on {ident} with R_TRIG"
+                    lines.append(f"(* TODO: {todo} *)")
+                    todo_items.append(todo)
+                elif name_low == "ncontact":
+                    todo = f"NW{idx:02d} — replace falling edge contact on {ident} with F_TRIG"
+                    lines.append(f"(* TODO: {todo} *)")
+                    todo_items.append(todo)
             continue
 
         if kind != "Call" and name_low in _COIL_NAMES:
@@ -291,14 +302,23 @@ def _translate_network(
             en_expr = upstream_en(uid)
             raw_in = str(pins.get("in") or pins.get("IN") or "0")
             raw_out = str(pins.get("out1") or pins.get("OUT") or pins.get("out") or "OUT")
-            src_expr = record_var(raw_in, _infer_var_type("in", raw_in, pin_types.get("in", "")))
-            dst_expr = record_var(raw_out, _infer_var_type("out1", raw_out, pin_types.get("out1", "")))
+            src_dt = _infer_var_type("in", raw_in, pin_types.get("in", ""))
+            explicit_out_dt = pin_types.get("out1") or pin_types.get("OUT") or pin_types.get("out") or ""
+            out_dt = _infer_var_type("out1", raw_out, explicit_out_dt) if explicit_out_dt else src_dt
+            src_expr = record_var(raw_in, src_dt)
+            dst_expr = record_var(raw_out, out_dt)
             if en_expr == "TRUE":
                 lines.append(f"{dst_expr} := {src_expr};")
             else:
                 lines.append(f"IF {en_expr} THEN")
                 lines.append(f"    {dst_expr} := {src_expr};")
                 lines.append("END_IF;")
+            if "." in raw_out:
+                prefix, pin_part = raw_out.split(".", 1)
+                if _sanitize_ident(prefix) in fb_instances or prefix.upper().startswith("MC_") or prefix.upper().endswith("_DB"):
+                    todo = f"NW{idx:02d}: pass {pin_part} inside the FB call; Sysmac ST disallows external assignment to FB input pins ({raw_out})."
+                    lines.append(f"(* TODO: pass {pin_part} inside the FB call; Sysmac ST disallows external assignment to FB input pins *)")
+                    todo_items.append(todo)
             continue
 
         if kind != "Call" and name_low == "sel":
@@ -307,25 +327,42 @@ def _translate_network(
             raw_in0 = str(pins.get("IN0") or pins.get("in0") or "0")
             raw_in1 = str(pins.get("IN1") or pins.get("in1") or "0")
             raw_out = str(pins.get("OUT") or pins.get("out") or "OUT")
+            in0_dt = _infer_var_type("IN0", raw_in0, pin_types.get("IN0", ""))
+            in1_dt = _infer_var_type("IN1", raw_in1, pin_types.get("IN1", ""))
+            if "LREAL" in (in0_dt, in1_dt):
+                prop_dt = "LREAL"
+            elif "DINT" in (in0_dt, in1_dt):
+                prop_dt = "DINT"
+            else:
+                prop_dt = "BOOL"
+            explicit_out_dt = pin_types.get("OUT") or pin_types.get("out") or ""
+            out_dt = _infer_var_type("OUT", raw_out, explicit_out_dt) if explicit_out_dt else prop_dt
             g_expr = record_var(raw_g, "BOOL") if raw_g != en_expr else en_expr
-            in0_expr = record_var(raw_in0, _infer_var_type("IN0", raw_in0, pin_types.get("IN0", "")))
-            in1_expr = record_var(raw_in1, _infer_var_type("IN1", raw_in1, pin_types.get("IN1", "")))
-            out_expr = record_var(raw_out, _infer_var_type("OUT", raw_out, pin_types.get("OUT", "")))
-            lines.append(f"{out_expr} := SEL({g_expr}, {in0_expr}, {in1_expr});")
+            in0_expr = record_var(raw_in0, in0_dt)
+            in1_expr = record_var(raw_in1, in1_dt)
+            out_expr = record_var(raw_out, out_dt)
+            stmt = f"{out_expr} := SEL({g_expr}, {in0_expr}, {in1_expr});"
+            if en_expr == "TRUE":
+                lines.append(stmt)
+            else:
+                lines.append(f"IF {en_expr} THEN")
+                lines.append(f"    {stmt}")
+                lines.append("END_IF;")
             continue
 
         # FB / FC / Motion call
+        en_expr = upstream_en(uid)
         name_up = name.upper()
         omron_fb = _SYSMAC_MOTION_MAP.get(name_up, name)
+        fb_type = omron_fb if name_up in _SYSMAC_MOTION_MAP else name
         raw_inst = el.get("instance")
         if raw_inst:
-            inst_ident = record_var(
-                str(raw_inst),
-                omron_fb if name_up in _SYSMAC_MOTION_MAP else name,
-                f"FB instance (Siemens: {name})",
-            )
+            inst_ident = _sanitize_ident(str(raw_inst))
+            fb_instances.setdefault(inst_ident, fb_type)
         else:
             inst_ident = f"{omron_fb}_Inst_{uid}"
+            if kind == "Call":
+                fb_instances.setdefault(inst_ident, fb_type)
 
         args_list: list[str] = []
         wired_pin_names: set[str] = set()
@@ -350,7 +387,12 @@ def _translate_network(
                 has_direction_todo = True
 
         call_stmt = f"{inst_ident}({', '.join(args_list)});"
-        lines.append(call_stmt)
+        if en_expr == "TRUE":
+            lines.append(call_stmt)
+        else:
+            lines.append(f"IF {en_expr} THEN")
+            lines.append(f"    {call_stmt}")
+            lines.append("END_IF;")
 
         if has_direction_todo:
             todo = f"NW{idx:02d}: Verify {inst_ident}.Direction enum mapping (_mcShortestWay / _mcPositiveDirection / _mcNegativeDirection)."
@@ -375,6 +417,7 @@ def generate_sysmac_migration(project: dict[str, Any]) -> dict[str, str]:
     tia_ver = (project.get("metadata") or {}).get("tia_version") or "Unknown"
 
     var_registry: dict[str, tuple[str, str]] = {}
+    fb_instances: dict[str, str] = {}
     todo_items: list[str] = []
 
     # Seed Technology Object axes as _sAXIS_REF
@@ -384,13 +427,22 @@ def generate_sysmac_migration(project: dict[str, Any]) -> dict[str, str]:
         if "axis" in to_name.lower():
             var_registry[ident] = ("_sAXIS_REF", f"Technology Object axis ({to_name})")
 
+    body_blocks: list[str] = []
+    for nw in project.get("networks") or []:
+        body_blocks.extend(_translate_network(nw, var_registry, fb_instances, todo_items))
+        body_blocks.append("")
+
     st_blocks: list[str] = [
         f"(* Sysmac Studio (Omron NJ/NX) Migration ST — Project: {proj_name} (TIA {tia_ver}) *)",
         "",
     ]
-    for nw in project.get("networks") or []:
-        st_blocks.extend(_translate_network(nw, var_registry, todo_items))
+    if fb_instances:
+        st_blocks.append("VAR")
+        for inst_name in sorted(fb_instances):
+            st_blocks.append(f"    {inst_name} : {fb_instances[inst_name]};")
+        st_blocks.append("END_VAR")
         st_blocks.append("")
+    st_blocks.extend(body_blocks)
     sysmac_st = "\n".join(st_blocks).rstrip() + "\n"
 
     # global_variables.csv

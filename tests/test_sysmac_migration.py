@@ -114,8 +114,9 @@ def test_sysmac_global_variables_csv_and_checklist() -> None:
     assert by_name["PositioningAxis_1"]["DataType"] == "_sAXIS_REF"
     assert by_name["DB_calc_positionSD"]["DataType"] == "LREAL"
     assert "DB_calc.positionSD" in by_name["DB_calc_positionSD"]["Comment"]
-    assert by_name["InstPower_DB"]["DataType"] == "MC_Power"
-    assert by_name["InstMoveAbs_DB"]["DataType"] == "MC_MoveAbsolute"
+    assert "InstPower_DB" not in by_name
+    assert "InstMoveAbs_DB" not in by_name
+    assert "VAR\n    InstMoveAbs_DB : MC_MoveAbsolute;\n    InstPower_DB : MC_Power;\nEND_VAR" in pack["sysmac_program.st"]
 
     chk = pack["migration_checklist.md"]
     assert "6ES7 511-1TK01-0AB0" in chk
@@ -160,3 +161,61 @@ def test_cli_sysmac_flag_and_subcommand(tmp_path: Path) -> None:
     assert cli_main(["sysmac", str(zap_path), "--output", str(sub_out)]) == 0
     for fname in ("sysmac_program.st", "global_variables.csv", "migration_checklist.md"):
         assert (sub_out / fname).is_file()
+
+
+def test_sysmac_polish_move_sel_types_conditional_en_and_edge_notes() -> None:
+    proj = {
+        "project_name": "PolishTest",
+        "metadata": {"tia_version": "V18"},
+        "hardware_mlfbs": [],
+        "technology_objects": {"types": [], "instances": []},
+        "hmi_inventory": {"has_hmi_runtime_file": False, "screens": [], "widgets": []},
+        "networks": [
+            {
+                "index": 1,
+                "nid": "101",
+                "elements": [
+                    {"uid": "1", "kind": "Part", "name": "PContact", "instance": None, "pins": {"operand": "TrigIn"}},
+                    {"uid": "2", "kind": "Call", "name": "MC_HOME", "instance": "Home_DB", "pins": {"Axis": "Axis1", "Execute": "DoHome"}},
+                ],
+                "wires": [
+                    {"powerrail": True, "powerrail_links": [{"to_uid": "1", "to_pin": "in"}], "pcon_links": []},
+                    {"powerrail": False, "powerrail_links": [], "pcon_links": [{"from_uid": "1", "from_pin": "out", "to_uid": "2", "to_pin": "EN"}]},
+                ],
+            },
+            {
+                "index": 2,
+                "nid": "102",
+                "elements": [
+                    {"uid": "3", "kind": "Part", "name": "Move", "instance": None, "pins": {"in": "5000.0", "out1": "MoveTargetReal"}},
+                    {"uid": "4", "kind": "Part", "name": "SEL", "instance": None, "pins": {"G": "SelMode", "IN0": "1", "IN1": "2", "OUT": "SelTargetInt"}},
+                    {"uid": "5", "kind": "Part", "name": "Move", "instance": None, "pins": {"in": "1", "out1": "Home_DB.Mode"}},
+                ],
+                "wires": [
+                    {"powerrail": True, "powerrail_links": [{"to_uid": "3", "to_pin": "en"}, {"to_uid": "4", "to_pin": "EN"}, {"to_uid": "5", "to_pin": "en"}], "pcon_links": []},
+                ],
+            },
+        ],
+    }
+    pack = generate_sysmac_migration(proj)
+    st = pack["sysmac_program.st"]
+    chk = pack["migration_checklist.md"]
+
+    # Local VAR block has Home_DB : MC_Home; CSV does not
+    assert "Home_DB : MC_Home;" in st
+    rows = {r["Name"]: r for r in csv.DictReader(io.StringIO(pack["global_variables.csv"]))}
+    assert "Home_DB" not in rows
+
+    # Type propagation on Move (LREAL) and SEL (DINT)
+    assert rows["MoveTargetReal"]["DataType"] == "LREAL"
+    assert rows["SelTargetInt"]["DataType"] == "DINT"
+
+    # Conditional EN wraps FB call in IF ... THEN ... END_IF;
+    assert "IF TrigIn THEN\n    Home_DB(Axis := Axis1, Execute := DoHome);\nEND_IF;" in st
+
+    # PContact R_TRIG TODO and dotted FB input pin assignment TODO
+    assert "R_TRIG" in st
+    assert "R_TRIG" in chk
+    assert "Sysmac ST disallows external assignment to FB input pins" in st
+    assert "Sysmac ST disallows external assignment to FB input pins" in chk
+
