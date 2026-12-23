@@ -21,7 +21,6 @@ _GUTTER_W = 42
 _RAIL_PAD = 22
 _CONTACT_W = 128
 _COIL_W = 128
-_OR_W = 68
 _FB_MIN_W = 148
 _FB_HEADER_H = 26
 _FB_PAD_BOTTOM = 12
@@ -98,8 +97,6 @@ def _theme_css(theme: str) -> str:
                 "  .fn-box { fill: #ffffff; stroke: #0f766e; stroke-width: 1.8; }",
                 "  .fn-hdr { fill: #ccfbf1; stroke: #0f766e; stroke-width: 1.2; }",
                 "  .fn-def { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 11.5px; font-weight: bold; fill: #115e59; }",
-                "  .or-box { fill: #f1f5f9; stroke: #475569; stroke-width: 1.5; }",
-                "  .or-lbl { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 10.5px; font-weight: bold; fill: #334155; }",
             ]
         )
     if t == "dark":
@@ -129,8 +126,6 @@ def _theme_css(theme: str) -> str:
                 "  .fn-box { fill: #0f172a; stroke: #2dd4bf; stroke-width: 1.8; }",
                 "  .fn-hdr { fill: #115e59; stroke: #2dd4bf; stroke-width: 1.2; }",
                 "  .fn-def { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 11.5px; font-weight: bold; fill: #ccfbf1; }",
-                "  .or-box { fill: #1e293b; stroke: #94a3b8; stroke-width: 1.5; }",
-                "  .or-lbl { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 10.5px; font-weight: bold; fill: #e2e8f0; }",
             ]
         )
     raise ValueError(f"Unsupported SVG theme: {theme!r} (expected 'light' or 'dark')")
@@ -252,6 +247,109 @@ def _compute_columns(
     return col
 
 
+def _assign_rows(
+    elements: list[dict[str, Any]],
+    col_map: dict[str, int],
+    powerrail_uids: set[str],
+    pcon_links: list[dict[str, Any]],
+) -> tuple[dict[str, int], dict[str, int]]:
+    """
+    Assign distinct horizontal rows to parallel branches so OR merges and fan-out
+    splits never overlap or route wires across intermediate contacts/coils.
+    Returns (row_map, or_powerrail_row_map).
+    """
+    uids = [str(el["uid"]) for el in elements]
+    uid_order = {u: i for i, u in enumerate(uids)}
+    kind_by_uid = {str(el["uid"]): _classify(el) for el in elements}
+
+    out_edges: dict[str, list[str]] = {u: [] for u in uids}
+    in_edges: dict[str, list[str]] = {u: [] for u in uids}
+    for lnk in pcon_links:
+        src = str(lnk.get("from_uid", ""))
+        dst = str(lnk.get("to_uid", ""))
+        if src in out_edges and dst in in_edges and src != dst:
+            if dst not in out_edges[src]:
+                out_edges[src].append(dst)
+            if src not in in_edges[dst]:
+                in_edges[dst].append(src)
+
+    for u in uids:
+        out_edges[u].sort(key=lambda v: uid_order[v])
+        in_edges[u].sort(key=lambda v: uid_order[v])
+
+    # Topological order preserving element order for ties
+    indeg = {u: len(in_edges[u]) for u in uids}
+    ready = [u for u in uids if indeg[u] == 0]
+    topo: list[str] = []
+    while ready:
+        ready.sort(key=lambda u: uid_order[u])
+        u = ready.pop(0)
+        topo.append(u)
+        for v in out_edges[u]:
+            indeg[v] -= 1
+            if indeg[v] == 0:
+                ready.append(v)
+    for u in uids:
+        if u not in topo:
+            topo.append(u)
+
+    occupied: set[tuple[int, int]] = set()
+
+    def lane_free(c_start: int, c_end: int, r: int) -> bool:
+        return all((c, r) not in occupied for c in range(c_start, c_end + 1))
+
+    def reserve_lane(c_start: int, c_end: int, r: int) -> None:
+        for c in range(c_start, c_end + 1):
+            occupied.add((c, r))
+
+    row_map: dict[str, int] = {}
+    or_pr_row: dict[str, int] = {}
+
+    for u in topo:
+        cu = col_map.get(u, 0)
+        if kind_by_uid[u] == "or":
+            branch_rows = [row_map[s] for s in in_edges[u] if s in row_map]
+            if u in powerrail_uids:
+                r_pr = 0
+                while r_pr in branch_rows or not lane_free(0, cu, r_pr):
+                    r_pr += 1
+                reserve_lane(0, cu, r_pr)
+                or_pr_row[u] = r_pr
+                branch_rows.append(r_pr)
+            if branch_rows:
+                row_map[u] = min(branch_rows)
+            else:
+                r = 0
+                while not lane_free(cu, cu, r):
+                    r += 1
+                row_map[u] = r
+            reserve_lane(cu, cu, row_map[u])
+        elif u not in row_map:
+            c_start = 0 if u in powerrail_uids else cu
+            r = 0
+            while not lane_free(c_start, cu, r):
+                r += 1
+            row_map[u] = r
+            reserve_lane(c_start, cu, r)
+
+        ru = row_map[u]
+        for idx, v in enumerate(out_edges[u]):
+            cv = col_map.get(v, 0)
+            if kind_by_uid[v] == "or":
+                if cv > cu + 1:
+                    reserve_lane(cu + 1, cv - 1, ru)
+                continue
+            if v not in row_map:
+                start_r = ru if idx == 0 else ru + 1
+                r = start_r
+                while not lane_free(cu + 1, cv, r):
+                    r += 1
+                row_map[v] = r
+                reserve_lane(cu + 1, cv, r)
+
+    return row_map, or_pr_row
+
+
 def _measure_node(
     el: dict[str, Any],
     pcon_in_pins: set[str],
@@ -288,8 +386,8 @@ def _measure_node(
         return {
             "kind": kind,
             "el": el,
-            "w": _OR_W,
-            "h": 34.0,
+            "w": 0.0,
+            "h": 0.0,
             "left_lbl_w": 0.0,
             "right_lbl_w": 0.0,
             "above_power": 20.0,
@@ -377,8 +475,8 @@ def _layout_network(network: dict[str, Any]) -> dict[str, Any]:
         }
 
     col_map = _compute_columns(elements, powerrail_uids, pcon_links)
+    row_map, or_pr_row = _assign_rows(elements, col_map, powerrail_uids, pcon_links)
     num_cols = max(col_map.values(), default=0) + 1
-    col_row_next: dict[int, int] = {}
     col_widths = [0.0] * num_cols
     row_above: dict[int, float] = {}
     row_below: dict[int, float] = {}
@@ -387,17 +485,22 @@ def _layout_network(network: dict[str, Any]) -> dict[str, Any]:
     for el in elements:
         u = str(el["uid"])
         c = col_map.get(u, 0)
-        r = col_row_next.get(c, 0)
-        col_row_next[c] = r + 1
+        r = row_map.get(u, 0)
         meta = _measure_node(el, pcon_in_by_uid.get(u, set()), pcon_out_by_uid.get(u, set()))
         meta["uid"] = u
         meta["col"] = c
         meta["row"] = r
-        cell_w = meta["left_lbl_w"] + meta["w"] + meta["right_lbl_w"] + 16.0
+        if u in or_pr_row:
+            meta["pr_row"] = or_pr_row[u]
+        cell_w = 14.0 if meta["kind"] == "or" else (meta["left_lbl_w"] + meta["w"] + meta["right_lbl_w"] + 16.0)
         col_widths[c] = max(col_widths[c], cell_w)
         row_above[r] = max(row_above.get(r, 32.0), meta["above_power"])
         row_below[r] = max(row_below.get(r, 24.0), meta["below_power"])
         nodes.append(meta)
+
+    for r_pr in or_pr_row.values():
+        row_above.setdefault(r_pr, 32.0)
+        row_below.setdefault(r_pr, 24.0)
 
     num_rows = max(row_above.keys(), default=0) + 1
     row_above_list = [row_above.get(r, 32.0) for r in range(num_rows)]
@@ -507,6 +610,10 @@ def _render_rung_svg(
             n["box_y"] = power_y - n["en_offset"]
             n["in_y"] = power_y
             n["out_y"] = power_y
+        elif n["kind"] == "or":
+            n["x"] = cell_x + cell_w * 0.5
+            n["in_y"] = power_y
+            n["out_y"] = power_y
         elif n["kind"] == "coil" and c == num_cols - 1:
             n["x"] = right_rail_x - _RAIL_PAD - n["w"]
             n["in_y"] = power_y
@@ -518,20 +625,88 @@ def _render_rung_svg(
         n["right_x"] = n["x"] + n["w"]
         node_by_uid[u] = n
 
+    # Index incoming/outgoing pcon links for native OR merge & fan-out split routing
+    in_links_by_uid: dict[str, list[dict[str, Any]]] = {}
+    out_links_by_uid: dict[str, list[dict[str, Any]]] = {}
+    for lnk in pcon_links:
+        src_u = str(lnk.get("from_uid", ""))
+        dst_u = str(lnk.get("to_uid", ""))
+        if src_u in node_by_uid and dst_u in node_by_uid:
+            out_links_by_uid.setdefault(src_u, []).append(lnk)
+            in_links_by_uid.setdefault(dst_u, []).append(lnk)
+
     # Draw power rail -> node wires
     for u in sorted(powerrail_uids):
         if u not in node_by_uid:
             continue
         dst = node_by_uid[u]
+        pr_y = row_power_y[dst["pr_row"]] if "pr_row" in dst else dst["in_y"]
         parts.append(
-            f'  <line class="wire" x1="{left_rail_x:.1f}" y1="{dst["in_y"]:.1f}" '
-            f'x2="{dst["x"]:.1f}" y2="{dst["in_y"]:.1f}" />'
+            f'  <line class="wire" x1="{left_rail_x:.1f}" y1="{pr_y:.1f}" '
+            f'x2="{dst["x"]:.1f}" y2="{pr_y:.1f}" />'
         )
 
-    # Draw Part-to-Part orthogonal wires
+    # Draw Part-to-Part orthogonal wires (with native OR merges & fan-out splits)
+    handled_edges: set[tuple[str, str]] = set()
+
+    # 1. Native OR merge junctions (no box, horizontal branches + vertical merge line)
+    for n in nodes:
+        if n["kind"] != "or":
+            continue
+        u = n["uid"]
+        merge_x = n["x"]
+        incoming_ys: list[float] = []
+        if "pr_row" in n:
+            incoming_ys.append(row_power_y[n["pr_row"]])
+        for lnk in in_links_by_uid.get(u, []):
+            src_u = str(lnk.get("from_uid", ""))
+            src = node_by_uid[src_u]
+            sy = src["out_y"]
+            incoming_ys.append(sy)
+            parts.append(
+                f'  <line class="wire" x1="{src["right_x"]:.1f}" y1="{sy:.1f}" '
+                f'x2="{merge_x:.1f}" y2="{sy:.1f}" />'
+            )
+            handled_edges.add((src_u, u))
+        if len(incoming_ys) >= 2:
+            parts.append(
+                f'  <line class="wire" x1="{merge_x:.1f}" y1="{min(incoming_ys):.1f}" '
+                f'x2="{merge_x:.1f}" y2="{max(incoming_ys):.1f}" />'
+            )
+        if incoming_ys:
+            n["out_y"] = min(incoming_ys)
+            n["in_y"] = min(incoming_ys)
+
+    # 2. Fan-out split junctions (when a single node drives multiple parallel branches)
+    for n in nodes:
+        u = n["uid"]
+        outs = [lnk for lnk in out_links_by_uid.get(u, []) if (u, str(lnk.get("to_uid", ""))) not in handled_edges]
+        if len(outs) >= 2:
+            targets = [node_by_uid[str(lnk["to_uid"])] for lnk in outs]
+            min_dst_x = min(t["x"] for t in targets)
+            split_x = min(n["right_x"] + _COL_GAP * 0.5, (n["right_x"] + min_dst_x) * 0.5)
+            ys = [n["out_y"]] + [t["in_y"] for t in targets]
+            parts.append(
+                f'  <line class="wire" x1="{n["right_x"]:.1f}" y1="{n["out_y"]:.1f}" '
+                f'x2="{split_x:.1f}" y2="{n["out_y"]:.1f}" />'
+            )
+            parts.append(
+                f'  <line class="wire" x1="{split_x:.1f}" y1="{min(ys):.1f}" '
+                f'x2="{split_x:.1f}" y2="{max(ys):.1f}" />'
+            )
+            for t in targets:
+                parts.append(
+                    f'  <line class="wire" x1="{split_x:.1f}" y1="{t["in_y"]:.1f}" '
+                    f'x2="{t["x"]:.1f}" y2="{t["in_y"]:.1f}" />'
+                )
+                handled_edges.add((u, t["uid"]))
+
+    # 3. Remaining single Part-to-Part wires
     for lnk in pcon_links:
         src_u = str(lnk.get("from_uid", ""))
         dst_u = str(lnk.get("to_uid", ""))
+        if (src_u, dst_u) in handled_edges:
+            continue
         if src_u not in node_by_uid or dst_u not in node_by_uid:
             continue
         src = node_by_uid[src_u]
@@ -605,10 +780,8 @@ def _render_rung_svg(
                 parts.append(f'  <text class="var-lbl" x="{mid_x:.1f}" y="{y - 18:.1f}" text-anchor="middle">{_esc(lbl)}</text>')
 
         elif kind == "or":
-            parts.append(f'  <line class="wire" x1="{x:.1f}" y1="{y:.1f}" x2="{mid_x - 16:.1f}" y2="{y:.1f}" />')
-            parts.append(f'  <line class="wire" x1="{mid_x + 16:.1f}" y1="{y:.1f}" x2="{x + w:.1f}" y2="{y:.1f}" />')
-            parts.append(f'  <rect class="or-box" x="{mid_x - 16:.1f}" y="{y - 12:.1f}" width="32" height="24" rx="4" ry="4" />')
-            parts.append(f'  <text class="or-lbl" x="{mid_x:.1f}" y="{y + 4:.1f}" text-anchor="middle">OR</text>')
+            # Native parallel branch junction already drawn via orthogonal wires above.
+            continue
 
         else:
             # FB / FC / instruction box

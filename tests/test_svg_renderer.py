@@ -128,7 +128,8 @@ def test_render_network_svg_light_and_escaping() -> None:
     assert "Edge_P" in svg
     assert ">P<" in svg
     assert ">S<" in svg
-    assert ">OR<" in svg
+    assert ">OR<" not in svg
+    assert 'class="or-box"' not in svg
     # Light theme background
     assert "#f8fafc" in svg
 
@@ -307,4 +308,81 @@ def test_inline_contact_aligns_horizontally_with_move_en() -> None:
     ]
     ys = {round(float(ln.attrib["y1"]), 1) for ln in rail_wires}
     assert len(ys) == 1
+
+
+def test_three_branch_parallel_latch_distinct_rows_and_vertical_merge() -> None:
+    """Regression: (A OR B OR C) AND D -> Coil places A, B, C on 3 distinct rows with vertical merge wire."""
+    network = {
+        "index": 1,
+        "nid": "60",
+        "language": "LAD",
+        "elements": [
+            {"uid": "1", "kind": "Part", "name": "Contact", "instance": None, "pins": {"operand": "A"}},
+            {"uid": "2", "kind": "Part", "name": "Contact", "instance": None, "pins": {"operand": "B"}},
+            {"uid": "3", "kind": "Part", "name": "Contact", "instance": None, "pins": {"operand": "C"}},
+            {"uid": "4", "kind": "Part", "name": "O", "instance": None, "pins": {}},
+            {"uid": "5", "kind": "Part", "name": "Contact", "instance": None, "pins": {"operand": "D"}},
+            {"uid": "6", "kind": "Part", "name": "Coil", "instance": None, "pins": {"operand": "OutCoil"}},
+        ],
+        "wires": [
+            {"powerrail": True, "powerrail_links": [{"to_uid": "1", "to_pin": "in"}], "pcon_links": []},
+            {"powerrail": True, "powerrail_links": [{"to_uid": "2", "to_pin": "in"}], "pcon_links": []},
+            {"powerrail": True, "powerrail_links": [{"to_uid": "3", "to_pin": "in"}], "pcon_links": []},
+            {"powerrail": False, "powerrail_links": [], "pcon_links": [{"from_uid": "1", "from_pin": "out", "to_uid": "4", "to_pin": "in1"}]},
+            {"powerrail": False, "powerrail_links": [], "pcon_links": [{"from_uid": "2", "from_pin": "out", "to_uid": "4", "to_pin": "in2"}]},
+            {"powerrail": False, "powerrail_links": [], "pcon_links": [{"from_uid": "3", "from_pin": "out", "to_uid": "4", "to_pin": "in3"}]},
+            {"powerrail": False, "powerrail_links": [], "pcon_links": [{"from_uid": "4", "from_pin": "out", "to_uid": "5", "to_pin": "in"}]},
+            {"powerrail": False, "powerrail_links": [], "pcon_links": [{"from_uid": "5", "from_pin": "out", "to_uid": "6", "to_pin": "in"}]},
+        ],
+    }
+    svg = render_network_svg(network, theme="light")
+    assert ">OR<" not in svg
+    assert 'class="or-box"' not in svg
+
+    root = ET.fromstring(svg)
+    ns = {"svg": "http://www.w3.org/2000/svg"}
+
+    # Contacts A, B, C labels sit on 3 distinct Y coordinates
+    texts = {t.text: t for t in root.findall(".//svg:text", ns) if t.text}
+    y_a = float(texts["A"].attrib["y"])
+    y_b = float(texts["B"].attrib["y"])
+    y_c = float(texts["C"].attrib["y"])
+    assert len({round(y_a, 1), round(y_b, 1), round(y_c, 1)}) == 3
+    assert y_a < y_b < y_c
+
+    # D and OutCoil align with top branch A
+    y_d = float(texts["D"].attrib["y"])
+    assert abs(y_d - y_a) < 1.0
+
+    # A vertical merge wire spans from top branch to bottom branch between C and D
+    x_c_lbl = float(texts["C"].attrib["x"])
+    x_d_lbl = float(texts["D"].attrib["x"])
+    vertical_wires = [
+        ln
+        for ln in root.findall(".//svg:line[@class='wire']", ns)
+        if abs(float(ln.attrib["x1"]) - float(ln.attrib["x2"])) < 0.5
+        and abs(float(ln.attrib["y2"]) - float(ln.attrib["y1"])) > 50.0
+        and x_c_lbl < float(ln.attrib["x1"]) < x_d_lbl
+    ]
+    assert len(vertical_wires) == 1
+
+    # No horizontal wire crosses through any contact's vertical bar gap
+    sym_bars = root.findall(".//svg:line[@class='sym']", ns)
+    contact_gaps: list[tuple[float, float]] = []
+    for i in range(0, len(sym_bars), 2):
+        bx1 = float(sym_bars[i].attrib["x1"])
+        bx2 = float(sym_bars[i + 1].attrib["x1"])
+        by = (float(sym_bars[i].attrib["y1"]) + float(sym_bars[i].attrib["y2"])) * 0.5
+        if abs(bx2 - bx1) > 10.0:
+            contact_gaps.append(((bx1 + bx2) * 0.5, by))
+
+    for ln in root.findall(".//svg:line[@class='wire']", ns):
+        x1, y1 = float(ln.attrib["x1"]), float(ln.attrib["y1"])
+        x2, y2 = float(ln.attrib["x2"]), float(ln.attrib["y2"])
+        if abs(y1 - y2) < 0.5:
+            lo_x, hi_x = min(x1, x2), max(x1, x2)
+            for gx, gy in contact_gaps:
+                if abs(y1 - gy) < 2.0:
+                    assert not (lo_x < gx - 2.0 and hi_x > gx + 2.0), "Wire cuts across contact gap"
+
 
