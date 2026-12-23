@@ -13,6 +13,8 @@ from pathlib import Path
 from typing import Any
 
 TC6_NS = "http://www.plcopen.org/xml/tc6_0201"
+XHTML_NS = "http://www.w3.org/1999/xhtml"
+ET.register_namespace("xhtml", XHTML_NS)
 
 # Standard IEC 61131-3 elementary types supported directly as <type><TYPE/></type>.
 _ELEMENTARY_TYPES: dict[str, str] = {
@@ -539,6 +541,16 @@ def build_plcopen_tree(
 
         max_rows = max(col_row_counter.values(), default=1)
         y_cursor += max(120, max(max_rows, elem_height_rows) * 60 + 60)
+
+    # Emit one PLCopen ST POU per extracted SCL block alongside the LAD POU.
+    for i, blk in enumerate(data.get("scl_blocks") or [], start=1):
+        scl_name = str(blk.get("name") or blk.get("inferred_name") or f"SCL_Block_{i:02d}")
+        scl_pou = ET.SubElement(pous_el, _tag("pou"), {"name": scl_name, "pouType": "program"})
+        ET.SubElement(scl_pou, _tag("interface"))
+        scl_body = ET.SubElement(scl_pou, _tag("body"))
+        st_el = ET.SubElement(scl_body, _tag("ST"))
+        p_el = ET.SubElement(st_el, f"{{{XHTML_NS}}}p")
+        p_el.text = str(blk.get("code") or "")
 
     instances_el = ET.SubElement(root, _tag("instances"))
     ET.SubElement(instances_el, _tag("configurations"))

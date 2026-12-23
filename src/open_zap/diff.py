@@ -4,7 +4,20 @@ diff.py — Zero-dependency semantic diff for extracted open-zap TIA Portal proj
 
 from __future__ import annotations
 
+import difflib
 from typing import Any
+
+
+def _index_scl_blocks(project: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    indexed: dict[str, dict[str, Any]] = {}
+    seen_counts: dict[str, int] = {}
+    for i, blk in enumerate(project.get("scl_blocks") or [], start=1):
+        base_key = str(blk.get("name") or blk.get("inferred_name") or f"SCL_Block_{blk.get('index', i):02d}")
+        count = seen_counts.get(base_key, 0) + 1
+        seen_counts[base_key] = count
+        key = base_key if count == 1 else f"{base_key}#{count}"
+        indexed[key] = blk
+    return indexed
 
 
 def _collect_network_symbols(project: dict[str, Any]) -> set[str]:
@@ -190,6 +203,33 @@ def diff_projects(old_project: dict[str, Any], new_project: dict[str, Any]) -> d
         if ndiff is not None:
             modified_networks.append(ndiff)
 
+    old_scl = _index_scl_blocks(old_project)
+    new_scl = _index_scl_blocks(new_project)
+    added_scl: list[dict[str, Any]] = []
+    removed_scl: list[dict[str, Any]] = []
+    modified_scl: list[dict[str, Any]] = []
+
+    for key, blk in new_scl.items():
+        if key not in old_scl:
+            added_scl.append({"key": key, "line_count": blk.get("line_count", 0)})
+    for key, blk in old_scl.items():
+        if key not in new_scl:
+            removed_scl.append({"key": key, "line_count": blk.get("line_count", 0)})
+    for key in sorted(set(old_scl) & set(new_scl)):
+        old_code = str(old_scl[key].get("code") or "")
+        new_code = str(new_scl[key].get("code") or "")
+        if old_code != new_code:
+            udiff = list(
+                difflib.unified_diff(
+                    old_code.splitlines(),
+                    new_code.splitlines(),
+                    fromfile=f"{key} (old)",
+                    tofile=f"{key} (new)",
+                    lineterm="",
+                )
+            )
+            modified_scl.append({"key": key, "diff_lines": udiff})
+
     hw_added = sorted(new_hw - old_hw)
     hw_removed = sorted(old_hw - new_hw)
     to_added = sorted(new_to - old_to)
@@ -211,6 +251,9 @@ def diff_projects(old_project: dict[str, Any], new_project: dict[str, Any]) -> d
         or added_networks
         or removed_networks
         or modified_networks
+        or added_scl
+        or removed_scl
+        or modified_scl
     )
 
     return {
@@ -227,6 +270,9 @@ def diff_projects(old_project: dict[str, Any], new_project: dict[str, Any]) -> d
             "networks_added": len(added_networks),
             "networks_removed": len(removed_networks),
             "networks_modified": len(modified_networks),
+            "scl_added": len(added_scl),
+            "scl_removed": len(removed_scl),
+            "scl_modified": len(modified_scl),
             "symbols_added": len(sym_added),
             "symbols_removed": len(sym_removed),
         },
@@ -237,6 +283,11 @@ def diff_projects(old_project: dict[str, Any], new_project: dict[str, Any]) -> d
             "added": added_networks,
             "removed": removed_networks,
             "modified": modified_networks,
+        },
+        "scl_blocks": {
+            "added": added_scl,
+            "removed": removed_scl,
+            "modified": modified_scl,
         },
         "symbols": {"added": sym_added, "removed": sym_removed},
     }
@@ -298,6 +349,20 @@ def format_diff_markdown(diff: dict[str, Any]) -> str:
                 lines.append(f"- `+` Part `{ap['name']}` (UId `{ap['uid']}`)")
             for rp in nw.get("removed_parts") or []:
                 lines.append(f"- `-` Part `{rp['name']}` (UId `{rp['uid']}`)")
+            lines.append("")
+
+    scl = diff.get("scl_blocks") or {}
+    if scl.get("added") or scl.get("removed") or scl.get("modified"):
+        lines.append("## SCL Blocks")
+        for blk in scl.get("added") or []:
+            lines.append(f"- **Added** `{blk['key']}` ({blk.get('line_count', 0)} lines)")
+        for blk in scl.get("removed") or []:
+            lines.append(f"- **Removed** `{blk['key']}` ({blk.get('line_count', 0)} lines)")
+        for blk in scl.get("modified") or []:
+            lines.append(f"### Modified `{blk['key']}`")
+            lines.append("```diff")
+            lines.extend(blk.get("diff_lines") or [])
+            lines.append("```")
             lines.append("")
 
     return "\n".join(lines)

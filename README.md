@@ -8,7 +8,9 @@ Two complementary, read-only tools for inspecting Siemens TIA Portal projects.
 - **Requirements:** Python 3.10+ (standard library only, zero external packages). Works on Windows, Linux, and macOS.
 - **Supported Inputs:** `.zap15`–`.zap21` archives, `.zip` project archives, nested `.zip`-of-`.zap*` bundles, unzipped TIA project folders, or `System/PEData.plf`.
 - **What It Extracts:**
-  - Full LAD `<FlgNet>` networks with exact `(RID, UID, NID)` operand, DB/UDT path, literal, and `MC_*`/FB/FC call resolution (**TIA V14–V21**).
+  - **100% Offline LAD (`<FlgNet>`) and SCL (`<SCLSource>`) Extraction:**
+    - Full LAD `<FlgNet>` networks with exact `(RID, UID, NID)` operand, DB/UDT path, literal, and `MC_*`/FB/FC call resolution (**TIA V14–V21**).
+    - Full SCL `<SCLSource>` XML token-tree reconstruction into verbatim Structured Control Language (`scl/block_XX.scl`), including comments, indentation, operators, keywords, symbols, and FB/FC call sites (**TIA V14–V21**).
   - Full `<Wire>` topology preservation (Powerrail links, Part-to-Part `PCon -> PCon` links, negated contacts/pins, and `OCon -> PCon` operand bindings).
   - Optional **PLCopen TC6 XML 2.01 (IEC 61131-10)** export (`plcopen.xml`) via `--plcopen` (`xmlns="http://www.plcopen.org/xml/tc6_0201"`).
   - Optional **SVG Ladder renderer** (`svg/network_01.svg`, ..., plus combined `svg/ladder_all.svg`) via `--svg` (`--svg-theme light|dark`).

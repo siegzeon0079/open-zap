@@ -39,6 +39,7 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light") -> str
     proj_name = str(project.get("project_name") or "ExtractedProject")
     tia_ver = str((project.get("metadata") or {}).get("tia_version") or "Unknown")
     networks: list[dict[str, Any]] = list(project.get("networks") or [])
+    scl_blocks: list[dict[str, Any]] = list(project.get("scl_blocks") or [])
 
     xref = build_xref(project)
     symbols_map: dict[str, dict[str, Any]] = xref.get("symbols") or {}
@@ -208,6 +209,25 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light") -> str
         )
 
     known_symbols_json = json.dumps(list(symbols_map.keys()))
+
+    # Build SCL Blocks tab panels
+    scl_panels: list[str] = []
+    for i, blk in enumerate(scl_blocks, start=1):
+        bname = str(blk.get("name") or blk.get("inferred_name") or f"SCL_Block_{i:02d}")
+        code = str(blk.get("code") or "")
+        code_id = f"scl-block-{i}-code"
+        scl_panels.append(
+            f"""
+            <article class="card">
+              <div class="code-toolbar">
+                <span class="mono small"><strong>{_esc(bname)}</strong> &middot; {_esc(blk.get("source") or "?")} &middot; {blk.get("line_count", 0)} lines</span>
+                <button type="button" class="btn copy-btn" data-copy-target="{code_id}">Copy</button>
+              </div>
+              <pre class="code-box" id="{code_id}">{_esc(code)}</pre>
+            </article>"""
+        )
+    if not scl_panels:
+        scl_panels.append('<div class="card empty">No SCL blocks extracted.</div>')
 
     return f"""<!DOCTYPE html>
 <html lang="en" data-theme="{initial_theme}">
@@ -468,6 +488,7 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light") -> str
   </div>
   <div class="kpis">
     <span class="kpi">{len(networks)} Networks</span>
+    <span class="kpi">{len(scl_blocks)} SCL Blocks</span>
     <span class="kpi">{xref.get("total_symbols", 0)} Symbols</span>
     <span class="kpi sev-error">! {err_count} Errors</span>
     <span class="kpi sev-warn">▲ {warn_count} Warnings</span>
@@ -481,6 +502,7 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light") -> str
 
 <nav class="tabs" role="tablist">
   <button type="button" class="tab-btn active" data-tab="tab-ladder">Ladder ({len(networks)})</button>
+  <button type="button" class="tab-btn" data-tab="tab-scl">SCL Blocks ({len(scl_blocks)})</button>
   <button type="button" class="tab-btn" data-tab="tab-xref">Cross-Reference ({xref.get("total_symbols", 0)})</button>
   <button type="button" class="tab-btn" data-tab="tab-lint">Lint ({len(findings)})</button>
   <button type="button" class="tab-btn" data-tab="tab-hw">Hardware &amp; TOs</button>
@@ -496,6 +518,10 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light") -> str
 
   <section id="tab-ladder" class="tab-panel active">
     {"".join(ladder_cards)}
+  </section>
+
+  <section id="tab-scl" class="tab-panel">
+    {"".join(scl_panels)}
   </section>
 
   <section id="tab-xref" class="tab-panel">

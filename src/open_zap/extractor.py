@@ -747,6 +747,9 @@ def render_markdown_report(data: dict[str, Any]) -> str:
         f"`{data['plf_stats']['resolved_refs']}/{data['plf_stats']['total_refs']}` "
         f"({data['plf_stats']['resolution_pct']:.1f}%) operands resolved"
     )
+    lines.append(
+        f"- **SCL Extraction:** `{len(data.get('scl_blocks') or [])}` `<SCLSource>` blocks"
+    )
     lines.append("")
 
     lines.append("## Hardware MLFBs")
@@ -779,6 +782,19 @@ def render_markdown_report(data: dict[str, Any]) -> str:
         for t in data["tag_addresses"]:
             lines.append(f"| `{t['name']}` | `{t['address']}` |")
         lines.append("")
+
+    if data.get("scl_blocks"):
+        lines.append("## SCL Blocks")
+        for blk in data["scl_blocks"]:
+            name = blk.get("name") or blk.get("inferred_name") or f"SCL_Block_{blk['index']:02d}"
+            lines.append(
+                f"### Block {blk['index']:02d}: `{name}` "
+                f"(`{blk.get('source', '?')}`, {blk.get('line_count', 0)} lines)"
+            )
+            lines.append("```pascal")
+            lines.append(blk.get("code", "").rstrip("\n"))
+            lines.append("```")
+            lines.append("")
 
     lines.append("## Decoded LAD Networks")
     for nw in data["networks"]:
@@ -820,6 +836,7 @@ def process_loaded_project(
     export_sysmac: bool = False,
 ) -> dict[str, Any]:
     from .plcopen import write_plcopen_xml
+    from .scl import parse_scl_sources
     from .svg_renderer import write_project_svgs
     from .sysmac_migration import write_sysmac_migration
 
@@ -832,6 +849,7 @@ def process_loaded_project(
     metadata = parse_ap_metadata(loaded["ap_file"], loaded["ap_xml"])
     by_rid, ident_count = parse_ident_xml_parts(sources)
     networks, resolved_refs, total_refs = parse_flgnets(sources, by_rid)
+    scl_blocks = parse_scl_sources(sources)
     hardware_mlfbs = extract_hardware_mlfbs(all_bytes)
     tech_objects = extract_technology_objects(all_bytes)
     tag_addresses = extract_watch_table_addresses(sources)
@@ -860,6 +878,7 @@ def process_loaded_project(
         "hmi_inventory": hmi_inventory,
         "tag_addresses": tag_addresses,
         "networks": json_networks,
+        "scl_blocks": scl_blocks,
     }
 
     if out_root is not None:
@@ -873,6 +892,11 @@ def process_loaded_project(
         (proj_dir / "report.md").write_text(render_markdown_report(data), encoding="utf-8")
         for nw in networks:
             (flg_dir / f"network_{nw['index']:02d}.xml").write_text(nw["raw_xml"], encoding="utf-8")
+        if scl_blocks:
+            scl_dir = proj_dir / "scl"
+            scl_dir.mkdir(parents=True, exist_ok=True)
+            for blk in scl_blocks:
+                (scl_dir / f"block_{blk['index']:02d}.scl").write_text(blk["code"], encoding="utf-8")
         if export_plcopen:
             write_plcopen_xml(data, proj_dir / "plcopen.xml")
         if export_svg:

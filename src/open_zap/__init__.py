@@ -10,6 +10,7 @@ from .extractor import (
 from .html_dossier import render_html_dossier, write_html_dossier
 from .linter import format_lint_report, lint_project
 from .plcopen import export_plcopen_xml, write_plcopen_xml
+from .scl import decode_scl_source, parse_scl_sources
 from .svg_renderer import render_network_svg, render_project_svg, write_project_svgs
 from .sysmac_migration import generate_sysmac_migration, write_sysmac_migration
 from .xref import build_xref, format_xref_markdown
@@ -19,6 +20,7 @@ __version__ = "0.2.0"
 __all__ = [
     "__version__",
     "build_xref",
+    "decode_scl_source",
     "diff_projects",
     "export_plcopen_xml",
     "format_diff_markdown",
@@ -28,6 +30,7 @@ __all__ = [
     "lint_project",
     "parse_flgnets",
     "parse_ident_xml_parts",
+    "parse_scl_sources",
     "process_loaded_project",
     "process_project",
     "render_html_dossier",
