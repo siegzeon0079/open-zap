@@ -1,0 +1,249 @@
+<FlgNet xmlns="http://www.siemens.com/automation/2015/FunctionLadderDiagram" Version="14.0.0.2" Lang="LAD_CLASSIC" Routed="true">
+  <Parts>
+    <Part UId="27" Gate="Contact" />
+    <LRef UId="22" RefId="5">
+      <Instance UId="23" RefId="6" />
+    </LRef>
+    <Part UId="115" Gate="Contact" />
+    <LRef UId="52" RefId="5">
+      <Instance UId="53" RefId="16" />
+    </LRef>
+    <Part UId="57" Gate="Contact" />
+    <LRef UId="82" RefId="5">
+      <Instance UId="83" RefId="17" />
+    </LRef>
+    <ORef UId="112" RefId="86" />
+    <ORef UId="25" RefId="11" />
+    <ORef UId="29" RefId="40" />
+    <ORef UId="31" RefId="42" />
+    <ORef UId="33" RefId="99" />
+    <ORef UId="35" />
+    <ORef UId="37" RefId="23" />
+    <ORef UId="39" />
+    <ORef UId="41" />
+    <ORef UId="43" />
+    <ORef UId="45" />
+    <ORef UId="47" />
+    <ORef UId="49" />
+    <ORef UId="51" />
+    <ORef UId="116" RefId="90" />
+    <ORef UId="55" RefId="12" />
+    <ORef UId="59" RefId="30" />
+    <ORef UId="61" RefId="32" />
+    <ORef UId="63" />
+    <ORef UId="65" />
+    <ORef UId="67" RefId="105" />
+    <ORef UId="69" />
+    <ORef UId="71" />
+    <ORef UId="73" />
+    <ORef UId="75" />
+    <ORef UId="77" />
+    <ORef UId="79" />
+    <ORef UId="81" />
+    <ORef UId="86" RefId="91" />
+    <ORef UId="85" RefId="13" />
+    <ORef UId="89" RefId="30" />
+    <ORef UId="91" RefId="32" />
+    <ORef UId="93" />
+    <ORef UId="95" />
+    <ORef UId="97" RefId="23" />
+    <ORef UId="99" />
+    <ORef UId="101" />
+    <ORef UId="103" />
+    <ORef UId="105" />
+    <ORef UId="107" />
+    <ORef UId="109" />
+    <ORef UId="111" />
+  </Parts>
+  <Wires>
+    <Wire UId="21">
+      <Powerrail />
+      <PCon UId="22" PinName="en" />
+      <PCon UId="27" PinName="in" />
+      <PCon UId="52" PinName="en" />
+      <PCon UId="115" PinName="in" />
+      <PCon UId="82" PinName="en" />
+      <PCon UId="57" PinName="in" />
+    </Wire>
+    <Wire UId="26">
+      <OCon UId="112" />
+      <PCon UId="27" PinName="operand" />
+    </Wire>
+    <Wire UId="113">
+      <PCon UId="27" PinName="out" />
+      <PCon UId="22" PinName="Execute" />
+    </Wire>
+    <Wire UId="24">
+      <OCon UId="25" />
+      <PCon UId="22" PinName="Axis" />
+    </Wire>
+    <Wire UId="28">
+      <OCon UId="29" />
+      <PCon UId="22" PinName="Velocity" />
+    </Wire>
+    <Wire UId="30">
+      <OCon UId="31" />
+      <PCon UId="22" PinName="Acceleration" />
+    </Wire>
+    <Wire UId="32">
+      <OCon UId="33" />
+      <PCon UId="22" PinName="Deceleration" />
+    </Wire>
+    <Wire UId="34">
+      <OCon UId="35" />
+      <PCon UId="22" PinName="Jerk" />
+    </Wire>
+    <Wire UId="36">
+      <OCon UId="37" />
+      <PCon UId="22" PinName="Direction" />
+    </Wire>
+    <Wire UId="38">
+      <OCon UId="39" />
+      <PCon UId="22" PinName="Current" />
+    </Wire>
+    <Wire UId="40">
+      <OCon UId="41" />
+      <PCon UId="22" PinName="PositionControlled" />
+    </Wire>
+    <Wire UId="42">
+      <PCon UId="22" PinName="InVelocity" />
+      <OCon UId="43" />
+    </Wire>
+    <Wire UId="44">
+      <PCon UId="22" PinName="Busy" />
+      <OCon UId="45" />
+    </Wire>
+    <Wire UId="46">
+      <PCon UId="22" PinName="CommandAborted" />
+      <OCon UId="47" />
+    </Wire>
+    <Wire UId="48">
+      <PCon UId="22" PinName="Error" />
+      <OCon UId="49" />
+    </Wire>
+    <Wire UId="50">
+      <PCon UId="22" PinName="ErrorId" />
+      <OCon UId="51" />
+    </Wire>
+    <Wire UId="114">
+      <OCon UId="116" />
+      <PCon UId="115" PinName="operand" />
+    </Wire>
+    <Wire UId="117">
+      <PCon UId="115" PinName="out" />
+      <PCon UId="52" PinName="Execute" />
+    </Wire>
+    <Wire UId="54">
+      <OCon UId="55" />
+      <PCon UId="52" PinName="Axis" />
+    </Wire>
+    <Wire UId="58">
+      <OCon UId="59" />
+      <PCon UId="52" PinName="Velocity" />
+    </Wire>
+    <Wire UId="60">
+      <OCon UId="61" />
+      <PCon UId="52" PinName="Acceleration" />
+    </Wire>
+    <Wire UId="62">
+      <OCon UId="63" />
+      <PCon UId="52" PinName="Deceleration" />
+    </Wire>
+    <Wire UId="64">
+      <OCon UId="65" />
+      <PCon UId="52" PinName="Jerk" />
+    </Wire>
+    <Wire UId="66">
+      <OCon UId="67" />
+      <PCon UId="52" PinName="Direction" />
+    </Wire>
+    <Wire UId="68">
+      <OCon UId="69" />
+      <PCon UId="52" PinName="Current" />
+    </Wire>
+    <Wire UId="70">
+      <OCon UId="71" />
+      <PCon UId="52" PinName="PositionControlled" />
+    </Wire>
+    <Wire UId="72">
+      <PCon UId="52" PinName="InVelocity" />
+      <OCon UId="73" />
+    </Wire>
+    <Wire UId="74">
+      <PCon UId="52" PinName="Busy" />
+      <OCon UId="75" />
+    </Wire>
+    <Wire UId="76">
+      <PCon UId="52" PinName="CommandAborted" />
+      <OCon UId="77" />
+    </Wire>
+    <Wire UId="78">
+      <PCon UId="52" PinName="Error" />
+      <OCon UId="79" />
+    </Wire>
+    <Wire UId="80">
+      <PCon UId="52" PinName="ErrorId" />
+      <OCon UId="81" />
+    </Wire>
+    <Wire UId="56">
+      <OCon UId="86" />
+      <PCon UId="57" PinName="operand" />
+    </Wire>
+    <Wire UId="87">
+      <PCon UId="57" PinName="out" />
+      <PCon UId="82" PinName="Execute" />
+    </Wire>
+    <Wire UId="84">
+      <OCon UId="85" />
+      <PCon UId="82" PinName="Axis" />
+    </Wire>
+    <Wire UId="88">
+      <OCon UId="89" />
+      <PCon UId="82" PinName="Velocity" />
+    </Wire>
+    <Wire UId="90">
+      <OCon UId="91" />
+      <PCon UId="82" PinName="Acceleration" />
+    </Wire>
+    <Wire UId="92">
+      <OCon UId="93" />
+      <PCon UId="82" PinName="Deceleration" />
+    </Wire>
+    <Wire UId="94">
+      <OCon UId="95" />
+      <PCon UId="82" PinName="Jerk" />
+    </Wire>
+    <Wire UId="96">
+      <OCon UId="97" />
+      <PCon UId="82" PinName="Direction" />
+    </Wire>
+    <Wire UId="98">
+      <OCon UId="99" />
+      <PCon UId="82" PinName="Current" />
+    </Wire>
+    <Wire UId="100">
+      <OCon UId="101" />
+      <PCon UId="82" PinName="PositionControlled" />
+    </Wire>
+    <Wire UId="102">
+      <PCon UId="82" PinName="InVelocity" />
+      <OCon UId="103" />
+    </Wire>
+    <Wire UId="104">
+      <PCon UId="82" PinName="Busy" />
+      <OCon UId="105" />
+    </Wire>
+    <Wire UId="106">
+      <PCon UId="82" PinName="CommandAborted" />
+      <OCon UId="107" />
+    </Wire>
+    <Wire UId="108">
+      <PCon UId="82" PinName="Error" />
+      <OCon UId="109" />
+    </Wire>
+    <Wire UId="110">
+      <PCon UId="82" PinName="ErrorId" />
+      <OCon UId="111" />
+    </Wire>
+  </Wires>
+</FlgNet>

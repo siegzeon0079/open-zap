@@ -1,0 +1,78 @@
+<FlgNet xmlns="http://www.siemens.com/automation/2015/FunctionLadderDiagram" Version="14.0.0.2" Lang="LAD_CLASSIC" Routed="true">
+  <Parts>
+    <Part UId="43" Gate="Contact" />
+    <Part UId="23" Gate="Contact" />
+    <Part UId="30" Gate="Contact" />
+    <Part UId="32" Gate="O">
+      <TemplateValue Name="Card" Type="Cardinality">2</TemplateValue>
+    </Part>
+    <Part UId="36" Gate="Contact">
+      <Negated PinName="operand" />
+    </Part>
+    <Part UId="40" Gate="Contact">
+      <Negated PinName="operand" />
+    </Part>
+    <Part UId="27" Gate="Coil" />
+    <ORef UId="44" RefId="108" />
+    <ORef UId="24" RefId="20" />
+    <ORef UId="31" RefId="58" />
+    <ORef UId="37" RefId="38" />
+    <ORef UId="41" RefId="107" />
+    <ORef UId="28" RefId="58" />
+  </Parts>
+  <Wires>
+    <Wire UId="21">
+      <Powerrail />
+      <PCon UId="43" PinName="in" />
+      <PCon UId="30" PinName="in" />
+    </Wire>
+    <Wire UId="46">
+      <OCon UId="44" />
+      <PCon UId="43" PinName="operand" />
+    </Wire>
+    <Wire UId="45">
+      <PCon UId="43" PinName="out" />
+      <PCon UId="23" PinName="in" />
+    </Wire>
+    <Wire UId="22">
+      <OCon UId="24" />
+      <PCon UId="23" PinName="operand" />
+    </Wire>
+    <Wire UId="25">
+      <PCon UId="23" PinName="out" />
+      <PCon UId="32" PinName="in1" />
+    </Wire>
+    <Wire UId="29">
+      <OCon UId="31" />
+      <PCon UId="30" PinName="operand" />
+    </Wire>
+    <Wire UId="33">
+      <PCon UId="30" PinName="out" />
+      <PCon UId="32" PinName="in2" />
+    </Wire>
+    <Wire UId="34">
+      <PCon UId="32" PinName="out" />
+      <PCon UId="36" PinName="in" />
+    </Wire>
+    <Wire UId="35">
+      <OCon UId="37" />
+      <PCon UId="36" PinName="operand" />
+    </Wire>
+    <Wire UId="38">
+      <PCon UId="36" PinName="out" />
+      <PCon UId="40" PinName="in" />
+    </Wire>
+    <Wire UId="39">
+      <OCon UId="41" />
+      <PCon UId="40" PinName="operand" />
+    </Wire>
+    <Wire UId="42">
+      <PCon UId="40" PinName="out" />
+      <PCon UId="27" PinName="in" />
+    </Wire>
+    <Wire UId="26">
+      <OCon UId="28" />
+      <PCon UId="27" PinName="operand" />
+    </Wire>
+  </Wires>
+</FlgNet>

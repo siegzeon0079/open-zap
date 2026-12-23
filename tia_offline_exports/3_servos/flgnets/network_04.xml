@@ -1,0 +1,159 @@
+<FlgNet xmlns="http://www.siemens.com/automation/2015/FunctionLadderDiagram" Version="14.0.0.2" Lang="LAD_CLASSIC" Routed="true">
+  <Parts>
+    <Part UId="27" Gate="Contact" />
+    <LRef UId="22" RefId="1">
+      <Instance UId="23" RefId="2" />
+    </LRef>
+    <Part UId="78" Gate="Contact" />
+    <LRef UId="40" RefId="1">
+      <Instance UId="41" RefId="9" />
+    </LRef>
+    <Part UId="82" Gate="Contact" />
+    <LRef UId="58" RefId="1">
+      <Instance UId="59" RefId="10" />
+    </LRef>
+    <ORef UId="76" RefId="28" />
+    <ORef UId="25" RefId="11" />
+    <ORef UId="29" />
+    <ORef UId="31" />
+    <ORef UId="33" />
+    <ORef UId="35" />
+    <ORef UId="37" />
+    <ORef UId="39" />
+    <ORef UId="79" RefId="28" />
+    <ORef UId="43" RefId="12" />
+    <ORef UId="47" />
+    <ORef UId="49" />
+    <ORef UId="51" />
+    <ORef UId="53" />
+    <ORef UId="55" />
+    <ORef UId="57" />
+    <ORef UId="83" RefId="28" />
+    <ORef UId="61" RefId="13" />
+    <ORef UId="65" />
+    <ORef UId="67" />
+    <ORef UId="69" />
+    <ORef UId="71" />
+    <ORef UId="73" />
+    <ORef UId="75" />
+  </Parts>
+  <Wires>
+    <Wire UId="21">
+      <Powerrail />
+      <PCon UId="22" PinName="en" />
+      <PCon UId="27" PinName="in" />
+      <PCon UId="40" PinName="en" />
+      <PCon UId="78" PinName="in" />
+      <PCon UId="58" PinName="en" />
+      <PCon UId="82" PinName="in" />
+    </Wire>
+    <Wire UId="26">
+      <OCon UId="76" />
+      <PCon UId="27" PinName="operand" />
+    </Wire>
+    <Wire UId="77">
+      <PCon UId="27" PinName="out" />
+      <PCon UId="22" PinName="Enable" />
+    </Wire>
+    <Wire UId="24">
+      <OCon UId="25" />
+      <PCon UId="22" PinName="Axis" />
+    </Wire>
+    <Wire UId="28">
+      <OCon UId="29" />
+      <PCon UId="22" PinName="StartMode" />
+    </Wire>
+    <Wire UId="30">
+      <OCon UId="31" />
+      <PCon UId="22" PinName="StopMode" />
+    </Wire>
+    <Wire UId="32">
+      <PCon UId="22" PinName="Status" />
+      <OCon UId="33" />
+    </Wire>
+    <Wire UId="34">
+      <PCon UId="22" PinName="Busy" />
+      <OCon UId="35" />
+    </Wire>
+    <Wire UId="36">
+      <PCon UId="22" PinName="Error" />
+      <OCon UId="37" />
+    </Wire>
+    <Wire UId="38">
+      <PCon UId="22" PinName="ErrorId" />
+      <OCon UId="39" />
+    </Wire>
+    <Wire UId="81">
+      <OCon UId="79" />
+      <PCon UId="78" PinName="operand" />
+    </Wire>
+    <Wire UId="44">
+      <PCon UId="78" PinName="out" />
+      <PCon UId="40" PinName="Enable" />
+    </Wire>
+    <Wire UId="42">
+      <OCon UId="43" />
+      <PCon UId="40" PinName="Axis" />
+    </Wire>
+    <Wire UId="46">
+      <OCon UId="47" />
+      <PCon UId="40" PinName="StartMode" />
+    </Wire>
+    <Wire UId="48">
+      <OCon UId="49" />
+      <PCon UId="40" PinName="StopMode" />
+    </Wire>
+    <Wire UId="50">
+      <PCon UId="40" PinName="Status" />
+      <OCon UId="51" />
+    </Wire>
+    <Wire UId="52">
+      <PCon UId="40" PinName="Busy" />
+      <OCon UId="53" />
+    </Wire>
+    <Wire UId="54">
+      <PCon UId="40" PinName="Error" />
+      <OCon UId="55" />
+    </Wire>
+    <Wire UId="56">
+      <PCon UId="40" PinName="ErrorId" />
+      <OCon UId="57" />
+    </Wire>
+    <Wire UId="85">
+      <OCon UId="83" />
+      <PCon UId="82" PinName="operand" />
+    </Wire>
+    <Wire UId="45">
+      <PCon UId="82" PinName="out" />
+      <PCon UId="58" PinName="Enable" />
+    </Wire>
+    <Wire UId="60">
+      <OCon UId="61" />
+      <PCon UId="58" PinName="Axis" />
+    </Wire>
+    <Wire UId="64">
+      <OCon UId="65" />
+      <PCon UId="58" PinName="StartMode" />
+    </Wire>
+    <Wire UId="66">
+      <OCon UId="67" />
+      <PCon UId="58" PinName="StopMode" />
+    </Wire>
+    <Wire UId="68">
+      <PCon UId="58" PinName="Status" />
+      <OCon UId="69" />
+    </Wire>
+    <Wire UId="70">
+      <PCon UId="58" PinName="Busy" />
+      <OCon UId="71" />
+    </Wire>
+    <Wire UId="72">
+      <PCon UId="58" PinName="Error" />
+      <OCon UId="73" />
+    </Wire>
+    <Wire UId="74">
+      <PCon UId="58" PinName="ErrorId" />
+      <OCon UId="75" />
+    </Wire>
+  </Wires>
+</FlgNet>

@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1828" height="302" viewBox="0 0 1828 302">
+<defs><style><![CDATA[
+  .bg { fill: #f8fafc; }
+  .hdr-bg { fill: #0f172a; }
+  .hdr-title { font-family: 'Segoe UI', Arial, sans-serif; font-size: 15px; font-weight: bold; fill: #f8fafc; }
+  .hdr-meta { font-family: 'Segoe UI', Arial, sans-serif; font-size: 11.5px; fill: #94a3b8; }
+  .rung-card { fill: #ffffff; stroke: #e2e8f0; stroke-width: 1; }
+  .rung-hdr { fill: #f1f5f9; stroke: #e2e8f0; stroke-width: 1; }
+  .rung-num-bg { fill: #e2e8f0; }
+  .rung-num { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 11px; font-weight: bold; fill: #334155; }
+  .rung-title { font-family: 'Segoe UI', Arial, sans-serif; font-size: 12px; font-weight: bold; fill: #0f766e; }
+  .rung-nid { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 10.5px; fill: #64748b; }
+  .rail { stroke: #1e293b; stroke-width: 3; stroke-linecap: square; }
+  .wire { stroke: #334155; stroke-width: 1.8; fill: none; }
+  .sym { stroke: #0f172a; stroke-width: 2; fill: none; }
+  .sym-accent { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 11px; font-weight: bold; fill: #b91c1c; }
+  .var-lbl { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 11px; font-weight: bold; fill: #0f172a; }
+  .pin-var { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 10.5px; fill: #1d4ed8; }
+  .pin-lbl { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 10px; fill: #475569; }
+  .fb-box { fill: #ffffff; stroke: #1e3a8a; stroke-width: 1.8; }
+  .fb-hdr { fill: #dbeafe; stroke: #1e3a8a; stroke-width: 1.2; }
+  .fb-def { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 11.5px; font-weight: bold; fill: #1e3a8a; }
+  .fb-inst { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 10.5px; font-weight: bold; fill: #7c2d12; }
+  .fn-box { fill: #ffffff; stroke: #0f766e; stroke-width: 1.8; }
+  .fn-hdr { fill: #ccfbf1; stroke: #0f766e; stroke-width: 1.2; }
+  .fn-def { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 11.5px; font-weight: bold; fill: #115e59; }
+  .or-box { fill: #f1f5f9; stroke: #475569; stroke-width: 1.5; }
+  .or-lbl { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 10.5px; font-weight: bold; fill: #334155; }
+]]></style></defs>
+<rect class="bg" x="0" y="0" width="1828" height="302" />
+<rect class="hdr-bg" x="0" y="0" width="1828" height="54" />
+<text class="hdr-title" x="24" y="24">Network 07</text>
+<text class="hdr-meta" x="24" y="42">Lang: LAD_CLASSIC  |  NID: 17  |  Theme: light</text>
+<g id="network-07">
+  <rect class="rung-card" x="12" y="70.0" rx="6" ry="6" width="1804.4" height="198.0" />
+  <rect class="rung-hdr" x="12" y="70.0" rx="6" ry="6" width="1804.4" height="28" />
+  <rect class="rung-num-bg" x="18" y="74.0" width="32" height="20" rx="4" ry="4" />
+  <text class="rung-num" x="34" y="88.0" text-anchor="middle">07</text>
+  <text class="rung-title" x="60" y="88.0">Network 07</text>
+  <text class="rung-nid" x="1804.4" y="88.0" text-anchor="end">NID: 17</text>
+  <line class="rail" x1="66.0" y1="104.0" x2="66.0" y2="258.0" />
+  <line class="rail" x1="1786.4" y1="104.0" x2="1786.4" y2="258.0" />
+  <line class="wire" x1="66.0" y1="208.0" x2="281.6" y2="208.0" />
+  <line class="wire" x1="66.0" y1="140.0" x2="96.0" y2="140.0" />
+  <line class="wire" x1="595.2" y1="140.0" x2="637.2" y2="140.0" />
+  <line class="wire" x1="765.2" y1="140.0" x2="807.2" y2="140.0" />
+  <polyline class="wire" points="409.6,208.0 608.4,208.0 608.4,140.0 807.2,140.0" />
+  <line class="wire" x1="875.2" y1="140.0" x2="917.2" y2="140.0" />
+  <line class="wire" x1="1045.2" y1="140.0" x2="1087.2" y2="140.0" />
+  <line class="wire" x1="1586.4" y1="140.0" x2="1636.4" y2="140.0" />
+  <line class="wire" x1="1764.4" y1="140.0" x2="1786.4" y2="140.0" />
+  <line class="wire" x1="96.0" y1="140.0" x2="333.6" y2="140.0" />
+  <line class="wire" x1="357.6" y1="140.0" x2="595.2" y2="140.0" />
+  <line class="sym" x1="333.6" y1="128.0" x2="333.6" y2="152.0" />
+  <line class="sym" x1="357.6" y1="128.0" x2="357.6" y2="152.0" />
+  <text class="var-lbl" x="345.6" y="122.0" text-anchor="middle">PositioningAxis_1_Actor_Interface_AddressIn.G1_ZSW.Probe1Deflected</text>
+  <line class="wire" x1="637.2" y1="140.0" x2="689.2" y2="140.0" />
+  <line class="wire" x1="713.2" y1="140.0" x2="765.2" y2="140.0" />
+  <line class="sym" x1="689.2" y1="128.0" x2="689.2" y2="152.0" />
+  <line class="sym" x1="713.2" y1="128.0" x2="713.2" y2="152.0" />
+  <text class="var-lbl" x="701.2" y="122.0" text-anchor="middle">M_Power</text>
+  <line class="wire" x1="281.6" y1="208.0" x2="333.6" y2="208.0" />
+  <line class="wire" x1="357.6" y1="208.0" x2="409.6" y2="208.0" />
+  <line class="sym" x1="333.6" y1="196.0" x2="333.6" y2="220.0" />
+  <line class="sym" x1="357.6" y1="196.0" x2="357.6" y2="220.0" />
+  <text class="var-lbl" x="345.6" y="190.0" text-anchor="middle">Q_Power</text>
+  <line class="wire" x1="807.2" y1="140.0" x2="825.2" y2="140.0" />
+  <line class="wire" x1="857.2" y1="140.0" x2="875.2" y2="140.0" />
+  <rect class="or-box" x="825.2" y="128.0" width="32" height="24" rx="4" ry="4" />
+  <text class="or-lbl" x="841.2" y="144.0" text-anchor="middle">OR</text>
+  <line class="wire" x1="917.2" y1="140.0" x2="969.2" y2="140.0" />
+  <line class="wire" x1="993.2" y1="140.0" x2="1045.2" y2="140.0" />
+  <line class="sym" x1="969.2" y1="128.0" x2="969.2" y2="152.0" />
+  <line class="sym" x1="993.2" y1="128.0" x2="993.2" y2="152.0" />
+  <text class="var-lbl" x="981.2" y="122.0" text-anchor="middle">M_Stop</text>
+  <line class="wire" x1="1087.2" y1="140.0" x2="1324.8" y2="140.0" />
+  <line class="wire" x1="1348.8" y1="140.0" x2="1586.4" y2="140.0" />
+  <line class="sym" x1="1324.8" y1="128.0" x2="1324.8" y2="152.0" />
+  <line class="sym" x1="1348.8" y1="128.0" x2="1348.8" y2="152.0" />
+  <text class="var-lbl" x="1336.8" y="122.0" text-anchor="middle">PositioningAxis_1_Actor_Interface_AddressIn.G1_ZSW.Probe2Deflected</text>
+  <line class="wire" x1="1636.4" y1="140.0" x2="1686.4" y2="140.0" />
+  <line class="wire" x1="1714.4" y1="140.0" x2="1764.4" y2="140.0" />
+  <path class="sym" d="M 1693.4 128.0 A 13 13 0 0 0 1693.4 152.0" />
+  <path class="sym" d="M 1707.4 128.0 A 13 13 0 0 1 1707.4 152.0" />
+  <text class="var-lbl" x="1700.4" y="122.0" text-anchor="middle">Q_Power</text>
+</g>
+</svg>
