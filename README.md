@@ -29,8 +29,22 @@ Two complementary, read-only tools for inspecting Siemens TIA Portal projects.
     - `--plcopen`: write `plcopen.xml` (IEC 61131-10 / PLCopen TC6 XML 2.01) inside each project's output folder.
     - `--svg`: write `svg/network_XX.svg` and combined `svg/ladder_all.svg` inside each project's output folder.
     - `--svg-theme {light,dark}`: select light (default) or dark SVG palette.
+    - `--lint`: run static PLC lint rules (`OZ001`–`OZ005`) and write `lint_report.txt`.
     - `--json`: print JSON summary to stdout.
     - `--no-write`: inspect only without writing output files.
+  - Semantic Diff & Static Linter:
+    - `open-zap diff <old_archive> <new_archive> [--json] [--output diff.md] [--exit-code]`
+    - `open-zap lint <archive> [--json] [--strict]`
+
+### Static PLC Lint Rules (`OZ001`–`OZ005`)
+
+| Rule | Severity | Description |
+| --- | --- | --- |
+| `OZ001` | `ERROR` | Duplicate standard `Coil` writing to the same tag in 2+ locations (`SCoil`/`RCoil` pairs allowed). |
+| `OZ002` | `WARNING` | Set/Reset imbalance (`SCoil` without `RCoil`, or `RCoil` without `SCoil` for a tag). |
+| `OZ003` | `WARNING` | Unguarded motion command (`MC_MOVE*`, `MC_HOME`) with missing or constant `TRUE`/`1` `Execute`. |
+| `OZ004` | `WARNING` | Duplicate FB instance DB name reused across 2+ FB call sites. |
+| `OZ005` | `INFO` | Unresolved symbol reference (`Ref#...`) remaining in any contact, coil, or pin operand. |
 - **Curated Examples:**
   - [`examples/1_servo/`](examples/1_servo/) — [`ladder_all.svg`](examples/1_servo/ladder_all.svg), [`plcopen.xml`](examples/1_servo/plcopen.xml), [`report.md`](examples/1_servo/report.md)
   - [`examples/3_servos/`](examples/3_servos/) — [`ladder_all.svg`](examples/3_servos/ladder_all.svg), [`plcopen.xml`](examples/3_servos/plcopen.xml), [`report.md`](examples/3_servos/report.md)

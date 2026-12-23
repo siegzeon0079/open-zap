@@ -8,13 +8,84 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from .diff import diff_projects, format_diff_markdown
 from .extractor import process_project
+from .linter import format_lint_report, lint_project
 
 
-def main(argv: list[str] | None = None) -> int:
+def _run_diff(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(
+        prog="open-zap diff",
+        description="Semantic diff between two TIA Portal archives, folders, or PEData.plf files.",
+    )
+    parser.add_argument("old_archive", help="Baseline .zap*, .zip, project folder, or PEData.plf.")
+    parser.add_argument("new_archive", help="Updated .zap*, .zip, project folder, or PEData.plf.")
+    parser.add_argument("--json", action="store_true", help="Output diff as JSON.")
+    parser.add_argument("--output", "-o", help="Write diff output to a file path.")
+    parser.add_argument(
+        "--exit-code",
+        action="store_true",
+        help="Return exit code 1 if semantic changes are detected, 0 otherwise.",
+    )
+    args = parser.parse_args(argv)
+
+    old_items = process_project(Path(args.old_archive), None)
+    new_items = process_project(Path(args.new_archive), None)
+    result = diff_projects(old_items[0], new_items[0])
+
+    rendered = (
+        json.dumps(result, indent=2, ensure_ascii=False)
+        if args.json
+        else format_diff_markdown(result)
+    )
+    if args.output:
+        out_path = Path(args.output)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(rendered + "\n", encoding="utf-8")
+    else:
+        print(rendered)
+
+    if args.exit_code and result["has_changes"]:
+        return 1
+    return 0
+
+
+def _run_lint(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(
+        prog="open-zap lint",
+        description="Static PLC Ladder Diagram linter (OZ001-OZ005).",
+    )
+    parser.add_argument("archive", help="TIA Portal .zap*, .zip, project folder, or PEData.plf.")
+    parser.add_argument("--json", action="store_true", help="Output lint findings as JSON.")
+    parser.add_argument(
+        "--strict",
+        action="store_true",
+        help="Return exit code 1 on any WARNING or ERROR (default: ERROR only).",
+    )
+    args = parser.parse_args(argv)
+
+    items = process_project(Path(args.archive), None)
+    all_findings: list[dict[str, Any]] = []
+    for data in items:
+        all_findings.extend(lint_project(data))
+
+    if args.json:
+        print(json.dumps(all_findings, indent=2, ensure_ascii=False))
+    else:
+        print(format_lint_report(all_findings))
+
+    has_error = any(f.get("severity") == "ERROR" for f in all_findings)
+    has_warn = any(f.get("severity") == "WARNING" for f in all_findings)
+    if has_error or (args.strict and has_warn):
+        return 1
+    return 0
+
+
+def _run_extract(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(
         prog="open-zap",
         description="Offline Siemens TIA Portal (.zap15-.zap21 / .ap* / PEData.plf) extractor.",
+        epilog="Subcommands: 'open-zap diff <old> <new>' and 'open-zap lint <archive>'.",
     )
     parser.add_argument(
         "inputs",
@@ -41,6 +112,11 @@ def main(argv: list[str] | None = None) -> int:
         choices=("light", "dark"),
         default="light",
         help="Color theme for rendered SVG ladder diagrams (default: light).",
+    )
+    parser.add_argument(
+        "--lint",
+        action="store_true",
+        help="Run static PLC lint rules (OZ001-OZ005) and print/save lint_report.txt.",
     )
     parser.add_argument(
         "--json",
@@ -71,6 +147,9 @@ def main(argv: list[str] | None = None) -> int:
             print(f"[SKIP] {p}: {exc}", file=sys.stderr)
             continue
         for data in items:
+            findings = lint_project(data) if args.lint else []
+            if args.lint:
+                data["lint_findings"] = findings
             results.append(data)
             if not args.json:
                 st = data["plf_stats"]
@@ -95,11 +174,26 @@ def main(argv: list[str] | None = None) -> int:
                         print(f"  PLCopen XML: {proj_dir / 'plcopen.xml'}")
                     if args.svg:
                         print(f"  SVG Ladder: {proj_dir / 'svg' / 'ladder_all.svg'}")
+                    if args.lint:
+                        lint_txt = format_lint_report(findings)
+                        (proj_dir / "lint_report.txt").write_text(lint_txt + "\n", encoding="utf-8")
+                        print(f"  {lint_txt}")
+                elif args.lint:
+                    print(f"  {format_lint_report(findings)}")
 
     if args.json and results:
         print(json.dumps(results if len(results) > 1 else results[0], indent=2, ensure_ascii=False))
 
     return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    args_list = list(sys.argv[1:] if argv is None else argv)
+    if args_list and args_list[0] == "diff":
+        return _run_diff(args_list[1:])
+    if args_list and args_list[0] == "lint":
+        return _run_lint(args_list[1:])
+    return _run_extract(args_list)
 
 
 if __name__ == "__main__":
