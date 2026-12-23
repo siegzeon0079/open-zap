@@ -24,4 +24,5 @@
 - [ ] `Screen_1` -> Recreate screen layout and tag bindings in Sysmac NA HMI.
 
 ## Manual Review Items (`TODO`)
-- *(No manual TODO items flagged)*
+- [ ] NW01 — replace rising edge contact on MC_MOVEVELOCITY_DB_3_InVelocity with R_TRIG
+- [ ] NW03 — replace rising edge contact on MC_MOVEVELOCITY_DB_InVelocity with R_TRIG

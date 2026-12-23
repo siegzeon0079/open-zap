@@ -1,12 +1,26 @@
 (* Sysmac Studio (Omron NJ/NX) Migration ST — Project: Motion_Control (TIA V18) *)
 
+VAR
+    MC_MOVEVELOCITY_DB : MC_MoveVelocity;
+    MC_MOVEVELOCITY_DB_3 : MC_MoveVelocity;
+    MC_MOVEVELOCITY_DB_4 : MC_MoveVelocity;
+    MC_POWER_DB : MC_Power;
+    MC_POWER_DB_1 : MC_Power;
+    MC_POWER_DB_2 : MC_Power;
+    MC_RESET_DB : MC_Reset;
+    MC_RESET_DB_1 : MC_Reset;
+    MC_RESET_DB_2 : MC_Reset;
+END_VAR
+
 (* Network 01 — NID: 22 *)
+(* TODO: NW01 — replace rising edge contact on MC_MOVEVELOCITY_DB_3_InVelocity with R_TRIG *)
 MQ_3 := MC_MOVEVELOCITY_DB_3_InVelocity;
 
 (* Network 02 — NID: 26 *)
 MQ_1 := Transition;
 
 (* Network 03 — NID: 27 *)
+(* TODO: NW03 — replace rising edge contact on MC_MOVEVELOCITY_DB_InVelocity with R_TRIG *)
 MQ_2 := MC_MOVEVELOCITY_DB_InVelocity;
 
 (* Network 04 — NID: 13 *)

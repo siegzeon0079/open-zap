@@ -1,15 +1,6 @@
 Name,DataType,InitialValue,AT,Retain,Constant,NetworkPublish,Comment
-MC_MOVEVELOCITY_DB,MC_MoveVelocity,,,False,False,DoNotPublish,FB instance (Siemens: MC_MOVEVELOCITY)
-MC_MOVEVELOCITY_DB_3,MC_MoveVelocity,,,False,False,DoNotPublish,FB instance (Siemens: MC_MOVEVELOCITY)
 MC_MOVEVELOCITY_DB_3_InVelocity,BOOL,,,False,False,DoNotPublish,Original Siemens tag: MC_MOVEVELOCITY_DB_3.InVelocity
-MC_MOVEVELOCITY_DB_4,MC_MoveVelocity,,,False,False,DoNotPublish,FB instance (Siemens: MC_MOVEVELOCITY)
 MC_MOVEVELOCITY_DB_InVelocity,BOOL,,,False,False,DoNotPublish,Original Siemens tag: MC_MOVEVELOCITY_DB.InVelocity
-MC_POWER_DB,MC_Power,,,False,False,DoNotPublish,FB instance (Siemens: MC_POWER)
-MC_POWER_DB_1,MC_Power,,,False,False,DoNotPublish,FB instance (Siemens: MC_POWER)
-MC_POWER_DB_2,MC_Power,,,False,False,DoNotPublish,FB instance (Siemens: MC_POWER)
-MC_RESET_DB,MC_Reset,,,False,False,DoNotPublish,FB instance (Siemens: MC_RESET)
-MC_RESET_DB_1,MC_Reset,,,False,False,DoNotPublish,FB instance (Siemens: MC_RESET)
-MC_RESET_DB_2,MC_Reset,,,False,False,DoNotPublish,FB instance (Siemens: MC_RESET)
 MQ_1,BOOL,,,False,False,DoNotPublish,
 MQ_2,BOOL,,,False,False,DoNotPublish,
 MQ_3,BOOL,,,False,False,DoNotPublish,
