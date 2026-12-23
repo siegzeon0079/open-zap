@@ -7,6 +7,7 @@ from .extractor import (
     process_project,
 )
 from .plcopen import export_plcopen_xml, write_plcopen_xml
+from .svg_renderer import render_network_svg, render_project_svg, write_project_svgs
 
 __version__ = "0.1.0"
 
@@ -17,5 +18,8 @@ __all__ = [
     "parse_ident_xml_parts",
     "process_loaded_project",
     "process_project",
+    "render_network_svg",
+    "render_project_svg",
     "write_plcopen_xml",
+    "write_project_svgs",
 ]

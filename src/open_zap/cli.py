@@ -32,6 +32,17 @@ def main(argv: list[str] | None = None) -> int:
         help="Export extracted LAD networks as PLCopen TC6 XML 2.01 (<out>/<project>/plcopen.xml).",
     )
     parser.add_argument(
+        "--svg",
+        action="store_true",
+        help="Render extracted LAD networks as SVG (<out>/<project>/svg/network_XX.svg and ladder_all.svg).",
+    )
+    parser.add_argument(
+        "--svg-theme",
+        choices=("light", "dark"),
+        default="light",
+        help="Color theme for rendered SVG ladder diagrams (default: light).",
+    )
+    parser.add_argument(
         "--json",
         action="store_true",
         help="Print JSON summary to stdout instead of human-readable console summary.",
@@ -49,7 +60,13 @@ def main(argv: list[str] | None = None) -> int:
     for raw_inp in args.inputs:
         p = Path(raw_inp)
         try:
-            items = process_project(p, out_root, export_plcopen=args.plcopen)
+            items = process_project(
+                p,
+                out_root,
+                export_plcopen=args.plcopen,
+                export_svg=args.svg,
+                svg_theme=args.svg_theme,
+            )
         except Exception as exc:
             print(f"[SKIP] {p}: {exc}", file=sys.stderr)
             continue
@@ -76,6 +93,8 @@ def main(argv: list[str] | None = None) -> int:
                     print(f"  Written to: {proj_dir}")
                     if args.plcopen:
                         print(f"  PLCopen XML: {proj_dir / 'plcopen.xml'}")
+                    if args.svg:
+                        print(f"  SVG Ladder: {proj_dir / 'svg' / 'ladder_all.svg'}")
 
     if args.json and results:
         print(json.dumps(results if len(results) > 1 else results[0], indent=2, ensure_ascii=False))

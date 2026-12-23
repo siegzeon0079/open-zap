@@ -11,14 +11,17 @@ Two complementary, read-only tools for inspecting Siemens TIA Portal projects.
   - Full LAD `<FlgNet>` networks with exact `(RID, UID, NID)` operand, DB/UDT path, literal, and `MC_*`/FB/FC call resolution (**TIA V14–V21**).
   - Full `<Wire>` topology preservation (Powerrail links, Part-to-Part `PCon -> PCon` links, negated contacts/pins, and `OCon -> PCon` operand bindings).
   - Optional **PLCopen TC6 XML 2.01 (IEC 61131-10)** export (`plcopen.xml`) via `--plcopen` (`xmlns="http://www.plcopen.org/xml/tc6_0201"`).
+  - Optional **SVG Ladder renderer** (`svg/network_01.svg`, ..., plus combined `svg/ladder_all.svg`) via `--svg` (`--svg-theme light|dark`).
   - Hardware MLFB order numbers (CPU, SINAMICS drives, motors, ET 200SP modules, HMI panels — **TIA V10.5–V21**).
   - Technology Object inventory (`PositioningAxis`, `PID_Compact`, `High_Speed_Counter`, etc.).
   - WinCC HMI screen & widget inventory and watch-table tag addresses.
 - **Usage:**
   - Windows: drop archives next to `run_offline_extract.bat` and double-click (or drag-and-drop files onto it).
-  - CLI: `python tia_offline_extract.py project.zap18 --out ./offline_exports` (or `open-zap project.zap18 --out ./offline_exports` when installed).
+  - CLI: `python tia_offline_extract.py project.zap18 --out ./offline_exports --plcopen --svg` (or `open-zap project.zap18 --out ./offline_exports --plcopen --svg --svg-theme dark` when installed).
   - Flags:
     - `--plcopen`: write `plcopen.xml` (IEC 61131-10 / PLCopen TC6 XML 2.01) inside each project's output folder.
+    - `--svg`: write `svg/network_XX.svg` and combined `svg/ladder_all.svg` inside each project's output folder.
+    - `--svg-theme {light,dark}`: select light (default) or dark SVG palette.
     - `--json`: print JSON summary to stdout.
     - `--no-write`: inspect only without writing output files.
 

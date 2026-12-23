@@ -806,8 +806,11 @@ def process_loaded_project(
     out_root: Path | None,
     *,
     export_plcopen: bool = False,
+    export_svg: bool = False,
+    svg_theme: str = "light",
 ) -> dict[str, Any]:
     from .plcopen import write_plcopen_xml
+    from .svg_renderer import write_project_svgs
 
     plf: bytes = loaded["plf"]
     blobs, n_chunks = reconstruct_plf_blobs(plf)
@@ -861,6 +864,8 @@ def process_loaded_project(
             (flg_dir / f"network_{nw['index']:02d}.xml").write_text(nw["raw_xml"], encoding="utf-8")
         if export_plcopen:
             write_plcopen_xml(data, proj_dir / "plcopen.xml")
+        if export_svg:
+            write_project_svgs(data, proj_dir / "svg", theme=svg_theme)
 
     return data
 
@@ -870,8 +875,16 @@ def process_project(
     out_root: Path | None,
     *,
     export_plcopen: bool = False,
+    export_svg: bool = False,
+    svg_theme: str = "light",
 ) -> list[dict[str, Any]]:
     return [
-        process_loaded_project(item, out_root, export_plcopen=export_plcopen)
+        process_loaded_project(
+            item,
+            out_root,
+            export_plcopen=export_plcopen,
+            export_svg=export_svg,
+            svg_theme=svg_theme,
+        )
         for item in load_project_inputs(input_path)
     ]

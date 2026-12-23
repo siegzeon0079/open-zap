@@ -1,0 +1,710 @@
+"""
+svg_renderer.py — Standalone, zero-dependency SVG Ladder Diagram renderer
+for extracted open-zap networks (matching crisp engineering IEC style).
+"""
+
+from __future__ import annotations
+
+import html
+from collections import deque
+from pathlib import Path
+from typing import Any
+
+# Layout constants (px)
+_MARGIN_X = 24
+_HEADER_H = 54
+_RUNG_GAP = 22
+_RUNG_PAD_TOP = 38
+_RUNG_PAD_BOT = 24
+_GUTTER_W = 42
+_RAIL_PAD = 22
+_CONTACT_W = 128
+_COIL_W = 128
+_OR_W = 68
+_FB_MIN_W = 148
+_FB_HEADER_H = 26
+_FB_PAD_BOTTOM = 12
+_PIN_ROW_H = 22
+_ROW_H = 68
+_COL_GAP = 26
+_CHAR_W = 7.2
+_PIN_LABEL_GAP = 10
+
+_CONTACT_NAMES = {"contact", "pcontact", "ncontact", "nc_contact", "nocontact", "nccontact"}
+_COIL_NAMES = {"coil", "scoil", "rcoil", "setcoil", "resetcoil", "ncoil", "pcoil"}
+_OR_NAMES = {"o", "or"}
+_OUTPUT_PIN_HINTS = {
+    "out",
+    "eno",
+    "q",
+    "q1",
+    "done",
+    "busy",
+    "active",
+    "error",
+    "status",
+    "errorid",
+    "commandaborted",
+    "output",
+    "ret_val",
+    "retval",
+}
+_POWER_PINS = {"en", "in", "power", "pre", "req"}
+
+
+def _esc(text: Any) -> str:
+    return html.escape(str(text if text is not None else ""), quote=True)
+
+
+def _theme_css(theme: str) -> str:
+    t = (theme or "light").strip().lower()
+    if t == "light":
+        return "\n".join(
+            [
+                "  .bg { fill: #f8fafc; }",
+                "  .hdr-bg { fill: #0f172a; }",
+                "  .hdr-title { font-family: 'Segoe UI', Arial, sans-serif; font-size: 15px; font-weight: bold; fill: #f8fafc; }",
+                "  .hdr-meta { font-family: 'Segoe UI', Arial, sans-serif; font-size: 11.5px; fill: #94a3b8; }",
+                "  .rung-card { fill: #ffffff; stroke: #e2e8f0; stroke-width: 1; }",
+                "  .rung-hdr { fill: #f1f5f9; stroke: #e2e8f0; stroke-width: 1; }",
+                "  .rung-num-bg { fill: #e2e8f0; }",
+                "  .rung-num { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 11px; font-weight: bold; fill: #334155; }",
+                "  .rung-title { font-family: 'Segoe UI', Arial, sans-serif; font-size: 12px; font-weight: bold; fill: #0f766e; }",
+                "  .rung-nid { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 10.5px; fill: #64748b; }",
+                "  .rail { stroke: #1e293b; stroke-width: 3; stroke-linecap: square; }",
+                "  .wire { stroke: #334155; stroke-width: 1.8; fill: none; }",
+                "  .sym { stroke: #0f172a; stroke-width: 2; fill: none; }",
+                "  .sym-accent { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 11px; font-weight: bold; fill: #b91c1c; }",
+                "  .var-lbl { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 11px; font-weight: bold; fill: #0f172a; }",
+                "  .pin-var { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 10.5px; fill: #1d4ed8; }",
+                "  .pin-lbl { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 10px; fill: #475569; }",
+                "  .fb-box { fill: #ffffff; stroke: #1e3a8a; stroke-width: 1.8; }",
+                "  .fb-hdr { fill: #dbeafe; stroke: #1e3a8a; stroke-width: 1.2; }",
+                "  .fb-def { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 11.5px; font-weight: bold; fill: #1e3a8a; }",
+                "  .fb-inst { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 10.5px; font-weight: bold; fill: #7c2d12; }",
+                "  .fn-box { fill: #ffffff; stroke: #0f766e; stroke-width: 1.8; }",
+                "  .fn-hdr { fill: #ccfbf1; stroke: #0f766e; stroke-width: 1.2; }",
+                "  .fn-def { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 11.5px; font-weight: bold; fill: #115e59; }",
+                "  .or-box { fill: #f1f5f9; stroke: #475569; stroke-width: 1.5; }",
+                "  .or-lbl { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 10.5px; font-weight: bold; fill: #334155; }",
+            ]
+        )
+    if t == "dark":
+        return "\n".join(
+            [
+                "  .bg { fill: #0b1120; }",
+                "  .hdr-bg { fill: #1e293b; }",
+                "  .hdr-title { font-family: 'Segoe UI', Arial, sans-serif; font-size: 15px; font-weight: bold; fill: #f8fafc; }",
+                "  .hdr-meta { font-family: 'Segoe UI', Arial, sans-serif; font-size: 11.5px; fill: #94a3b8; }",
+                "  .rung-card { fill: #0f172a; stroke: #1e293b; stroke-width: 1; }",
+                "  .rung-hdr { fill: #1e293b; stroke: #334155; stroke-width: 1; }",
+                "  .rung-num-bg { fill: #334155; }",
+                "  .rung-num { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 11px; font-weight: bold; fill: #e2e8f0; }",
+                "  .rung-title { font-family: 'Segoe UI', Arial, sans-serif; font-size: 12px; font-weight: bold; fill: #2dd4bf; }",
+                "  .rung-nid { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 10.5px; fill: #94a3b8; }",
+                "  .rail { stroke: #cbd5e1; stroke-width: 3; stroke-linecap: square; }",
+                "  .wire { stroke: #94a3b8; stroke-width: 1.8; fill: none; }",
+                "  .sym { stroke: #f8fafc; stroke-width: 2; fill: none; }",
+                "  .sym-accent { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 11px; font-weight: bold; fill: #f87171; }",
+                "  .var-lbl { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 11px; font-weight: bold; fill: #f8fafc; }",
+                "  .pin-var { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 10.5px; fill: #93c5fd; }",
+                "  .pin-lbl { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 10px; fill: #cbd5e1; }",
+                "  .fb-box { fill: #0f172a; stroke: #60a5fa; stroke-width: 1.8; }",
+                "  .fb-hdr { fill: #1e3a8a; stroke: #60a5fa; stroke-width: 1.2; }",
+                "  .fb-def { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 11.5px; font-weight: bold; fill: #dbeafe; }",
+                "  .fb-inst { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 10.5px; font-weight: bold; fill: #fdba74; }",
+                "  .fn-box { fill: #0f172a; stroke: #2dd4bf; stroke-width: 1.8; }",
+                "  .fn-hdr { fill: #115e59; stroke: #2dd4bf; stroke-width: 1.2; }",
+                "  .fn-def { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 11.5px; font-weight: bold; fill: #ccfbf1; }",
+                "  .or-box { fill: #1e293b; stroke: #94a3b8; stroke-width: 1.5; }",
+                "  .or-lbl { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 10.5px; font-weight: bold; fill: #e2e8f0; }",
+            ]
+        )
+    raise ValueError(f"Unsupported SVG theme: {theme!r} (expected 'light' or 'dark')")
+
+
+def _classify(el: dict[str, Any]) -> str:
+    kind = el.get("kind", "Part")
+    name = (el.get("name") or "").strip().lower()
+    if kind == "Call":
+        return "block"
+    if name in _CONTACT_NAMES:
+        return "contact"
+    if name in _COIL_NAMES:
+        return "coil"
+    if name in _OR_NAMES:
+        return "or"
+    return "block"
+
+
+def _primary_operand(el: dict[str, Any]) -> str:
+    pins: dict[str, str] = el.get("pins") or {}
+    for key in ("operand", "in", "bit", "Operand"):
+        if key in pins and pins[key]:
+            return str(pins[key])
+    for val in pins.values():
+        if val:
+            return str(val)
+    return ""
+
+
+def _split_block_pins(
+    el: dict[str, Any],
+    pcon_in_pins: set[str],
+    pcon_out_pins: set[str],
+) -> tuple[list[tuple[str, str]], list[tuple[str, str]]]:
+    pins: dict[str, str] = el.get("pins") or {}
+    in_pins: list[tuple[str, str]] = []
+    out_pins: list[tuple[str, str]] = []
+    seen_in: set[str] = set()
+    seen_out: set[str] = set()
+
+    # Always put EN first on power-connected blocks.
+    has_en = False
+    for p in pcon_in_pins:
+        if p.lower() == "en":
+            in_pins.append((p, pins.get(p, "")))
+            seen_in.add(p)
+            has_en = True
+    if not has_en:
+        in_pins.append(("EN", ""))
+        seen_in.add("EN")
+
+    for p, val in pins.items():
+        if p in seen_in or p in seen_out:
+            continue
+        if p in pcon_out_pins or p.lower() in _OUTPUT_PIN_HINTS:
+            out_pins.append((p, str(val)))
+            seen_out.add(p)
+        else:
+            in_pins.append((p, str(val)))
+            seen_in.add(p)
+
+    for p in sorted(pcon_out_pins):
+        if p not in seen_out:
+            out_pins.append((p, str(pins.get(p, ""))))
+            seen_out.add(p)
+
+    if not out_pins:
+        out_pins.append(("ENO", ""))
+
+    return in_pins, out_pins
+
+
+def _compute_columns(
+    elements: list[dict[str, Any]],
+    powerrail_uids: set[str],
+    pcon_links: list[dict[str, Any]],
+) -> dict[str, int]:
+    uids = [str(el["uid"]) for el in elements]
+    uid_set = set(uids)
+    adj: dict[str, list[str]] = {u: [] for u in uids}
+    indeg: dict[str, int] = {u: 0 for u in uids}
+
+    for link in pcon_links:
+        src = str(link.get("from_uid", ""))
+        dst = str(link.get("to_uid", ""))
+        if src in uid_set and dst in uid_set and src != dst:
+            adj[src].append(dst)
+            indeg[dst] += 1
+
+    col: dict[str, int] = {}
+    q: deque[str] = deque()
+    for u in uids:
+        if u in powerrail_uids or indeg[u] == 0:
+            col[u] = 0
+            q.append(u)
+
+    while q:
+        u = q.popleft()
+        for v in adj[u]:
+            cand = col[u] + 1
+            if v not in col or cand > col[v]:
+                col[v] = cand
+            indeg[v] -= 1
+            if indeg[v] == 0:
+                q.append(v)
+
+    for u in uids:
+        if u not in col:
+            col[u] = 0
+    return col
+
+
+def _measure_node(
+    el: dict[str, Any],
+    pcon_in_pins: set[str],
+    pcon_out_pins: set[str],
+) -> dict[str, Any]:
+    kind = _classify(el)
+    if kind == "contact":
+        lbl = _primary_operand(el)
+        w = max(_CONTACT_W, len(lbl) * _CHAR_W + 24.0)
+        return {"kind": kind, "el": el, "w": w, "h": 46.0, "left_lbl_w": 0.0, "right_lbl_w": 0.0, "top_pad": 22.0, "bot_pad": 20.0}
+    if kind == "coil":
+        lbl = _primary_operand(el)
+        w = max(_COIL_W, len(lbl) * _CHAR_W + 24.0)
+        return {"kind": kind, "el": el, "w": w, "h": 46.0, "left_lbl_w": 0.0, "right_lbl_w": 0.0, "top_pad": 22.0, "bot_pad": 20.0}
+    if kind == "or":
+        return {"kind": kind, "el": el, "w": _OR_W, "h": 34.0, "left_lbl_w": 0.0, "right_lbl_w": 0.0, "top_pad": 18.0, "bot_pad": 18.0}
+
+    in_pins, out_pins = _split_block_pins(el, pcon_in_pins, pcon_out_pins)
+    max_in_lbl = max((len(p) for p, _ in in_pins), default=0)
+    max_out_lbl = max((len(p) for p, _ in out_pins), default=0)
+    max_in_var = max((len(v) for _, v in in_pins if v), default=0)
+    max_out_var = max((len(v) for _, v in out_pins if v), default=0)
+    name = el.get("name") or "Block"
+    inst = el.get("instance") or ""
+
+    inner_w = max(
+        _FB_MIN_W,
+        len(name) * _CHAR_W + 28.0,
+        (max_in_lbl + max_out_lbl) * _CHAR_W + 34.0,
+    )
+    n_rows = max(len(in_pins), len(out_pins), 1)
+    box_h = _FB_HEADER_H + n_rows * _PIN_ROW_H + _FB_PAD_BOTTOM
+    left_lbl_w = (max_in_var * _CHAR_W + _PIN_LABEL_GAP) if max_in_var else 14.0
+    right_lbl_w = (max_out_var * _CHAR_W + _PIN_LABEL_GAP) if max_out_var else 14.0
+    top_pad = 34.0 if inst else 20.0
+    return {
+        "kind": "block",
+        "el": el,
+        "w": inner_w,
+        "h": box_h,
+        "in_pins": in_pins,
+        "out_pins": out_pins,
+        "left_lbl_w": left_lbl_w,
+        "right_lbl_w": right_lbl_w,
+        "top_pad": top_pad,
+        "bot_pad": max(16.0, box_h - _FB_HEADER_H),
+    }
+
+
+def _layout_network(network: dict[str, Any]) -> dict[str, Any]:
+    elements: list[dict[str, Any]] = network.get("elements") or []
+    wires: list[dict[str, Any]] = network.get("wires") or []
+
+    powerrail_uids: set[str] = set()
+    pcon_links: list[dict[str, Any]] = []
+    pcon_in_by_uid: dict[str, set[str]] = {}
+    pcon_out_by_uid: dict[str, set[str]] = {}
+    incoming_edges: dict[str, list[tuple[str, str, str]]] = {}
+
+    for w in wires:
+        for pr in w.get("powerrail_links", []):
+            to_uid = str(pr.get("to_uid", ""))
+            if to_uid:
+                powerrail_uids.add(to_uid)
+        for lnk in w.get("pcon_links", []):
+            pcon_links.append(lnk)
+            src = str(lnk.get("from_uid", ""))
+            src_pin = str(lnk.get("from_pin") or "out")
+            dst = str(lnk.get("to_uid", ""))
+            dst_pin = str(lnk.get("to_pin") or "in")
+            pcon_out_by_uid.setdefault(src, set()).add(src_pin)
+            pcon_in_by_uid.setdefault(dst, set()).add(dst_pin)
+            incoming_edges.setdefault(dst, []).append((src, src_pin, dst_pin))
+
+    if not powerrail_uids and elements:
+        has_in = set(incoming_edges.keys())
+        for el in elements:
+            u = str(el["uid"])
+            if u not in has_in:
+                powerrail_uids.add(u)
+
+    if not elements:
+        return {
+            "network": network,
+            "nodes": [],
+            "col_widths": [160.0],
+            "num_rows": 1,
+            "rung_h": 92.0,
+            "powerrail_uids": powerrail_uids,
+            "pcon_links": pcon_links,
+            "pcon_out_by_uid": pcon_out_by_uid,
+            "row_heights": [64.0],
+        }
+
+    col_map = _compute_columns(elements, powerrail_uids, pcon_links)
+    num_cols = max(col_map.values(), default=0) + 1
+    col_row_next: dict[int, int] = {}
+    col_widths = [0.0] * num_cols
+    row_heights: dict[int, float] = {}
+    nodes: list[dict[str, Any]] = []
+
+    for el in elements:
+        u = str(el["uid"])
+        c = col_map.get(u, 0)
+        r = col_row_next.get(c, 0)
+        col_row_next[c] = r + 1
+        meta = _measure_node(el, pcon_in_by_uid.get(u, set()), pcon_out_by_uid.get(u, set()))
+        meta["uid"] = u
+        meta["col"] = c
+        meta["row"] = r
+        cell_w = meta["left_lbl_w"] + meta["w"] + meta["right_lbl_w"] + 16.0
+        col_widths[c] = max(col_widths[c], cell_w)
+        cell_h = max(_ROW_H, meta["top_pad"] + meta["h"] + 14.0)
+        row_heights[r] = max(row_heights.get(r, _ROW_H), cell_h)
+        nodes.append(meta)
+
+    num_rows = max(row_heights.keys(), default=0) + 1
+    rh_list = [row_heights.get(r, _ROW_H) for r in range(num_rows)]
+    rung_h = _RUNG_PAD_TOP + sum(rh_list) + _RUNG_PAD_BOT
+    return {
+        "network": network,
+        "nodes": nodes,
+        "col_widths": col_widths,
+        "num_rows": num_rows,
+        "row_heights": rh_list,
+        "rung_h": rung_h,
+        "powerrail_uids": powerrail_uids,
+        "pcon_links": pcon_links,
+        "pcon_out_by_uid": pcon_out_by_uid,
+    }
+
+
+def _render_rung_svg(
+    lay: dict[str, Any],
+    top_y: float,
+    svg_w: float,
+    left_rail_x: float,
+    right_rail_x: float,
+) -> list[str]:
+    nw = lay["network"]
+    idx = int(nw.get("index", 1))
+    nid = nw.get("nid")
+    rung_h = lay["rung_h"]
+    nodes: list[dict[str, Any]] = lay["nodes"]
+    col_widths: list[float] = lay["col_widths"]
+    row_heights: list[float] = lay["row_heights"]
+    powerrail_uids: set[str] = lay["powerrail_uids"]
+    pcon_links: list[dict[str, Any]] = lay["pcon_links"]
+    pcon_out_by_uid: dict[str, set[str]] = lay["pcon_out_by_uid"]
+
+    parts: list[str] = [f'<g id="network-{idx:02d}">']
+    parts.append(
+        f'  <rect class="rung-card" x="12" y="{top_y:.1f}" rx="6" ry="6" '
+        f'width="{svg_w - 24:.1f}" height="{rung_h:.1f}" />'
+    )
+    # Network header bar
+    parts.append(
+        f'  <rect class="rung-hdr" x="12" y="{top_y:.1f}" rx="6" ry="6" '
+        f'width="{svg_w - 24:.1f}" height="28" />'
+    )
+    parts.append(f'  <rect class="rung-num-bg" x="18" y="{top_y + 4:.1f}" width="32" height="20" rx="4" ry="4" />')
+    parts.append(
+        f'  <text class="rung-num" x="34" y="{top_y + 18:.1f}" text-anchor="middle">{idx:02d}</text>'
+    )
+    parts.append(
+        f'  <text class="rung-title" x="60" y="{top_y + 18:.1f}">Network {idx:02d}</text>'
+    )
+    if nid:
+        parts.append(
+            f'  <text class="rung-nid" x="{svg_w - 24:.1f}" y="{top_y + 18:.1f}" text-anchor="end">'
+            f'NID: {_esc(nid)}</text>'
+        )
+
+    rail_top = top_y + 34.0
+    rail_bot = top_y + rung_h - 10.0
+    parts.append(
+        f'  <line class="rail" x1="{left_rail_x:.1f}" y1="{rail_top:.1f}" x2="{left_rail_x:.1f}" y2="{rail_bot:.1f}" />'
+    )
+    parts.append(
+        f'  <line class="rail" x1="{right_rail_x:.1f}" y1="{rail_top:.1f}" x2="{right_rail_x:.1f}" y2="{rail_bot:.1f}" />'
+    )
+
+    if not nodes:
+        parts.append(
+            f'  <line class="wire" x1="{left_rail_x:.1f}" y1="{(rail_top + rail_bot)/2:.1f}" '
+            f'x2="{right_rail_x:.1f}" y2="{(rail_top + rail_bot)/2:.1f}" />'
+        )
+        parts.append("</g>")
+        return parts
+
+    # Compute column X starts
+    col_x: list[float] = []
+    cx = left_rail_x + _RAIL_PAD
+    for cw in col_widths:
+        col_x.append(cx)
+        cx += cw + _COL_GAP
+
+    # Compute row Y base coordinates
+    row_y_top: list[float] = []
+    ry = top_y + _RUNG_PAD_TOP
+    for rh in row_heights:
+        row_y_top.append(ry)
+        ry += rh
+
+    # Place nodes
+    node_by_uid: dict[str, dict[str, Any]] = {}
+    num_cols = len(col_widths)
+    for n in nodes:
+        u = n["uid"]
+        c = n["col"]
+        r = n["row"]
+        cell_x = col_x[c]
+        cell_w = col_widths[c]
+        if n["kind"] == "block":
+            n["x"] = cell_x + n["left_lbl_w"] + 8.0
+            n["box_y"] = row_y_top[r] + n["top_pad"]
+            n["in_y"] = n["box_y"] + _FB_HEADER_H + _PIN_ROW_H * 0.5
+            n["out_y"] = n["in_y"]
+        elif n["kind"] == "coil" and c == num_cols - 1:
+            n["x"] = right_rail_x - _RAIL_PAD - n["w"]
+            n["in_y"] = row_y_top[r] + row_heights[r] * 0.5
+            n["out_y"] = n["in_y"]
+        else:
+            n["x"] = cell_x + (cell_w - n["w"]) * 0.5
+            n["in_y"] = row_y_top[r] + row_heights[r] * 0.5
+            n["out_y"] = n["in_y"]
+        n["right_x"] = n["x"] + n["w"]
+        node_by_uid[u] = n
+
+    # Draw power rail -> node wires
+    for u in sorted(powerrail_uids):
+        if u not in node_by_uid:
+            continue
+        dst = node_by_uid[u]
+        parts.append(
+            f'  <line class="wire" x1="{left_rail_x:.1f}" y1="{dst["in_y"]:.1f}" '
+            f'x2="{dst["x"]:.1f}" y2="{dst["in_y"]:.1f}" />'
+        )
+
+    # Draw Part-to-Part orthogonal wires
+    for lnk in pcon_links:
+        src_u = str(lnk.get("from_uid", ""))
+        dst_u = str(lnk.get("to_uid", ""))
+        if src_u not in node_by_uid or dst_u not in node_by_uid:
+            continue
+        src = node_by_uid[src_u]
+        dst = node_by_uid[dst_u]
+        x1, y1 = src["right_x"], src["out_y"]
+        x2, y2 = dst["x"], dst["in_y"]
+        if abs(y1 - y2) < 1.0:
+            parts.append(f'  <line class="wire" x1="{x1:.1f}" y1="{y1:.1f}" x2="{x2:.1f}" y2="{y2:.1f}" />')
+        else:
+            mid_x = (x1 + x2) * 0.5
+            parts.append(
+                f'  <polyline class="wire" points="{x1:.1f},{y1:.1f} {mid_x:.1f},{y1:.1f} '
+                f'{mid_x:.1f},{y2:.1f} {x2:.1f},{y2:.1f}" />'
+            )
+
+    # Connect terminal nodes (no outgoing pcon link) to right power rail
+    for n in nodes:
+        u = n["uid"]
+        if u not in pcon_out_by_uid:
+            parts.append(
+                f'  <line class="wire" x1="{n["right_x"]:.1f}" y1="{n["out_y"]:.1f}" '
+                f'x2="{right_rail_x:.1f}" y2="{n["out_y"]:.1f}" />'
+            )
+
+    # Render node glyphs
+    for n in nodes:
+        kind = n["kind"]
+        el = n["el"]
+        name_low = (el.get("name") or "").strip().lower()
+        x = n["x"]
+        w = n["w"]
+        mid_x = x + w * 0.5
+        y = n["in_y"]
+
+        if kind == "contact":
+            lbl = _primary_operand(el)
+            negated = bool(el.get("negated")) or name_low in ("nccontact", "nc_contact")
+            bar_gap = 12.0
+            parts.append(f'  <line class="wire" x1="{x:.1f}" y1="{y:.1f}" x2="{mid_x - bar_gap:.1f}" y2="{y:.1f}" />')
+            parts.append(f'  <line class="wire" x1="{mid_x + bar_gap:.1f}" y1="{y:.1f}" x2="{x + w:.1f}" y2="{y:.1f}" />')
+            parts.append(f'  <line class="sym" x1="{mid_x - bar_gap:.1f}" y1="{y - 12:.1f}" x2="{mid_x - bar_gap:.1f}" y2="{y + 12:.1f}" />')
+            parts.append(f'  <line class="sym" x1="{mid_x + bar_gap:.1f}" y1="{y - 12:.1f}" x2="{mid_x + bar_gap:.1f}" y2="{y + 12:.1f}" />')
+            if negated:
+                parts.append(f'  <line class="sym" x1="{mid_x - 8:.1f}" y1="{y + 10:.1f}" x2="{mid_x + 8:.1f}" y2="{y - 10:.1f}" />')
+            if name_low == "pcontact":
+                parts.append(f'  <text class="sym-accent" x="{mid_x:.1f}" y="{y + 4:.1f}" text-anchor="middle">P</text>')
+            elif name_low == "ncontact":
+                parts.append(f'  <text class="sym-accent" x="{mid_x:.1f}" y="{y + 4:.1f}" text-anchor="middle">N</text>')
+            if lbl:
+                parts.append(f'  <text class="var-lbl" x="{mid_x:.1f}" y="{y - 18:.1f}" text-anchor="middle">{_esc(lbl)}</text>')
+
+        elif kind == "coil":
+            lbl = _primary_operand(el)
+            negated = bool(el.get("negated"))
+            arc_r = 12.0
+            parts.append(f'  <line class="wire" x1="{x:.1f}" y1="{y:.1f}" x2="{mid_x - arc_r - 2:.1f}" y2="{y:.1f}" />')
+            parts.append(f'  <line class="wire" x1="{mid_x + arc_r + 2:.1f}" y1="{y:.1f}" x2="{x + w:.1f}" y2="{y:.1f}" />')
+            parts.append(
+                f'  <path class="sym" d="M {mid_x - 7:.1f} {y - 12:.1f} A 13 13 0 0 0 {mid_x - 7:.1f} {y + 12:.1f}" />'
+            )
+            parts.append(
+                f'  <path class="sym" d="M {mid_x + 7:.1f} {y - 12:.1f} A 13 13 0 0 1 {mid_x + 7:.1f} {y + 12:.1f}" />'
+            )
+            if negated:
+                parts.append(f'  <line class="sym" x1="{mid_x - 7:.1f}" y1="{y + 9:.1f}" x2="{mid_x + 7:.1f}" y2="{y - 9:.1f}" />')
+            if name_low in ("scoil", "setcoil"):
+                parts.append(f'  <text class="sym-accent" x="{mid_x:.1f}" y="{y + 4:.1f}" text-anchor="middle">S</text>')
+            elif name_low in ("rcoil", "resetcoil"):
+                parts.append(f'  <text class="sym-accent" x="{mid_x:.1f}" y="{y + 4:.1f}" text-anchor="middle">R</text>')
+            if lbl:
+                parts.append(f'  <text class="var-lbl" x="{mid_x:.1f}" y="{y - 18:.1f}" text-anchor="middle">{_esc(lbl)}</text>')
+
+        elif kind == "or":
+            parts.append(f'  <line class="wire" x1="{x:.1f}" y1="{y:.1f}" x2="{mid_x - 16:.1f}" y2="{y:.1f}" />')
+            parts.append(f'  <line class="wire" x1="{mid_x + 16:.1f}" y1="{y:.1f}" x2="{x + w:.1f}" y2="{y:.1f}" />')
+            parts.append(f'  <rect class="or-box" x="{mid_x - 16:.1f}" y="{y - 12:.1f}" width="32" height="24" rx="4" ry="4" />')
+            parts.append(f'  <text class="or-lbl" x="{mid_x:.1f}" y="{y + 4:.1f}" text-anchor="middle">OR</text>')
+
+        else:
+            # FB / FC / instruction box
+            box_y = n["box_y"]
+            box_h = n["h"]
+            is_fb = bool(el.get("instance")) or el.get("kind") == "Call"
+            box_cls = "fb-box" if is_fb else "fn-box"
+            hdr_cls = "fb-hdr" if is_fb else "fn-hdr"
+            def_cls = "fb-def" if is_fb else "fn-def"
+            blk_name = el.get("name") or "Block"
+            inst = el.get("instance") or ""
+
+            if inst:
+                parts.append(
+                    f'  <text class="fb-inst" x="{mid_x:.1f}" y="{box_y - 7:.1f}" text-anchor="middle">{_esc(inst)}</text>'
+                )
+            parts.append(f'  <rect class="{box_cls}" x="{x:.1f}" y="{box_y:.1f}" width="{w:.1f}" height="{box_h:.1f}" rx="3" ry="3" />')
+            parts.append(f'  <rect class="{hdr_cls}" x="{x:.1f}" y="{box_y:.1f}" width="{w:.1f}" height="{_FB_HEADER_H:.1f}" rx="3" ry="3" />')
+            parts.append(
+                f'  <text class="{def_cls}" x="{mid_x:.1f}" y="{box_y + 17:.1f}" text-anchor="middle">{_esc(blk_name)}</text>'
+            )
+
+            for i, (pin_name, pin_var) in enumerate(n["in_pins"]):
+                py = box_y + _FB_HEADER_H + (i + 0.5) * _PIN_ROW_H
+                parts.append(f'  <line class="wire" x1="{x - 10:.1f}" y1="{py:.1f}" x2="{x:.1f}" y2="{py:.1f}" />')
+                parts.append(f'  <text class="pin-lbl" x="{x + 6:.1f}" y="{py + 3.5:.1f}">{_esc(pin_name)}</text>')
+                if pin_var:
+                    parts.append(
+                        f'  <text class="pin-var" x="{x - 14:.1f}" y="{py + 3.5:.1f}" text-anchor="end">{_esc(pin_var)}</text>'
+                    )
+
+            for i, (pin_name, pin_var) in enumerate(n["out_pins"]):
+                py = box_y + _FB_HEADER_H + (i + 0.5) * _PIN_ROW_H
+                parts.append(f'  <line class="wire" x1="{x + w:.1f}" y1="{py:.1f}" x2="{x + w + 10:.1f}" y2="{py:.1f}" />')
+                parts.append(
+                    f'  <text class="pin-lbl" x="{x + w - 6:.1f}" y="{py + 3.5:.1f}" text-anchor="end">{_esc(pin_name)}</text>'
+                )
+                if pin_var:
+                    parts.append(
+                        f'  <text class="pin-var" x="{x + w + 14:.1f}" y="{py + 3.5:.1f}">{_esc(pin_var)}</text>'
+                    )
+
+    parts.append("</g>")
+    return parts
+
+
+def _render_svg_sheet(
+    networks: list[dict[str, Any]],
+    *,
+    header_title: str,
+    header_meta: str,
+    theme: str = "light",
+) -> str:
+    css = _theme_css(theme)
+    layouts = [_layout_network(nw) for nw in networks]
+
+    max_content_w = 560.0
+    for lay in layouts:
+        cw_sum = sum(lay["col_widths"]) + max(0, len(lay["col_widths"]) - 1) * _COL_GAP
+        max_content_w = max(max_content_w, cw_sum)
+
+    left_rail_x = float(_MARGIN_X + _GUTTER_W)
+    right_rail_x = left_rail_x + _RAIL_PAD * 2 + max_content_w
+    svg_w = max(right_rail_x + _MARGIN_X + 18.0, 680.0)
+
+    y_cursor = float(_HEADER_H + 16)
+    rung_tops: list[float] = []
+    for lay in layouts:
+        rung_tops.append(y_cursor)
+        y_cursor += lay["rung_h"] + _RUNG_GAP
+
+    svg_h = max(y_cursor + 12.0, 180.0)
+
+    parts: list[str] = [
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{svg_w:.0f}" height="{svg_h:.0f}" '
+        f'viewBox="0 0 {svg_w:.0f} {svg_h:.0f}">',
+        "<defs><style><![CDATA[",
+        css,
+        "]]></style></defs>",
+        f'<rect class="bg" x="0" y="0" width="{svg_w:.0f}" height="{svg_h:.0f}" />',
+        f'<rect class="hdr-bg" x="0" y="0" width="{svg_w:.0f}" height="{_HEADER_H}" />',
+        f'<text class="hdr-title" x="{_MARGIN_X}" y="24">{_esc(header_title)}</text>',
+        f'<text class="hdr-meta" x="{_MARGIN_X}" y="42">{_esc(header_meta)}</text>',
+    ]
+
+    if not layouts:
+        parts.append(
+            f'<text class="var-lbl" x="{_MARGIN_X}" y="{_HEADER_H + 40}">(No LAD networks found)</text>'
+        )
+    else:
+        for lay, top_y in zip(layouts, rung_tops):
+            parts.extend(_render_rung_svg(lay, top_y, svg_w, left_rail_x, right_rail_x))
+
+    parts.append("</svg>")
+    return "\n".join(parts) + "\n"
+
+
+def render_network_svg(
+    network: dict[str, Any],
+    *,
+    theme: str = "light",
+    title: str | None = None,
+) -> str:
+    """Render a single extracted LAD network to a standalone SVG string."""
+    idx = int(network.get("index", 1))
+    nid = network.get("nid")
+    hdr_title = title or f"Network {idx:02d}"
+    meta_parts = [f"Lang: {network.get('language', 'LAD')}"]
+    if nid:
+        meta_parts.append(f"NID: {nid}")
+    meta_parts.append(f"Theme: {theme}")
+    return _render_svg_sheet(
+        [network],
+        header_title=hdr_title,
+        header_meta="  |  ".join(meta_parts),
+        theme=theme,
+    )
+
+
+def render_project_svg(
+    data: dict[str, Any],
+    *,
+    theme: str = "light",
+    title: str | None = None,
+) -> str:
+    """Render all extracted LAD networks in a project as a stacked SVG sheet."""
+    proj_name = data.get("project_name") or "open-zap Project"
+    networks = data.get("networks") or []
+    hdr_title = title or f"{proj_name} — Ladder Diagram"
+    hdr_meta = f"Networks: {len(networks)}  |  Theme: {theme}"
+    return _render_svg_sheet(
+        networks,
+        header_title=hdr_title,
+        header_meta=hdr_meta,
+        theme=theme,
+    )
+
+
+def write_project_svgs(
+    data: dict[str, Any],
+    svg_dir: Path,
+    *,
+    theme: str = "light",
+) -> list[Path]:
+    """Write individual network_XX.svg files plus combined ladder_all.svg."""
+    svg_dir.mkdir(parents=True, exist_ok=True)
+    written: list[Path] = []
+    networks = data.get("networks") or []
+    for nw in networks:
+        idx = int(nw.get("index", 1))
+        out_path = svg_dir / f"network_{idx:02d}.svg"
+        out_path.write_text(render_network_svg(nw, theme=theme), encoding="utf-8")
+        written.append(out_path)
+    all_path = svg_dir / "ladder_all.svg"
+    all_path.write_text(render_project_svg(data, theme=theme), encoding="utf-8")
+    written.append(all_path)
+    return written
