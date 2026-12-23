@@ -144,6 +144,12 @@ def _infer_var_type(pin_name: str, sym: str, siemens_dtype: str = "") -> str:
 
 
 _DIRECTION_TODO_FBS = {"MC_MOVEABSOLUTE", "MC_MOVEVELOCITY", "MC_MOVERELATIVE"}
+_DIRECTION_ENUM_MAP: dict[str, str] = {
+    "0": "_mcCurrentDirection",
+    "1": "_mcPositiveDirection",
+    "2": "_mcNegativeDirection",
+    "3": "_mcShortestWay",
+}
 _KINEMATICS_NONNEG_PINS = {"velocity", "acceleration", "deceleration", "jerk"}
 
 
@@ -178,17 +184,19 @@ def _translate_network(
     fb_instances: dict[str, str],
     known_fb_instances: dict[str, str],
     todo_items: list[str],
-) -> list[str]:
+) -> tuple[list[str], list[str]]:
     idx = int(nw.get("index") or 1)
     nid = nw.get("nid")
     hdr = f"(* Network {idx:02d}" + (f" — NID: {nid}" if nid else "") + " *)"
     lines: list[str] = [hdr]
+    ld_lines: list[str] = [f"### Network {idx:02d}" + (f" (`NID: {nid}`)" if nid else "")]
 
     elements: list[dict[str, Any]] = nw.get("elements") or []
     wires: list[dict[str, Any]] = nw.get("wires") or []
     if not elements:
         lines.append("(* Empty network *)")
-        return lines
+        ld_lines.append("*(Empty network)*")
+        return lines, ld_lines
 
     el_by_uid = {str(el.get("uid", i)): el for i, el in enumerate(elements)}
     powerrail_uids: set[str] = set()
@@ -228,6 +236,27 @@ def _translate_network(
             var_registry[ident] = (prev_dt, prev_cmt)
         return ident
 
+    # Pre-register R_TRIG / F_TRIG instances for edge contacts in this network
+    edge_map: dict[str, str] = {}
+    edge_counter = 0
+    has_ld_edge_note = False
+    for el in elements:
+        if el.get("kind") == "Call":
+            continue
+        nl = (el.get("name") or "").strip().lower()
+        if nl in ("pcontact", "ncontact"):
+            edge_counter += 1
+            trig_type = "R_TRIG" if nl == "pcontact" else "F_TRIG"
+            trig_inst = f"{trig_type}_NW{idx:02d}_{edge_counter}"
+            uid_str = str(el.get("uid", ""))
+            edge_map[uid_str] = trig_inst
+            fb_instances.setdefault(trig_inst, trig_type)
+            raw_op = _primary_operand(el)
+            pin_dt = (el.get("pin_types") or {}).get("operand", "")
+            ident = record_var(raw_op, _infer_var_type("operand", raw_op, pin_dt)) if raw_op else "TRUE"
+            lines.append(f"{trig_inst}(Clk := {ident});")
+            has_ld_edge_note = True
+
     def expr_for(uid: str, visiting: set[str] | None = None) -> str:
         vis = set(visiting or ())
         if uid in vis or uid not in el_by_uid:
@@ -263,15 +292,60 @@ def _translate_network(
             up = " OR ".join(f"({b})" if " AND " in b else b for b in up_branches)
 
         if name_low in _CONTACT_NAMES and el.get("kind") != "Call":
-            raw_op = _primary_operand(el)
-            pin_dt = (el.get("pin_types") or {}).get("operand", "")
-            ident = record_var(raw_op, _infer_var_type("operand", raw_op, pin_dt)) if raw_op else "TRUE"
-            term = f"NOT {ident}" if _is_negated(el) else ident
+            if uid in edge_map:
+                term = f"NOT {edge_map[uid]}.Q" if _is_negated(el) else f"{edge_map[uid]}.Q"
+            else:
+                raw_op = _primary_operand(el)
+                pin_dt = (el.get("pin_types") or {}).get("operand", "")
+                ident = record_var(raw_op, _infer_var_type("operand", raw_op, pin_dt)) if raw_op else "TRUE"
+                term = f"NOT {ident}" if _is_negated(el) else ident
             if up == "TRUE":
                 return term
             up_wrapped = f"({up})" if " OR " in up else up
             return f"{up_wrapped} AND {term}"
 
+        return up
+
+    def ld_expr_for(uid: str, visiting: set[str] | None = None) -> str:
+        vis = set(visiting or ())
+        if uid in vis or uid not in el_by_uid:
+            return "PWR"
+        vis.add(uid)
+        el = el_by_uid[uid]
+        name_low = (el.get("name") or "").strip().lower()
+
+        if name_low in _OR_NAMES:
+            branches: list[str] = []
+            if uid in powerrail_uids:
+                branches.append("PWR")
+            for src_u, _sp, _dp in in_links.get(uid, []):
+                branches.append(ld_expr_for(src_u, vis))
+            if not branches:
+                return "PWR"
+            return " OR ".join(branches)
+
+        up_branches: list[str] = []
+        if uid in powerrail_uids:
+            up_branches.append("PWR")
+        for src_u, _sp, dst_p in in_links.get(uid, []):
+            if dst_p.strip().lower() in ("en", "in"):
+                up_branches.append(ld_expr_for(src_u, vis))
+        up = " OR ".join(up_branches) if up_branches else "PWR"
+
+        if name_low in _CONTACT_NAMES and el.get("kind") != "Call":
+            raw_op = _primary_operand(el)
+            ident = record_var(raw_op, "BOOL") if raw_op else "TRUE"
+            if name_low == "pcontact":
+                sym = f"[|↑| {ident}]"
+            elif name_low == "ncontact":
+                sym = f"[|↓| {ident}]"
+            elif _is_negated(el):
+                sym = f"[|/| {ident}]"
+            else:
+                sym = f"[| | {ident}]"
+            if up == "PWR":
+                return sym
+            return f"({up}) -- {sym}" if " OR " in up else f"{up} -- {sym}"
         return up
 
     def upstream_en(uid: str) -> str:
@@ -287,6 +361,17 @@ def _translate_network(
             return ups[0]
         return " OR ".join(f"({b})" if " AND " in b else b for b in ups)
 
+    def upstream_ld(uid: str) -> str:
+        ups = []
+        if uid in powerrail_uids:
+            ups.append("PWR")
+        for src_u, _sp, dst_p in in_links.get(uid, []):
+            if dst_p.strip().lower() in ("en", "in"):
+                ups.append(ld_expr_for(src_u))
+        if not ups:
+            return "PWR"
+        return " OR ".join(ups)
+
     for el in elements:
         uid = str(el.get("uid", ""))
         kind = el.get("kind", "Part")
@@ -296,43 +381,39 @@ def _translate_network(
         pin_types = el.get("pin_types") or {}
 
         if kind != "Call" and (name_low in _CONTACT_NAMES or name_low in _OR_NAMES):
-            # Register contact variable even if not terminal, and flag P/N edge contacts.
+            # Register contact variable even if not terminal.
             if name_low in _CONTACT_NAMES:
                 raw_op = _primary_operand(el)
                 if raw_op:
-                    ident = record_var(raw_op, _infer_var_type("operand", raw_op, pin_types.get("operand", "")))
-                else:
-                    ident = "TRUE"
-                if name_low == "pcontact":
-                    todo = f"NW{idx:02d} — replace rising edge contact on {ident} with R_TRIG"
-                    lines.append(f"(* TODO: {todo} *)")
-                    todo_items.append(todo)
-                elif name_low == "ncontact":
-                    todo = f"NW{idx:02d} — replace falling edge contact on {ident} with F_TRIG"
-                    lines.append(f"(* TODO: {todo} *)")
-                    todo_items.append(todo)
+                    record_var(raw_op, _infer_var_type("operand", raw_op, pin_types.get("operand", "")))
             continue
 
         if kind != "Call" and name_low in _COIL_NAMES:
             raw_op = _primary_operand(el)
             target = record_var(raw_op, "BOOL") if raw_op else "CoilOut"
             en_expr = upstream_en(uid)
+            ld_en = upstream_ld(uid)
             if name_low in ("scoil", "setcoil"):
                 lines.append(f"IF {en_expr} THEN")
                 lines.append(f"    {target} := TRUE;")
                 lines.append("END_IF;")
+                ld_lines.append(f"- `{ld_en} -- (S) {target}`")
             elif name_low in ("rcoil", "resetcoil"):
                 lines.append(f"IF {en_expr} THEN")
                 lines.append(f"    {target} := FALSE;")
                 lines.append("END_IF;")
+                ld_lines.append(f"- `{ld_en} -- (R) {target}`")
             elif _is_negated(el):
                 lines.append(f"{target} := NOT ({en_expr});")
+                ld_lines.append(f"- `{ld_en} -- (/) {target}`")
             else:
                 lines.append(f"{target} := {en_expr};")
+                ld_lines.append(f"- `{ld_en} -- ( ) {target}`")
             continue
 
         if kind != "Call" and name_low == "move":
             en_expr = upstream_en(uid)
+            ld_en = upstream_ld(uid)
             raw_in = str(pins.get("in") or pins.get("IN") or "0")
             raw_out = str(pins.get("out1") or pins.get("OUT") or pins.get("out") or "OUT")
             src_dt = _infer_var_type("in", raw_in, pin_types.get("in", ""))
@@ -346,6 +427,7 @@ def _translate_network(
                 lines.append(f"IF {en_expr} THEN")
                 lines.append(f"    {dst_expr} := {src_expr};")
                 lines.append("END_IF;")
+            ld_lines.append(f"- `{ld_en} -- [MOVE] {src_expr} -> {dst_expr}`")
             if "." in raw_out:
                 prefix, pin_part = raw_out.split(".", 1)
                 if _sanitize_ident(prefix) in fb_instances or prefix.upper().startswith("MC_") or prefix.upper().endswith("_DB"):
@@ -356,6 +438,7 @@ def _translate_network(
 
         if kind != "Call" and name_low == "sel":
             en_expr = upstream_en(uid)
+            ld_en = upstream_ld(uid)
             raw_g = str(pins.get("G") or pins.get("g") or en_expr)
             raw_in0 = str(pins.get("IN0") or pins.get("in0") or "0")
             raw_in1 = str(pins.get("IN1") or pins.get("in1") or "0")
@@ -381,10 +464,12 @@ def _translate_network(
                 lines.append(f"IF {en_expr} THEN")
                 lines.append(f"    {stmt}")
                 lines.append("END_IF;")
+            ld_lines.append(f"- `{ld_en} -- [SEL] G={g_expr}, IN0={in0_expr}, IN1={in1_expr} -> {out_expr}`")
             continue
 
         # FB / FC / Motion call
         en_expr = upstream_en(uid)
+        ld_en = upstream_ld(uid)
         name_up = name.upper()
         omron_fb = _SYSMAC_MOTION_MAP.get(name_up, name)
         fb_type = omron_fb if name_up in _SYSMAC_MOTION_MAP else name
@@ -398,28 +483,50 @@ def _translate_network(
                 fb_instances.setdefault(inst_ident, fb_type)
 
         args_list: list[str] = []
+        ld_pin_rows: list[tuple[str, str, str]] = [("EN", "In", ld_en)]
         wired_pin_names: set[str] = set()
         for src_u, _sp, dst_p in in_links.get(uid, []):
             if dst_p.strip().lower() == "en":
                 continue
             wired_pin_names.add(dst_p)
             args_list.append(f"{dst_p} := {expr_for(src_u)}")
+            ld_pin_rows.append((dst_p, "In (Wire)", ld_expr_for(src_u)))
 
-        has_direction_todo = False
+        direction_todo_note: str | None = None
         neg_kinematics: list[tuple[str, str]] = []
         for p_name, raw_val in pins.items():
             if p_name.strip().lower() in ("en", "eno") or p_name in wired_pin_names:
                 continue
-            val_str = str(raw_val)
+            val_str = str(raw_val).strip()
+            p_low = p_name.strip().lower()
+            if name_up in _DIRECTION_TODO_FBS and p_low == "direction":
+                if val_str in _DIRECTION_ENUM_MAP:
+                    mapped_enum = _DIRECTION_ENUM_MAP[val_str]
+                    args_list.append(f"{p_name} := {mapped_enum}")
+                    ld_pin_rows.append((p_name, "In", mapped_enum))
+                    direction_todo_note = (
+                        f"NW{idx:02d}: Verify {inst_ident}.Direction enum mapping "
+                        f"(Siemens integer {val_str} -> {mapped_enum})."
+                    )
+                else:
+                    dt = _infer_var_type(p_name, val_str, pin_types.get(p_name, ""))
+                    val_ident = record_var(val_str, dt)
+                    args_list.append(f"{p_name} := {val_ident}")
+                    ld_pin_rows.append((p_name, "In", val_ident))
+                    direction_todo_note = (
+                        f"NW{idx:02d}: Verify {inst_ident}.Direction enum mapping "
+                        f"(_mcCurrentDirection / _mcPositiveDirection / _mcNegativeDirection / _mcShortestWay)."
+                    )
+                continue
+
             dt = _infer_var_type(p_name, val_str, pin_types.get(p_name, ""))
             val_ident = record_var(val_str, dt)
             if _is_output_pin(p_name):
                 args_list.append(f"{p_name} => {val_ident}")
+                ld_pin_rows.append((p_name, "Out", val_ident))
             else:
                 args_list.append(f"{p_name} := {val_ident}")
-            p_low = p_name.strip().lower()
-            if name_up in _DIRECTION_TODO_FBS and p_low == "direction":
-                has_direction_todo = True
+                ld_pin_rows.append((p_name, "In", val_ident))
             if name_up.startswith("MC_") and p_low in _KINEMATICS_NONNEG_PINS and _is_negative_literal(val_str):
                 neg_kinematics.append((p_name, val_str))
 
@@ -431,13 +538,17 @@ def _translate_network(
             lines.append(f"    {call_stmt}")
             lines.append("END_IF;")
 
-        if has_direction_todo:
-            todo = (
-                f"NW{idx:02d}: Verify {inst_ident}.Direction enum mapping "
-                f"(_mcCurrentDirection / _mcPositiveDirection / _mcNegativeDirection / _mcShortestWay)."
-            )
-            lines.append(f"(* TODO: {todo} *)")
-            todo_items.append(todo)
+        ld_lines.append(f"- **FB `{fb_type}`** (Instance: `{inst_ident}`)")
+        ld_lines.append("")
+        ld_lines.append("  | Pin | Direction | Value / Wire |")
+        ld_lines.append("  | --- | --- | --- |")
+        for pn, pd, pv in ld_pin_rows:
+            ld_lines.append(f"  | `{pn}` | {pd} | `{pv}` |")
+        ld_lines.append("")
+
+        if direction_todo_note:
+            lines.append(f"(* TODO: {direction_todo_note} *)")
+            todo_items.append(direction_todo_note)
         for kp_name, kp_val in neg_kinematics:
             todo = (
                 f"NW{idx:02d}: Replace negative {kp_name} := {kp_val} on {inst_ident}; "
@@ -445,12 +556,15 @@ def _translate_network(
             )
             lines.append(f"(* TODO: {todo} *)")
             todo_items.append(todo)
-        if not has_direction_todo and not neg_kinematics and kind == "Call" and name_up not in _SYSMAC_MOTION_MAP:
+        if not direction_todo_note and not neg_kinematics and kind == "Call" and name_up not in _SYSMAC_MOTION_MAP:
             todo = f"NW{idx:02d}: Map vendor FB '{name}' ({inst_ident}) to Sysmac Studio equivalent."
             lines.append(f"(* TODO: {todo} *)")
             todo_items.append(todo)
 
-    return lines
+    if has_ld_edge_note:
+        ld_lines.append("> Note: Sysmac Studio LD supports inline edge contacts (`↑`/`↓`) directly on contacts instead of separate `R_TRIG`/`F_TRIG` blocks.")
+
+    return lines, ld_lines
 
 
 def generate_sysmac_migration(project: dict[str, Any]) -> dict[str, str]:
@@ -485,9 +599,21 @@ def generate_sysmac_migration(project: dict[str, Any]) -> dict[str, str]:
                 known_fb_instances.setdefault(inst_ident.lower(), inst_ident)
 
     body_blocks: list[str] = []
+    ld_guide_lines: list[str] = [
+        f"# Sysmac Studio Ladder (LD) Migration Guide: {proj_name}",
+        "",
+        f"- **Source TIA Version:** {tia_ver}",
+        f"- **Networks:** {len(project.get('networks') or [])}",
+        "",
+        "Paste global tags from `global_variables.csv` into **Global Variables** and FB instances from `local_variables.csv` into the POU **Internals** tab.",
+        "",
+    ]
     for nw in project.get("networks") or []:
-        body_blocks.extend(_translate_network(nw, var_registry, fb_instances, known_fb_instances, todo_items))
+        st_nw, ld_nw = _translate_network(nw, var_registry, fb_instances, known_fb_instances, todo_items)
+        body_blocks.extend(st_nw)
         body_blocks.append("")
+        ld_guide_lines.extend(ld_nw)
+        ld_guide_lines.append("")
 
     st_blocks: list[str] = [
         f"(* Sysmac Studio (Omron NJ/NX) Migration ST — Project: {proj_name} (TIA {tia_ver}) *)",
@@ -501,6 +627,16 @@ def generate_sysmac_migration(project: dict[str, Any]) -> dict[str, str]:
         st_blocks.append("")
     st_blocks.extend(body_blocks)
     sysmac_st = "\n".join(st_blocks).rstrip() + "\n"
+
+    # local_variables.csv (POU Internals tab)
+    local_buf = io.StringIO()
+    lwriter = csv.writer(local_buf, lineterminator="\n")
+    lwriter.writerow(["Name", "DataType", "InitialValue", "AT", "Retain", "Constant", "NetworkPublish", "Comment"])
+    for inst_name in sorted(fb_instances):
+        fb_type = fb_instances[inst_name]
+        cmt = "Auto-generated edge trigger instance" if fb_type in ("R_TRIG", "F_TRIG") else f"POU-local FB instance ({fb_type})"
+        lwriter.writerow([inst_name, fb_type, "", "", "False", "False", "DoNotPublish", cmt])
+    local_csv = local_buf.getvalue()
 
     # global_variables.csv
     csv_buf = io.StringIO()
@@ -553,7 +689,9 @@ def generate_sysmac_migration(project: dict[str, Any]) -> dict[str, str]:
 
     return {
         "sysmac_program.st": sysmac_st,
+        "local_variables.csv": local_csv,
         "global_variables.csv": global_csv,
+        "sysmac_ladder_guide.md": "\n".join(ld_guide_lines).rstrip() + "\n",
         "migration_checklist.md": "\n".join(chk),
     }
 

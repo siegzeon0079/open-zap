@@ -95,9 +95,9 @@ def test_sysmac_st_translation_and_sanitization() -> None:
     assert "DB_calc.positionSD" not in st
     assert "CmdVel := SEL(UseFast, 100.0, 500.0);" in st
 
-    # Omron Motion FBs + wired Enable + Direction TODO
+    # Omron Motion FBs + wired Enable + Direction enum translation + TODO
     assert "InstPower_DB(Enable := Q_Power, Axis := PositioningAxis_1, Status => AxisReady);" in st
-    assert "InstMoveAbs_DB(Axis := PositioningAxis_1, Execute := StartMove, Position := DB_calc_positionSD, Velocity := CmdVel, Direction := 1, Done => MoveDone);" in st
+    assert "InstMoveAbs_DB(Axis := PositioningAxis_1, Execute := StartMove, Position := DB_calc_positionSD, Velocity := CmdVel, Direction := _mcPositiveDirection, Done => MoveDone);" in st
     assert "(* TODO:" in st
     assert "Direction" in st
 
@@ -117,6 +117,17 @@ def test_sysmac_global_variables_csv_and_checklist() -> None:
     assert "InstPower_DB" not in by_name
     assert "InstMoveAbs_DB" not in by_name
     assert "VAR\n    InstMoveAbs_DB : MC_MoveAbsolute;\n    InstPower_DB : MC_Power;\nEND_VAR" in pack["sysmac_program.st"]
+
+    # local_variables.csv contains FB instances with valid CSV schema
+    local_rows = {r["Name"]: r for r in csv.DictReader(io.StringIO(pack["local_variables.csv"]))}
+    assert local_rows["InstPower_DB"]["DataType"] == "MC_Power"
+    assert local_rows["InstMoveAbs_DB"]["DataType"] == "MC_MoveAbsolute"
+
+    # sysmac_ladder_guide.md contains LD blueprints and FB pin tables
+    ld = pack["sysmac_ladder_guide.md"]
+    assert "MC_Power" in ld
+    assert "[|/| StopBtn]" in ld
+    assert "(S) RunLatch" in ld
 
     chk = pack["migration_checklist.md"]
     assert "6ES7 511-1TK01-0AB0" in chk
@@ -153,13 +164,13 @@ def test_cli_sysmac_flag_and_subcommand(tmp_path: Path) -> None:
     # 1. Default extract with --sysmac
     ext_out = tmp_path / "ext"
     assert cli_main([str(zap_path), "--out", str(ext_out), "--sysmac"]) == 0
-    for fname in ("sysmac_program.st", "global_variables.csv", "migration_checklist.md"):
+    for fname in ("sysmac_program.st", "local_variables.csv", "global_variables.csv", "sysmac_ladder_guide.md", "migration_checklist.md"):
         assert (ext_out / "Mini" / "sysmac" / fname).is_file()
 
     # 2. Dedicated open-zap sysmac subcommand
     sub_out = tmp_path / "sysmac_only"
     assert cli_main(["sysmac", str(zap_path), "--output", str(sub_out)]) == 0
-    for fname in ("sysmac_program.st", "global_variables.csv", "migration_checklist.md"):
+    for fname in ("sysmac_program.st", "local_variables.csv", "global_variables.csv", "sysmac_ladder_guide.md", "migration_checklist.md"):
         assert (sub_out / fname).is_file()
 
 
@@ -210,12 +221,19 @@ def test_sysmac_polish_move_sel_types_conditional_en_and_edge_notes() -> None:
     assert rows["MoveTargetReal"]["DataType"] == "LREAL"
     assert rows["SelTargetInt"]["DataType"] == "DINT"
 
-    # Conditional EN wraps FB call in IF ... THEN ... END_IF;
-    assert "IF TrigIn THEN\n    Home_DB(Axis := Axis1, Execute := DoHome);\nEND_IF;" in st
+    # Conditional EN wraps FB call in IF ... THEN ... END_IF; using auto-generated R_TRIG.Q
+    assert "R_TRIG_NW01_1(Clk := TrigIn);" in st
+    assert "IF R_TRIG_NW01_1.Q THEN\n    Home_DB(Axis := Axis1, Execute := DoHome);\nEND_IF;" in st
 
-    # PContact R_TRIG TODO and dotted FB input pin assignment TODO
-    assert "R_TRIG" in st
-    assert "R_TRIG" in chk
+    local_rows = {r["Name"]: r for r in csv.DictReader(io.StringIO(pack["local_variables.csv"]))}
+    assert local_rows["R_TRIG_NW01_1"]["DataType"] == "R_TRIG"
+    assert local_rows["Home_DB"]["DataType"] == "MC_Home"
+
+    # LD guide notes inline edge contact option
+    ld = pack["sysmac_ladder_guide.md"]
+    assert "[|↑| TrigIn]" in ld
+
+    # Dotted FB input pin assignment TODO
     assert "Sysmac ST disallows external assignment to FB input pins" in st
     assert "Sysmac ST disallows external assignment to FB input pins" in chk
 
@@ -276,13 +294,18 @@ def test_sysmac_forward_fb_output_dot_access_and_negative_kinematics() -> None:
     assert "MC_MOVEVELOCITY_DB_3_InVelocity" not in st
     assert "MC_MOVEVELOCITY_DB_3_InVelocity" not in rows
 
-    # b) MC_MoveVelocity Direction enum TODO and negative Deceleration (>= 0.0) TODO
+    # b) MC_MoveVelocity Direction enum translation + TODO and negative Deceleration (>= 0.0) TODO
+    assert "Direction := _mcPositiveDirection" in st
     assert "Direction enum mapping" in st
     assert "Direction enum mapping" in chk
-    assert "_mcCurrentDirection" in st
     assert "Deceleration := -1.0" in st
     assert "Deceleration := -1.0" in chk
     assert ">= 0.0" in st
     assert ">= 0.0" in chk
+
+    # c) Direction := 0 translates to _mcCurrentDirection
+    proj["networks"][1]["elements"][0]["pins"]["Direction"] = "0"
+    pack0 = generate_sysmac_migration(proj)
+    assert "Direction := _mcCurrentDirection" in pack0["sysmac_program.st"]
 
 
