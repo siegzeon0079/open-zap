@@ -143,10 +143,40 @@ def _infer_var_type(pin_name: str, sym: str, siemens_dtype: str = "") -> str:
     return "BOOL"
 
 
+_DIRECTION_TODO_FBS = {"MC_MOVEABSOLUTE", "MC_MOVEVELOCITY", "MC_MOVERELATIVE"}
+_KINEMATICS_NONNEG_PINS = {"velocity", "acceleration", "deceleration", "jerk"}
+
+
+def _is_negative_literal(sym: str) -> bool:
+    s = (sym or "").strip()
+    if not s:
+        return False
+    try:
+        return float(s) < 0.0
+    except ValueError:
+        return False
+
+
+def _match_fb_output_access(orig_sym: str, known_fb_instances: dict[str, str]) -> str | None:
+    """Return preserved `<inst>.<member>` if `orig_sym` references a known FB instance output pin."""
+    s = (orig_sym or "").strip()
+    if "." not in s:
+        return None
+    prefix, member = s.split(".", 1)
+    if not prefix or not member or "." in member:
+        return None
+    prefix_ident = _sanitize_ident(prefix)
+    canonical = known_fb_instances.get(prefix_ident.lower())
+    if canonical is not None and _is_output_pin(member):
+        return f"{canonical}.{member}"
+    return None
+
+
 def _translate_network(
     nw: dict[str, Any],
     var_registry: dict[str, tuple[str, str]],
     fb_instances: dict[str, str],
+    known_fb_instances: dict[str, str],
     todo_items: list[str],
 ) -> list[str]:
     idx = int(nw.get("index") or 1)
@@ -181,6 +211,9 @@ def _translate_network(
         s = (orig_sym or "").strip()
         if not s or _is_literal(s) or s.startswith("Ref#") or s.startswith("Inst#") or s.startswith("<"):
             return _sanitize_ident(s)
+        fb_out_expr = _match_fb_output_access(s, known_fb_instances)
+        if fb_out_expr is not None:
+            return fb_out_expr
         ident = _sanitize_ident(s)
         comment = comment_override or (f"Original Siemens tag: {s}" if ident != s else "")
         if ident not in var_registry:
@@ -373,6 +406,7 @@ def _translate_network(
             args_list.append(f"{dst_p} := {expr_for(src_u)}")
 
         has_direction_todo = False
+        neg_kinematics: list[tuple[str, str]] = []
         for p_name, raw_val in pins.items():
             if p_name.strip().lower() in ("en", "eno") or p_name in wired_pin_names:
                 continue
@@ -383,8 +417,11 @@ def _translate_network(
                 args_list.append(f"{p_name} => {val_ident}")
             else:
                 args_list.append(f"{p_name} := {val_ident}")
-            if name_up == "MC_MOVEABSOLUTE" and p_name.strip().lower() == "direction":
+            p_low = p_name.strip().lower()
+            if name_up in _DIRECTION_TODO_FBS and p_low == "direction":
                 has_direction_todo = True
+            if name_up.startswith("MC_") and p_low in _KINEMATICS_NONNEG_PINS and _is_negative_literal(val_str):
+                neg_kinematics.append((p_name, val_str))
 
         call_stmt = f"{inst_ident}({', '.join(args_list)});"
         if en_expr == "TRUE":
@@ -395,10 +432,20 @@ def _translate_network(
             lines.append("END_IF;")
 
         if has_direction_todo:
-            todo = f"NW{idx:02d}: Verify {inst_ident}.Direction enum mapping (_mcShortestWay / _mcPositiveDirection / _mcNegativeDirection)."
+            todo = (
+                f"NW{idx:02d}: Verify {inst_ident}.Direction enum mapping "
+                f"(_mcCurrentDirection / _mcPositiveDirection / _mcNegativeDirection / _mcShortestWay)."
+            )
             lines.append(f"(* TODO: {todo} *)")
             todo_items.append(todo)
-        elif kind == "Call" and name_up not in _SYSMAC_MOTION_MAP:
+        for kp_name, kp_val in neg_kinematics:
+            todo = (
+                f"NW{idx:02d}: Replace negative {kp_name} := {kp_val} on {inst_ident}; "
+                f"Siemens -1.0 means 'use axis default', whereas Omron NJ/NX requires non-negative LREAL (>= 0.0)."
+            )
+            lines.append(f"(* TODO: {todo} *)")
+            todo_items.append(todo)
+        if not has_direction_todo and not neg_kinematics and kind == "Call" and name_up not in _SYSMAC_MOTION_MAP:
             todo = f"NW{idx:02d}: Map vendor FB '{name}' ({inst_ident}) to Sysmac Studio equivalent."
             lines.append(f"(* TODO: {todo} *)")
             todo_items.append(todo)
@@ -427,9 +474,19 @@ def generate_sysmac_migration(project: dict[str, Any]) -> dict[str, str]:
         if "axis" in to_name.lower():
             var_registry[ident] = ("_sAXIS_REF", f"Technology Object axis ({to_name})")
 
+    # Pre-scan all networks for declared FB instance names so forward references
+    # (e.g., NW01 reading MC_MOVEVELOCITY_DB_3.InVelocity) preserve dot-access.
+    known_fb_instances: dict[str, str] = {}
+    for nw in project.get("networks") or []:
+        for el in nw.get("elements") or []:
+            raw_inst = el.get("instance")
+            if raw_inst:
+                inst_ident = _sanitize_ident(str(raw_inst))
+                known_fb_instances.setdefault(inst_ident.lower(), inst_ident)
+
     body_blocks: list[str] = []
     for nw in project.get("networks") or []:
-        body_blocks.extend(_translate_network(nw, var_registry, fb_instances, todo_items))
+        body_blocks.extend(_translate_network(nw, var_registry, fb_instances, known_fb_instances, todo_items))
         body_blocks.append("")
 
     st_blocks: list[str] = [

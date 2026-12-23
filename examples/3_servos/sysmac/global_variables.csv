@@ -1,6 +1,4 @@
 Name,DataType,InitialValue,AT,Retain,Constant,NetworkPublish,Comment
-MC_MOVEVELOCITY_DB_3_InVelocity,BOOL,,,False,False,DoNotPublish,Original Siemens tag: MC_MOVEVELOCITY_DB_3.InVelocity
-MC_MOVEVELOCITY_DB_InVelocity,BOOL,,,False,False,DoNotPublish,Original Siemens tag: MC_MOVEVELOCITY_DB.InVelocity
 MQ_1,BOOL,,,False,False,DoNotPublish,
 MQ_2,BOOL,,,False,False,DoNotPublish,
 MQ_3,BOOL,,,False,False,DoNotPublish,

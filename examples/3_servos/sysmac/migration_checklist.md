@@ -24,5 +24,9 @@
 - [ ] `Screen_1` -> Recreate screen layout and tag bindings in Sysmac NA HMI.
 
 ## Manual Review Items (`TODO`)
-- [ ] NW01 — replace rising edge contact on MC_MOVEVELOCITY_DB_3_InVelocity with R_TRIG
-- [ ] NW03 — replace rising edge contact on MC_MOVEVELOCITY_DB_InVelocity with R_TRIG
+- [ ] NW01 — replace rising edge contact on MC_MOVEVELOCITY_DB_3.InVelocity with R_TRIG
+- [ ] NW03 — replace rising edge contact on MC_MOVEVELOCITY_DB.InVelocity with R_TRIG
+- [ ] NW06: Verify MC_MOVEVELOCITY_DB.Direction enum mapping (_mcCurrentDirection / _mcPositiveDirection / _mcNegativeDirection / _mcShortestWay).
+- [ ] NW06: Replace negative Deceleration := -1.0 on MC_MOVEVELOCITY_DB; Siemens -1.0 means 'use axis default', whereas Omron NJ/NX requires non-negative LREAL (>= 0.0).
+- [ ] NW06: Verify MC_MOVEVELOCITY_DB_3.Direction enum mapping (_mcCurrentDirection / _mcPositiveDirection / _mcNegativeDirection / _mcShortestWay).
+- [ ] NW06: Verify MC_MOVEVELOCITY_DB_4.Direction enum mapping (_mcCurrentDirection / _mcPositiveDirection / _mcNegativeDirection / _mcShortestWay).

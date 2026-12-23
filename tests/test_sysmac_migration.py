@@ -219,3 +219,70 @@ def test_sysmac_polish_move_sel_types_conditional_en_and_edge_notes() -> None:
     assert "Sysmac ST disallows external assignment to FB input pins" in st
     assert "Sysmac ST disallows external assignment to FB input pins" in chk
 
+
+def test_sysmac_forward_fb_output_dot_access_and_negative_kinematics() -> None:
+    proj = {
+        "project_name": "ThreeAxisDemo",
+        "metadata": {"tia_version": "V18"},
+        "hardware_mlfbs": [],
+        "technology_objects": {"types": [], "instances": ["PositioningAxis_3"]},
+        "hmi_inventory": {"has_hmi_runtime_file": False, "screens": [], "widgets": []},
+        "networks": [
+            # NW1 references MC_MOVEVELOCITY_DB_3.InVelocity BEFORE NW2 declares MC_MOVEVELOCITY_DB_3
+            {
+                "index": 1,
+                "nid": "10",
+                "elements": [
+                    {"uid": "1", "kind": "Part", "name": "Contact", "instance": None, "pins": {"operand": "MC_MOVEVELOCITY_DB_3.InVelocity"}},
+                    {"uid": "2", "kind": "Part", "name": "Coil", "instance": None, "pins": {"operand": "AxisAtSpeed"}},
+                ],
+                "wires": [
+                    {"powerrail": True, "powerrail_links": [{"to_uid": "1", "to_pin": "in"}], "pcon_links": []},
+                    {"powerrail": False, "powerrail_links": [], "pcon_links": [{"from_uid": "1", "from_pin": "out", "to_uid": "2", "to_pin": "in"}]},
+                ],
+            },
+            # NW2 calls MC_MOVEVELOCITY with Direction := 1 and Deceleration := -1.0
+            {
+                "index": 2,
+                "nid": "20",
+                "elements": [
+                    {
+                        "uid": "10",
+                        "kind": "Call",
+                        "name": "MC_MOVEVELOCITY",
+                        "instance": "MC_MOVEVELOCITY_DB_3",
+                        "pins": {
+                            "Axis": "PositioningAxis_3",
+                            "Execute": "StartVel",
+                            "Velocity": "100.0",
+                            "Deceleration": "-1.0",
+                            "Direction": "1",
+                        },
+                    }
+                ],
+                "wires": [
+                    {"powerrail": True, "powerrail_links": [{"to_uid": "10", "to_pin": "EN"}], "pcon_links": []},
+                ],
+            },
+        ],
+    }
+    pack = generate_sysmac_migration(proj)
+    st = pack["sysmac_program.st"]
+    chk = pack["migration_checklist.md"]
+    rows = {r["Name"]: r for r in csv.DictReader(io.StringIO(pack["global_variables.csv"]))}
+
+    # a) Forward-referenced FB output pin preserves dot-access and is excluded from CSV
+    assert "AxisAtSpeed := MC_MOVEVELOCITY_DB_3.InVelocity;" in st
+    assert "MC_MOVEVELOCITY_DB_3_InVelocity" not in st
+    assert "MC_MOVEVELOCITY_DB_3_InVelocity" not in rows
+
+    # b) MC_MoveVelocity Direction enum TODO and negative Deceleration (>= 0.0) TODO
+    assert "Direction enum mapping" in st
+    assert "Direction enum mapping" in chk
+    assert "_mcCurrentDirection" in st
+    assert "Deceleration := -1.0" in st
+    assert "Deceleration := -1.0" in chk
+    assert ">= 0.0" in st
+    assert ">= 0.0" in chk
+
+
