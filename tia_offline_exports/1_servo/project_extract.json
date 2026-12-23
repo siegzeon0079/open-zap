@@ -278,8 +278,10 @@
           "pin_types": {
             "operand": "Bool"
           },
-          "negated": false,
-          "negated_pins": []
+          "negated": true,
+          "negated_pins": [
+            "operand"
+          ]
         },
         {
           "uid": "21",

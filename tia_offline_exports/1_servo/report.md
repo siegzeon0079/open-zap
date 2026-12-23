@@ -36,7 +36,7 @@
 - **Coil**: `operand`=`enable_home`
 
 ### Network 03 (`RAW`)
-- **Contact**: `operand`=`PositioningAxis_1_Actor_Interface_AddressIn.G1_ZSW.Probe1Deflected`
+- **NC**: `operand`=`/PositioningAxis_1_Actor_Interface_AddressIn.G1_ZSW.Probe1Deflected`
 - **Coil**: `operand`=`enable_move`
 
 ### Network 04 (`RAW`)

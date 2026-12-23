@@ -24,8 +24,7 @@
   .fn-box { fill: #ffffff; stroke: #0f766e; stroke-width: 1.8; }
   .fn-hdr { fill: #ccfbf1; stroke: #0f766e; stroke-width: 1.2; }
   .fn-def { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 11.5px; font-weight: bold; fill: #115e59; }
-  .or-box { fill: #f1f5f9; stroke: #475569; stroke-width: 1.5; }
-  .or-lbl { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 10.5px; font-weight: bold; fill: #334155; }
+  .neg-dot { fill: #ffffff; stroke: #0f172a; stroke-width: 1.6; }
 ]]></style></defs>
 <rect class="bg" x="0" y="0" width="837" height="234" />
 <rect class="hdr-bg" x="0" y="0" width="837" height="54" />

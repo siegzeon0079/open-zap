@@ -75,8 +75,8 @@
 - **Contact**: `operand`=`M_Power`
 - **Contact**: `operand`=`Q_Power`
 - **O**
-- **Contact**: `operand`=`M_Stop`
-- **Contact**: `operand`=`PositioningAxis_1_Actor_Interface_AddressIn.G1_ZSW.Probe2Deflected`
+- **NC**: `operand`=`/M_Stop`
+- **NC**: `operand`=`/PositioningAxis_1_Actor_Interface_AddressIn.G1_ZSW.Probe2Deflected`
 - **Coil**: `operand`=`Q_Power`
 
 ### Network 08 (`BLOB@0x143da9`)
@@ -84,8 +84,8 @@
 - **Contact**: `operand`=`Runnig_Servo`
 - **Contact**: `operand`=`Transition`
 - **O**
-- **Contact**: `operand`=`M_Stop`
-- **Contact**: `operand`=`PositioningAxis_1_Actor_Interface_AddressIn.G1_ZSW.Probe2Deflected`
+- **NC**: `operand`=`/M_Stop`
+- **NC**: `operand`=`/PositioningAxis_1_Actor_Interface_AddressIn.G1_ZSW.Probe2Deflected`
 - **Coil**: `operand`=`Transition`
 
 ### Network 09 (`BLOB@0x145166`)

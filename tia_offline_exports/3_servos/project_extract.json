@@ -4083,8 +4083,10 @@
           "pin_types": {
             "operand": "Bool"
           },
-          "negated": false,
-          "negated_pins": []
+          "negated": true,
+          "negated_pins": [
+            "operand"
+          ]
         },
         {
           "uid": "43",
@@ -4097,8 +4099,10 @@
           "pin_types": {
             "operand": "Bool"
           },
-          "negated": false,
-          "negated_pins": []
+          "negated": true,
+          "negated_pins": [
+            "operand"
+          ]
         },
         {
           "uid": "27",
@@ -4664,8 +4668,10 @@
           "pin_types": {
             "operand": "Bool"
           },
-          "negated": false,
-          "negated_pins": []
+          "negated": true,
+          "negated_pins": [
+            "operand"
+          ]
         },
         {
           "uid": "40",
@@ -4678,8 +4684,10 @@
           "pin_types": {
             "operand": "Bool"
           },
-          "negated": false,
-          "negated_pins": []
+          "negated": true,
+          "negated_pins": [
+            "operand"
+          ]
         },
         {
           "uid": "27",

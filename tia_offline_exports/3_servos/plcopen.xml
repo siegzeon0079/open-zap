@@ -1,6 +1,6 @@
 <?xml version='1.0' encoding='utf-8'?>
 <project xmlns="http://www.plcopen.org/xml/tc6_0201">
-  <fileHeader companyName="open-zap" productName="open-zap" productVersion="0.1.0" creationDateTime="2026-12-23T21:52:05+00:00" />
+  <fileHeader companyName="open-zap" productName="open-zap" productVersion="0.1.0" creationDateTime="2026-12-23T22:14:14+00:00" />
   <contentHeader name="Motion_Control">
     <coordinateInfo>
       <fbd>
@@ -826,7 +826,7 @@
                 </variable>
               </outputVariables>
             </block>
-            <contact localId="61" negated="false">
+            <contact localId="61" negated="true">
               <position x="640" y="1380" />
               <connectionPointIn>
                 <connection refLocalId="60" />
@@ -834,7 +834,7 @@
               <connectionPointOut />
               <variable>M_Stop</variable>
             </contact>
-            <contact localId="62" negated="false">
+            <contact localId="62" negated="true">
               <position x="800" y="1380" />
               <connectionPointIn>
                 <connection refLocalId="61" />
@@ -904,7 +904,7 @@
                 </variable>
               </outputVariables>
             </block>
-            <contact localId="70" negated="false">
+            <contact localId="70" negated="true">
               <position x="640" y="1560" />
               <connectionPointIn>
                 <connection refLocalId="69" />
@@ -912,7 +912,7 @@
               <connectionPointOut />
               <variable>M_Stop</variable>
             </contact>
-            <contact localId="71" negated="false">
+            <contact localId="71" negated="true">
               <position x="800" y="1560" />
               <connectionPointIn>
                 <connection refLocalId="70" />
