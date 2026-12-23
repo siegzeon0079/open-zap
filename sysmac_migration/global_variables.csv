@@ -1,0 +1,17 @@
+Name,DataType,InitialValue,AT,Retain,Constant,NetworkPublish,Comment
+MQ_1,BOOL,,,False,False,DoNotPublish,
+MQ_2,BOOL,,,False,False,DoNotPublish,
+MQ_3,BOOL,,,False,False,DoNotPublish,
+M_Power,BOOL,,,False,False,DoNotPublish,
+M_Reset,BOOL,,,False,False,DoNotPublish,
+M_Stop,BOOL,,,False,False,DoNotPublish,
+Marca_de_Reversa,BOOL,,,False,False,DoNotPublish,
+PositioningAxis_1,_sAXIS_REF,,,False,False,DoNotPublish,Technology Object axis (PositioningAxis_1)
+PositioningAxis_1_Actor_Interface_AddressIn_G1_ZSW_Probe1Deflected,BOOL,,,False,False,DoNotPublish,Original Siemens tag: PositioningAxis_1_Actor_Interface_AddressIn.G1_ZSW.Probe1Deflected
+PositioningAxis_1_Actor_Interface_AddressIn_G1_ZSW_Probe2Deflected,BOOL,,,False,False,DoNotPublish,Original Siemens tag: PositioningAxis_1_Actor_Interface_AddressIn.G1_ZSW.Probe2Deflected
+PositioningAxis_2,_sAXIS_REF,,,False,False,DoNotPublish,Technology Object axis (PositioningAxis_2)
+PositioningAxis_3,_sAXIS_REF,,,False,False,DoNotPublish,Technology Object axis (PositioningAxis_3)
+Q_Power,BOOL,,,False,False,DoNotPublish,
+Reversa,BOOL,,,False,False,DoNotPublish,
+Runnig_Servo,BOOL,,,False,False,DoNotPublish,
+Transition,BOOL,,,False,False,DoNotPublish,

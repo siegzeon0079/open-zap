@@ -1,0 +1,12 @@
+Name,DataType,InitialValue,AT,Retain,Constant,NetworkPublish,Comment
+MC_MOVEVELOCITY_DB,MC_MoveVelocity,,,False,False,DoNotPublish,POU-local FB instance (MC_MoveVelocity)
+MC_MOVEVELOCITY_DB_3,MC_MoveVelocity,,,False,False,DoNotPublish,POU-local FB instance (MC_MoveVelocity)
+MC_MOVEVELOCITY_DB_4,MC_MoveVelocity,,,False,False,DoNotPublish,POU-local FB instance (MC_MoveVelocity)
+MC_POWER_DB,MC_Power,,,False,False,DoNotPublish,POU-local FB instance (MC_Power)
+MC_POWER_DB_1,MC_Power,,,False,False,DoNotPublish,POU-local FB instance (MC_Power)
+MC_POWER_DB_2,MC_Power,,,False,False,DoNotPublish,POU-local FB instance (MC_Power)
+MC_RESET_DB,MC_Reset,,,False,False,DoNotPublish,POU-local FB instance (MC_Reset)
+MC_RESET_DB_1,MC_Reset,,,False,False,DoNotPublish,POU-local FB instance (MC_Reset)
+MC_RESET_DB_2,MC_Reset,,,False,False,DoNotPublish,POU-local FB instance (MC_Reset)
+R_TRIG_NW01_1,R_TRIG,,,False,False,DoNotPublish,Auto-generated edge trigger instance
+R_TRIG_NW03_1,R_TRIG,,,False,False,DoNotPublish,Auto-generated edge trigger instance
