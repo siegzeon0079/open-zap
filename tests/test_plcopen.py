@@ -268,3 +268,50 @@ def test_cli_plcopen_flag_writes_file(tmp_path: Path) -> None:
     assert plcopen_path.is_file()
     tree = ET.parse(plcopen_path)
     assert tree.getroot().tag == f"{{{TC6_NS}}}project"
+
+
+def test_negated_child_tag_sets_extractor_and_plcopen_negated() -> None:
+    """Regression: <Part Name='Contact|Coil'><Negated Name='operand'/></Part> sets negated=True."""
+    raw = b"""
+<IdentXmlPart>
+  <GlobalAccess>
+    <ID RID="1" N="M_Stop" S="Global"><CS><C NID="9" UID="1"/></CS></ID>
+    <TD T="Elementary:BOOL"/>
+  </GlobalAccess>
+  <GlobalAccess>
+    <ID RID="2" N="M_Fault" S="Global"><CS><C NID="9" UID="2"/></CS></ID>
+    <TD T="Elementary:BOOL"/>
+  </GlobalAccess>
+</IdentXmlPart>
+<FlgNet Lang="LAD">
+  <Parts>
+    <ORef UId="1" RefId="1"/>
+    <ORef UId="2" RefId="2"/>
+    <Part UId="10" Name="Contact"><Negated Name="operand"/></Part>
+    <Part UId="11" Name="Coil"><Negated Name="operand"/></Part>
+  </Parts>
+  <Wires>
+    <Wire UId="20"><Powerrail/><PCon UId="10" PinName="in"/></Wire>
+    <Wire UId="21"><OCon UId="1"/><PCon UId="10" PinName="operand"/></Wire>
+    <Wire UId="22"><PCon UId="10" PinName="out"/><PCon UId="11" PinName="in"/></Wire>
+    <Wire UId="23"><OCon UId="2"/><PCon UId="11" PinName="operand"/></Wire>
+  </Wires>
+</FlgNet>
+"""
+    by_rid, _ = parse_ident_xml_parts([("SYNTH", raw)])
+    networks, _, _ = parse_flgnets([("SYNTH", raw)], by_rid)
+    assert len(networks) == 1
+
+    els = {el["uid"]: el for el in networks[0]["elements"]}
+    assert els["10"]["negated"] is True
+    assert "operand" in els["10"]["negated_pins"]
+    assert els["11"]["negated"] is True
+    assert "operand" in els["11"]["negated_pins"]
+
+    xml_text = export_plcopen_xml({"project_name": "NegDemo", "networks": networks})
+    root = ET.fromstring(xml_text)
+    contact = root.find(".//tc6:contact", NS)
+    coil = root.find(".//tc6:coil", NS)
+    assert contact is not None and contact.attrib["negated"] == "true"
+    assert coil is not None and coil.attrib["negated"] == "true"
+

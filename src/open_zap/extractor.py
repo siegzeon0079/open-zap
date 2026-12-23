@@ -379,7 +379,7 @@ def _extract_part_negation(el: ET.Element) -> tuple[bool, set[str]]:
     negated_pins: set[str] = set()
     for sub in el:
         st = _local_tag(sub.tag)
-        if st == "Neg":
+        if st in ("Neg", "Negated"):
             pin = sub.attrib.get("Pin") or sub.attrib.get("Name") or sub.attrib.get("PinName") or ""
             if pin:
                 negated_pins.add(pin)
@@ -511,7 +511,7 @@ def parse_flgnets(
                     if st.lower() == "powerrail":
                         has_powerrail = True
                         connections.append({"kind": "Powerrail"})
-                    elif st == "Neg":
+                    elif st in ("Neg", "Negated"):
                         neg_pin = sub.attrib.get("Pin") or sub.attrib.get("Name") or sub.attrib.get("PinName") or ""
                         connections.append({"kind": "Neg", "pin": neg_pin})
                         wire_neg = True
@@ -790,10 +790,19 @@ def render_markdown_report(data: dict[str, Any]) -> str:
             if el["instance"]:
                 label += f" (`{el['instance']}`)"
             if el.get("negated"):
-                label += " [NEG]"
+                if el["name"] == "Contact":
+                    label = "**NC**"
+                elif el["name"] == "Coil":
+                    label = "**Coil (NEG)**"
+                else:
+                    label += " [NEG]"
             if el["pins"]:
-                pin_str = ", ".join(f"`{k}`=`{v}`" for k, v in el["pins"].items())
-                lines.append(f"- {label}: {pin_str}")
+                neg_pins_low = {p.lower() for p in (el.get("negated_pins") or [])}
+                pin_parts: list[str] = []
+                for k, v in el["pins"].items():
+                    val_disp = f"/{v}" if (k.lower() in neg_pins_low or (el.get("negated") and k.lower() == "operand")) else v
+                    pin_parts.append(f"`{k}`=`{val_disp}`")
+                lines.append(f"- {label}: " + ", ".join(pin_parts))
             else:
                 lines.append(f"- {label}")
         lines.append("")

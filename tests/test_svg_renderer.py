@@ -465,9 +465,69 @@ def test_mc_power_wired_enable_pin_routes_to_own_pin_row() -> None:
     for ln in root.findall(".//svg:line[@class='wire']", ns):
         x1, y1 = float(ln.attrib["x1"]), float(ln.attrib["y1"])
         x2, y2 = float(ln.attrib["x2"]), float(ln.attrib["y2"])
+        if abs(y1 - y2) < 0.5 and abs(y1 - contact_gap_x) >= 0.0:
+            pass
         if abs(y1 - y2) < 0.5 and abs(y1 - contact_y) < 2.0:
             lo_x, hi_x = min(x1, x2), max(x1, x2)
             assert not (lo_x < contact_gap_x - 2.0 and hi_x > contact_gap_x + 2.0)
+
+
+def test_svg_renders_nc_contact_negated_coil_and_negated_box_pin() -> None:
+    """Regression: <Negated Name='operand'/> renders slash on Contact/Coil and dot on negated box pin."""
+    raw = b"""
+<IdentXmlPart>
+  <GlobalAccess>
+    <ID RID="1" N="M_Stop" S="Global"><CS><C NID="9" UID="1"/></CS></ID>
+    <TD T="Elementary:BOOL"/>
+  </GlobalAccess>
+  <GlobalAccess>
+    <ID RID="2" N="M_Fault" S="Global"><CS><C NID="9" UID="2"/></CS></ID>
+    <TD T="Elementary:BOOL"/>
+  </GlobalAccess>
+  <GlobalAccess>
+    <ID RID="3" N="CondIn" S="Global"><CS><C NID="9" UID="3"/></CS></ID>
+    <TD T="Elementary:BOOL"/>
+  </GlobalAccess>
+</IdentXmlPart>
+<FlgNet Lang="LAD">
+  <Parts>
+    <ORef UId="1" RefId="1"/>
+    <ORef UId="2" RefId="2"/>
+    <ORef UId="3" RefId="3"/>
+    <Part UId="10" Name="Contact"><Negated Name="operand"/></Part>
+    <Part UId="11" Name="Move"><Negated Name="in"/></Part>
+    <Part UId="12" Name="Coil"><Negated Name="operand"/></Part>
+  </Parts>
+  <Wires>
+    <Wire UId="20"><Powerrail/><PCon UId="10" PinName="in"/></Wire>
+    <Wire UId="21"><OCon UId="1"/><PCon UId="10" PinName="operand"/></Wire>
+    <Wire UId="22"><PCon UId="10" PinName="out"/><PCon UId="11" PinName="en"/></Wire>
+    <Wire UId="23"><OCon UId="3"/><PCon UId="11" PinName="in"/></Wire>
+    <Wire UId="24"><PCon UId="11" PinName="eno"/><PCon UId="12" PinName="in"/></Wire>
+    <Wire UId="25"><OCon UId="2"/><PCon UId="12" PinName="operand"/></Wire>
+  </Wires>
+</FlgNet>
+"""
+    by_rid, _ = parse_ident_xml_parts([("SYNTH", raw)])
+    networks, _, _ = parse_flgnets([("SYNTH", raw)], by_rid)
+    svg = render_network_svg(networks[0], theme="light")
+    root = ET.fromstring(svg)
+    ns = {"svg": "http://www.w3.org/2000/svg"}
+
+    # Diagonal slash lines on NC contact and negated coil (x1 != x2 and y1 != y2)
+    slashes = [
+        ln
+        for ln in root.findall(".//svg:line[@class='sym']", ns)
+        if abs(float(ln.attrib["x1"]) - float(ln.attrib["x2"])) > 5.0
+        and abs(float(ln.attrib["y1"]) - float(ln.attrib["y2"])) > 5.0
+    ]
+    assert len(slashes) == 2
+
+    # Inversion dot on negated box pin
+    dots = root.findall(".//svg:circle[@class='neg-dot']", ns)
+    assert len(dots) == 1
+    assert dots[0].attrib["r"] == "3.5"
+
 
 
 

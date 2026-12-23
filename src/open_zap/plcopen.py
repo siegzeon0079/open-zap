@@ -139,7 +139,8 @@ def _classify_element(el: dict[str, Any]) -> str:
 
 def _contact_attrs(el: dict[str, Any]) -> dict[str, str]:
     name = (el.get("name") or "").strip().lower()
-    negated = bool(el.get("negated")) or ("operand" in el.get("negated_pins", [])) or ("in" in el.get("negated_pins", []))
+    neg_pins = {p.strip().lower() for p in (el.get("negated_pins") or [])}
+    negated = bool(el.get("negated")) or ("operand" in neg_pins) or ("in" in neg_pins)
     if name == "nccontact" or name == "nc_contact":
         negated = True
     attrs: dict[str, str] = {"negated": "true" if negated else "false"}
@@ -152,7 +153,8 @@ def _contact_attrs(el: dict[str, Any]) -> dict[str, str]:
 
 def _coil_attrs(el: dict[str, Any]) -> dict[str, str]:
     name = (el.get("name") or "").strip().lower()
-    negated = bool(el.get("negated")) or ("operand" in el.get("negated_pins", [])) or ("in" in el.get("negated_pins", []))
+    neg_pins = {p.strip().lower() for p in (el.get("negated_pins") or [])}
+    negated = bool(el.get("negated")) or ("operand" in neg_pins) or ("in" in neg_pins)
     attrs: dict[str, str] = {"negated": "true" if negated else "false"}
     if name in ("scoil", "setcoil"):
         attrs["storage"] = "set"

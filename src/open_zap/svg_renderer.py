@@ -97,6 +97,7 @@ def _theme_css(theme: str) -> str:
                 "  .fn-box { fill: #ffffff; stroke: #0f766e; stroke-width: 1.8; }",
                 "  .fn-hdr { fill: #ccfbf1; stroke: #0f766e; stroke-width: 1.2; }",
                 "  .fn-def { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 11.5px; font-weight: bold; fill: #115e59; }",
+                "  .neg-dot { fill: #ffffff; stroke: #0f172a; stroke-width: 1.6; }",
             ]
         )
     if t == "dark":
@@ -126,6 +127,7 @@ def _theme_css(theme: str) -> str:
                 "  .fn-box { fill: #0f172a; stroke: #2dd4bf; stroke-width: 1.8; }",
                 "  .fn-hdr { fill: #115e59; stroke: #2dd4bf; stroke-width: 1.2; }",
                 "  .fn-def { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 11.5px; font-weight: bold; fill: #ccfbf1; }",
+                "  .neg-dot { fill: #0f172a; stroke: #f8fafc; stroke-width: 1.6; }",
             ]
         )
     raise ValueError(f"Unsupported SVG theme: {theme!r} (expected 'light' or 'dark')")
@@ -801,9 +803,16 @@ def _render_rung_svg(
         mid_x = x + w * 0.5
         y = n["in_y"]
 
+        neg_pins_low = {p.strip().lower() for p in (el.get("negated_pins") or [])}
+
         if kind == "contact":
             lbl = _primary_operand(el)
-            negated = bool(el.get("negated")) or name_low in ("nccontact", "nc_contact")
+            negated = (
+                bool(el.get("negated"))
+                or ("operand" in neg_pins_low)
+                or ("in" in neg_pins_low)
+                or name_low in ("nccontact", "nc_contact")
+            )
             bar_gap = 12.0
             parts.append(f'  <line class="wire" x1="{x:.1f}" y1="{y:.1f}" x2="{mid_x - bar_gap:.1f}" y2="{y:.1f}" />')
             parts.append(f'  <line class="wire" x1="{mid_x + bar_gap:.1f}" y1="{y:.1f}" x2="{x + w:.1f}" y2="{y:.1f}" />')
@@ -820,7 +829,11 @@ def _render_rung_svg(
 
         elif kind == "coil":
             lbl = _primary_operand(el)
-            negated = bool(el.get("negated"))
+            negated = (
+                bool(el.get("negated"))
+                or ("operand" in neg_pins_low)
+                or ("in" in neg_pins_low)
+            )
             arc_r = 12.0
             parts.append(f'  <line class="wire" x1="{x:.1f}" y1="{y:.1f}" x2="{mid_x - arc_r - 2:.1f}" y2="{y:.1f}" />')
             parts.append(f'  <line class="wire" x1="{mid_x + arc_r + 2:.1f}" y1="{y:.1f}" x2="{x + w:.1f}" y2="{y:.1f}" />')
@@ -867,6 +880,8 @@ def _render_rung_svg(
             for i, (pin_name, pin_var) in enumerate(n["in_pins"]):
                 py = box_y + _FB_HEADER_H + (i + 0.5) * _PIN_ROW_H
                 parts.append(f'  <line class="wire" x1="{x - 10:.1f}" y1="{py:.1f}" x2="{x:.1f}" y2="{py:.1f}" />')
+                if pin_name.strip().lower() in neg_pins_low:
+                    parts.append(f'  <circle class="neg-dot" cx="{x - 3.5:.1f}" cy="{py:.1f}" r="3.5" />')
                 parts.append(f'  <text class="pin-lbl" x="{x + 6:.1f}" y="{py + 3.5:.1f}">{_esc(pin_name)}</text>')
                 if pin_var:
                     parts.append(
@@ -876,6 +891,8 @@ def _render_rung_svg(
             for i, (pin_name, pin_var) in enumerate(n["out_pins"]):
                 py = box_y + _FB_HEADER_H + (i + 0.5) * _PIN_ROW_H
                 parts.append(f'  <line class="wire" x1="{x + w:.1f}" y1="{py:.1f}" x2="{x + w + 10:.1f}" y2="{py:.1f}" />')
+                if pin_name.strip().lower() in neg_pins_low:
+                    parts.append(f'  <circle class="neg-dot" cx="{x + w + 3.5:.1f}" cy="{py:.1f}" r="3.5" />')
                 parts.append(
                     f'  <text class="pin-lbl" x="{x + w - 6:.1f}" y="{py + 3.5:.1f}" text-anchor="end">{_esc(pin_name)}</text>'
                 )
