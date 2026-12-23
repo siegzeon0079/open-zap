@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "open-zap"
-version = "0.2.0"
-description = "Zero-dependency offline Siemens TIA Portal extractor and PLCopen TC6 XML 2.01 exporter"
+version = "0.3.0"
+description = "Zero-dependency offline Siemens TIA Portal & SimaticML inspector, LAD/SCL extractor, PLCopen TC6 XML 2.01 exporter, SVG renderer, linter, diff, cross-reference, and ISA-101 web UI"
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }

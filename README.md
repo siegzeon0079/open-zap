@@ -1,48 +1,99 @@
-# TIA Portal Inspection & Export Tools
+# open-zap
 
-Two complementary, read-only tools for inspecting Siemens TIA Portal projects.
+**English** | [Español](README.es.md)
 
-## 1. Offline Extractor (No TIA Portal Installed)
+[![CI](https://github.com/siegzeon0079/open-zap/actions/workflows/ci.yml/badge.svg)](https://github.com/siegzeon0079/open-zap/actions/workflows/ci.yml)
+[![Pages](https://github.com/siegzeon0079/open-zap/actions/workflows/pages.yml/badge.svg)](https://github.com/siegzeon0079/open-zap/actions/workflows/pages.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Python >=3.10](https://img.shields.io/badge/Python-%3E%3D3.10-blue.svg)](pyproject.toml)
+[![Dependencies: Zero](https://img.shields.io/badge/dependencies-zero-2563EB.svg)](pyproject.toml)
+[![Live Web App](https://img.shields.io/badge/Live%20Web%20App-Pyodide%20WASM-2563EB.svg)](https://siegzeon0079.github.io/open-zap/)
 
-- **Files:** `tia_offline_extract.py`, `run_offline_extract.bat`
-- **Requirements:** Python 3.10+ (standard library only, zero external packages). Works on Windows, Linux, and macOS.
-- **Supported Inputs:** `.zap15`–`.zap21` archives, `.zip` project archives, nested `.zip`-of-`.zap*` bundles, unzipped TIA project folders, `System/PEData.plf`, and **SimaticML / TIA Openness / VCI `.xml` files or folders** (both LAD `<FlgNet>` and SCL `<StructuredText>`).
-- **What It Extracts:**
-  - **100% Offline LAD (`<FlgNet>`) and SCL (`<SCLSource>`) Extraction:**
-    - Full LAD `<FlgNet>` networks with exact `(RID, UID, NID)` operand, DB/UDT path, literal, and `MC_*`/FB/FC call resolution (**TIA V14–V21**).
-    - Full SCL `<SCLSource>` XML token-tree reconstruction into verbatim Structured Control Language (`scl/block_XX.scl`), including comments, indentation, operators, keywords, symbols, and FB/FC call sites (**TIA V14–V21**).
-  - Full `<Wire>` topology preservation (Powerrail links, Part-to-Part `PCon -> PCon` links, negated contacts/pins, and `OCon -> PCon` operand bindings).
-  - Optional **PLCopen TC6 XML 2.01 (IEC 61131-10)** export (`plcopen.xml`) via `--plcopen` (`xmlns="http://www.plcopen.org/xml/tc6_0201"`).
-  - Optional **SVG Ladder renderer** (`svg/network_01.svg`, ..., plus combined `svg/ladder_all.svg`) via `--svg` (`--svg-theme light|dark`).
-  - Hardware MLFB order numbers (CPU, SINAMICS drives, motors, ET 200SP modules, HMI panels — **TIA V10.5–V21**).
-  - Technology Object inventory (`PositioningAxis`, `PID_Compact`, `High_Speed_Counter`, etc.).
-  - WinCC HMI screen & widget inventory and watch-table tag addresses.
-- **Install (editable / CLI):**
-  ```bash
-  pip install -e .
-  ```
-- **Usage:**
-  - Windows: drop archives next to `run_offline_extract.bat` and double-click (or drag-and-drop files onto it).
-  - CLI (`open-zap` or `python -m open_zap` or `python tia_offline_extract.py`):
-    - `open-zap project.zap18 --out ./offline_exports --plcopen --svg`
-    - `python -m open_zap project.zap18 --out ./offline_exports --plcopen --svg --svg-theme dark`
-    - `python tia_offline_extract.py project.zap18 --out ./offline_exports`
-  - Flags:
-    - `--plcopen`: write `plcopen.xml` (IEC 61131-10 / PLCopen TC6 XML 2.01) inside each project's output folder.
-    - `--svg`: write `svg/network_XX.svg` and combined `svg/ladder_all.svg` inside each project's output folder.
-    - `--svg-theme {light,dark}`: select light (default) or dark SVG palette.
-    - `--lint`: run static PLC lint rules (`OZ001`–`OZ005`) and write `lint_report.txt`.
-    - `--xref`: build a Read/Write tag cross-reference and write `xref.md` and `xref.json`.
-    - `--html`: generate a self-contained ISA-101 interactive HTML dossier (`dossier.html`) with inline SVG ladder diagrams, cross-highlighting, xref, lint, hardware/TOs, Sysmac migration, and PLCopen XML.
-    - `--sysmac`: generate a Sysmac Studio (Omron NJ/NX) migration pack (`sysmac/sysmac_program.st`, `local_variables.csv`, `global_variables.csv`, `sysmac_ladder_guide.md`, `migration_checklist.md`).
-    - `--json`: print JSON summary to stdout.
-    - `--no-write`: inspect only without writing output files.
-  - Semantic Diff, Static Linter, Tag Cross-Reference, Browser UI, & Sysmac Migration:
-    - `open-zap diff <old_archive> <new_archive> [--json] [--output diff.md] [--exit-code]`
-    - `open-zap lint <archive> [--json] [--strict]`
-    - `open-zap xref <archive> [--symbol <query>] [--json] [--output xref.md]`
-    - `open-zap ui [archive] [--port <port>] [--no-browser]`
-    - `open-zap sysmac <archive> [--output ./sysmac_migration]`
+Zero-dependency, offline Siemens TIA Portal & SimaticML project inspector, LAD/SCL extractor, PLCopen TC6 XML 2.01 exporter, IEC SVG ladder renderer, static PLC linter (`OZ001`–`OZ005` + SARIF 2.1.0), tag cross-reference engine, semantic diff tool, Omron Sysmac Studio migration generator, and ISA-101 interactive HTML dossier.
+
+> **Live Browser Demo (Zero Uploads):** Try **`open-zap`** instantly at **[https://siegzeon0079.github.io/open-zap/](https://siegzeon0079.github.io/open-zap/)** — includes pre-built LAD & SCL demos plus a 100% client-side WebAssembly (Pyodide) inspector. Your `.zap*`, `.zip`, and `.xml` files **never leave your device**.
+
+---
+
+## Screenshots & Visual Preview
+
+| ISA-101 LAD Dossier (`servo_station.html`) | Mixed LAD + SCL Dossier (`conveyor_scl_lad.html`) |
+| --- | --- |
+| ![ISA-101 LAD Dossier](docs/assets/isa101_web_ui.png) | ![ISA-101 Mixed LAD and SCL Dossier](docs/assets/isa101_scl_dossier.png) |
+
+**Standalone IEC SVG Ladder Rendering (`examples/3_servos/ladder_all.svg`):**
+
+![3-Servo Ladder SVG Example](examples/3_servos/ladder_all.svg)
+
+---
+
+## Supported Formats & Scope
+
+- **Inputs:**
+  - `.zap15`–`.zap21` TIA Portal archives
+  - `.zip` project archives and nested `.zip`-of-`.zap*` bundles
+  - Unzipped TIA Portal project folders (containing `*.ap*` and `System/PEData.plf`)
+  - Direct `System/PEData.plf` files
+  - **SimaticML / TIA Openness / VCI `.xml`** files and folders (both LAD `<FlgNet>` and SCL `<StructuredText>`)
+- **Scope:**
+  - Strictly **Siemens TIA Portal** (LAD `<FlgNet>` and SCL `<SCLSource>` logic: **V14–V21**; hardware MLFB order numbers: **V10.5–V21**).
+  - Legacy S7-200 STEP 7-Micro/WIN `.mwp` files are **out of scope**.
+
+---
+
+## Features
+
+- **100% Offline LAD (`<FlgNet>`) & SCL (`<SCLSource>`) Extraction:** Reconstructs LAD networks with full `<Wire>` topology and `(RID, UID, NID)` operand resolution, plus verbatim SCL source blocks (`scl/block_XX.scl`) with comments, indentation, operators, keywords, symbols, and call sites.
+- **SimaticML / VCI XML Ingestion:** Load single `.xml` block exports or entire directories of TIA Openness / VCI exports through the exact same pipeline.
+- **Native IEC SVG Ladder Renderer (`--svg`):** Crisp light and dark palettes (`svg/network_XX.svg` and combined `svg/ladder_all.svg`).
+- **PLCopen TC6 XML 2.01 Export (`--plcopen`):** IEC 61131-10 export (`plcopen.xml`) including both LAD POUs and SCL `<ST>` POUs.
+- **Tag Cross-Reference (`xref` / `--xref`):** Read/Write tracking across contacts, coils, `Move`, `SEL`, FB/FC pins, and instance call sites; classifies `internal`, `write_only` (outputs / dead coils), and `read_only` (inputs / HMI / DB).
+- **Semantic Diff (`open-zap diff`):** Compares hardware MLFBs, Technology Objects, HMI screens, LAD networks (negation flips, pin changes, instance changes), and SCL blocks (unified diff).
+- **Static PLC Linter (`open-zap lint` / `--lint`):** Detects `OZ001`–`OZ005` with text, JSON, and **SARIF 2.1.0** output for GitHub Code Scanning.
+- **Omron Sysmac Studio Migration Pack (`open-zap sysmac` / `--sysmac`):** Generates `sysmac_program.st`, `local_variables.csv`, `global_variables.csv`, `sysmac_ladder_guide.md`, and `migration_checklist.md`.
+- **ISA-101 Interactive HTML Dossier (`--html`) & Localhost Browser UI (`open-zap ui`):** Self-contained single-file HTML viewer (zero external URLs) with Ladder, SCL Blocks, Cross-Reference, Lint, Hardware & TOs, Sysmac Migration, and PLCopen XML tabs, plus a `127.0.0.1` drag-and-drop web shell.
+- **Hardware, Technology Objects & HMI Inventory:** Extracts MLFB order numbers, TO types/instances (`PositioningAxis`, `PID_Compact`, etc.), watch-table tag addresses, and WinCC HMI screens/widgets.
+
+---
+
+## Quickstart & Installation
+
+Requires **Python 3.10+** (standard library only — zero external runtime dependencies). Works on Windows, Linux, and macOS.
+
+```bash
+# Editable install (exposes `open-zap` CLI)
+pip install -e .
+
+# Or run directly without installing
+python -m open_zap --help
+```
+
+### Common CLI Commands
+
+```bash
+# Full offline extraction with PLCopen XML, SVG, HTML dossier, XRef, Lint, and Sysmac pack
+open-zap project.zap18 --out ./offline_exports --plcopen --svg --html --xref --lint --sysmac
+
+# SimaticML / TIA Openness / VCI XML file or folder
+open-zap ./openness_export_dir --out ./offline_exports --svg --html --xref
+
+# Tag Cross-Reference (Markdown, filtered, or JSON)
+open-zap xref project.zap18 --symbol Axis --output xref.md
+open-zap xref project.zap18 --json
+
+# Semantic Diff between two revisions (exit code 1 on changes)
+open-zap diff v1.zap18 v2.zap18 --output diff.md --exit-code
+
+# Static PLC Lint (text, JSON, or SARIF 2.1.0)
+open-zap lint project.zap18 --strict
+open-zap lint project.zap18 --format sarif -o open-zap.sarif
+
+# Sysmac Studio (Omron NJ/NX) migration pack
+open-zap sysmac project.zap18 --output ./sysmac_migration
+
+# Localhost ISA-101 drag-and-drop browser UI
+open-zap ui project.zap18 --port 8765
+```
 
 ### Static PLC Lint Rules (`OZ001`–`OZ005`)
 
@@ -53,17 +104,50 @@ Two complementary, read-only tools for inspecting Siemens TIA Portal projects.
 | `OZ003` | `WARNING` | Unguarded motion command (`MC_MOVE*`, `MC_HOME`) with missing or constant `TRUE`/`1` `Execute`. |
 | `OZ004` | `WARNING` | Duplicate FB instance DB name reused across 2+ FB call sites. |
 | `OZ005` | `INFO` | Unresolved symbol reference (`Ref#...`) remaining in any contact, coil, or pin operand. |
-- **Curated Examples:**
-  - [`examples/1_servo/`](examples/1_servo/) — [`ladder_all.svg`](examples/1_servo/ladder_all.svg), [`plcopen.xml`](examples/1_servo/plcopen.xml), [`report.md`](examples/1_servo/report.md)
-  - [`examples/3_servos/`](examples/3_servos/) — [`ladder_all.svg`](examples/3_servos/ladder_all.svg), [`plcopen.xml`](examples/3_servos/plcopen.xml), [`report.md`](examples/3_servos/report.md)
 
-## 2. Online TIA Portal V18 Openness USB Exporter (Full SimaticML)
+### GitHub Actions Code Scanning (SARIF 2.1.0)
 
-- **Files:** `tia_v18_inspect_export.ps1`, `run_tia_export.bat`
-- **Requirements:** Windows PC with TIA Portal V18 + TIA Portal Openness V18 installed, Windows PowerShell 5.1 (`powershell.exe`), and the current user in Windows group `Siemens TIA Openness`.
-- **Use When You Need:** Complete SimaticML XML for SCL source blocks, full Technology Object parameter values, and WinCC Comfort/Advanced HMI screen events & animations.
-- **Usage:**
-  - Drop `.zap18` archives or unarchived TIA V18 project folders (`<folder>\*.ap18`) onto the USB drive next to `run_tia_export.bat` and double-click.
-  - Approve the TIA Portal Openness firewall prompt if shown.
-  - Outputs appear under `exports\<project>\` with `summary.txt`, `export.log`, PLC XMLs (`blocks/`, `tags/`, `udts/`, `tech_objects/`), and WinCC HMI XMLs (`screens/`, `hmi_tags/`, `connections/`, `vb_scripts/`, `text_lists/`).
-  - Never saves or modifies source projects, and never downloads to a PLC or HMI.
+```yaml
+- name: Run open-zap PLC linter
+  run: open-zap lint path/to/project.zap18 --format sarif -o open-zap.sarif
+  continue-on-error: true
+
+- name: Upload SARIF to GitHub Code Scanning
+  uses: github/codeql-action/upload-sarif@v3
+  with:
+    sarif_file: open-zap.sarif
+```
+
+---
+
+## Curated Examples
+
+- [`examples/1_servo/`](examples/1_servo/) — [`ladder_all.svg`](examples/1_servo/ladder_all.svg), [`plcopen.xml`](examples/1_servo/plcopen.xml), [`report.md`](examples/1_servo/report.md)
+- [`examples/3_servos/`](examples/3_servos/) — [`ladder_all.svg`](examples/3_servos/ladder_all.svg), [`plcopen.xml`](examples/3_servos/plcopen.xml), [`report.md`](examples/3_servos/report.md)
+
+---
+
+## Optional Online Windows TIA V18 Openness USB Exporter
+
+For full SimaticML XML exports directly from an installed copy of TIA Portal V18 (read-only; never modifies or downloads to a PLC/HMI), this repository also includes [`tia_v18_inspect_export.ps1`](tia_v18_inspect_export.ps1) and [`run_tia_export.bat`](run_tia_export.bat).
+
+- Requires Windows PowerShell 5.1, TIA Portal V18 + Openness V18, and membership in the `Siemens TIA Openness` Windows group.
+- Drop `.zap18` archives or `<folder>\*.ap18` folders next to `run_tia_export.bat` and double-click.
+
+---
+
+## Disclaimers & Legal Notice
+
+### Trademark & Non-Affiliation Disclaimer
+
+`open-zap` is an independent, clean-room open-source project and is **not affiliated with, endorsed by, or sponsored by Siemens AG or OMRON Corporation**.
+
+Siemens, SIMATIC, STEP 7, TIA Portal, and SINAMICS are trademarks of Siemens AG. OMRON and Sysmac Studio are trademarks of OMRON Corporation. PLCopen is a trademark of PLCopen.
+
+### Engineering & Industrial Safety Disclaimer
+
+`open-zap` is a read-only offline inspection, documentation, linting, and migration-assistance tool provided **"as is"** under the [MIT License](LICENSE). Any exported PLCopen XML, Omron Sysmac Studio ST/CSV/ladder migration guides, or lint/cross-reference outputs **must be thoroughly reviewed, compiled, simulated, and safety-validated by a qualified controls engineer** before downloading to or commissioning on live industrial machinery.
+
+### Privacy & Clean-Room Note
+
+`open-zap` contains zero telemetry, zero external Python runtime dependencies, and no vendor binaries or DLLs. When using the GitHub Pages web app, all archive parsing runs 100% locally in your browser via WebAssembly (Pyodide).
