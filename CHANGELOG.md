@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- **GRAPH SVG Unescaping & TIA Step/Transition Numbering (`Z5.7`):**
+  - Unescaped `<\/` back to `</` in `html_dossier.py` `.copy-svg-btn` and `.dl-btn` handlers when reading from `<script type="text/plain">` targets so downloaded/copied GRAPH SVGs remain valid XML.
+  - Added `_resolve_graph_item_number()` in `graph.py` to derive TIA `Step` and `Transition` numbers from `Number`, `No`, or `UId` offsets (`100000` / `200000`) in both `parse_graph_structure_xml()` and `parse_simaticml_graph_xml()`, fixing disconnected SVG layouts and `CASE` transition targets in `sysmac_migration.py`.
 - **GRAPH Internal Coil Filtering & Clean Sysmac ST (`Z5.6`):**
   - Tagged `<FlgNet>` networks containing `TrCoil`, `SvCoil`, or `IlCoil` with `"is_graph_internal": True` in `extractor.py` and `simaticml.py` (while keeping `"is_graph_transition": True` for `TrCoil` and retaining all networks in `data["networks"]` for `xref.py`).
   - Added `is_graph_internal_network()` and native IEC coil glyphs for `SvCoil` (`---( V )---`) and `IlCoil` (`---( C )---`) in `svg_renderer.py`; excluded all GRAPH internals from pure LAD SVGs (`network_XX.svg`, `ladder_all.svg`), `html_dossier.py`, and `web_ui.py` (also skipping empty networks in Ladder counts/cards).

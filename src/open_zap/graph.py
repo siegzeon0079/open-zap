@@ -720,6 +720,20 @@ def _extract_flgnet_ref_id(raw_xml: str) -> str:
     return m.group(1) if m else ""
 
 
+def _resolve_graph_item_number(el: ET.Element, uid: str, idx: int, uid_base: int) -> int:
+    """Resolve TIA GRAPH Step/Transition number from Number, No, or UId offset."""
+    for attr in ("Number", "No"):
+        raw = str(el.attrib.get(attr) or "").strip()
+        if raw.isdigit() and int(raw) > 0:
+            return int(raw)
+    uid_clean = (uid or "").strip()
+    if uid_clean.isdigit():
+        uid_val = int(uid_clean)
+        if uid_base <= uid_val < uid_base + 100000:
+            return uid_val - uid_base
+    return idx
+
+
 def parse_graph_structure_xml(
     raw_xml: bytes | str,
     *,
@@ -763,7 +777,7 @@ def parse_graph_structure_xml(
                     continue
                 uid = str(st.attrib.get("UId") or "")
                 rid = str(st.attrib.get("RefId") or "")
-                no = int(st.attrib["Number"]) if str(st.attrib.get("Number") or "").isdigit() else idx
+                no = _resolve_graph_item_number(st, uid, idx, 100000)
                 raw_steps.append((no, uid, rid, _is_truthy(st.attrib.get("Init"))))
         elif tag == "Transitions":
             for idx, tr in enumerate(ch, 1):
@@ -771,7 +785,7 @@ def parse_graph_structure_xml(
                     continue
                 uid = str(tr.attrib.get("UId") or "")
                 rid = str(tr.attrib.get("RefId") or "")
-                no = int(tr.attrib["Number"]) if str(tr.attrib.get("Number") or "").isdigit() else idx
+                no = _resolve_graph_item_number(tr, uid, idx, 200000)
                 raw_trans.append((no, uid, rid))
         elif tag == "Branches":
             for idx, br in enumerate(ch, 1):
@@ -1012,7 +1026,8 @@ def parse_simaticml_graph(
             for idx, st in enumerate(ch, 1):
                 if _local_tag(st.tag) != "Step":
                     continue
-                no = int(st.attrib["Number"]) if str(st.attrib.get("Number") or "").isdigit() else idx
+                uid = str(st.attrib.get("UId") or "")
+                no = _resolve_graph_item_number(st, uid, idx, 100000)
                 sname = str(st.attrib.get("Name") or f"S{no}")
                 is_init = _is_truthy(st.attrib.get("Init"))
                 actions: list[GraphAction] = []
@@ -1032,7 +1047,7 @@ def parse_simaticml_graph(
                 steps.append(
                     GraphStep(
                         number=no,
-                        uid=str(st.attrib.get("UId") or ""),
+                        uid=uid,
                         ref_id=str(st.attrib.get("RefId") or ""),
                         name=sname,
                         init=is_init,
@@ -1043,7 +1058,8 @@ def parse_simaticml_graph(
             for idx, tr in enumerate(ch, 1):
                 if _local_tag(tr.tag) != "Transition":
                     continue
-                no = int(tr.attrib["Number"]) if str(tr.attrib.get("Number") or "").isdigit() else idx
+                uid = str(tr.attrib.get("UId") or "")
+                no = _resolve_graph_item_number(tr, uid, idx, 200000)
                 tname = str(tr.attrib.get("Name") or f"T{no}")
                 cond = ""
                 ops: list[str] = []

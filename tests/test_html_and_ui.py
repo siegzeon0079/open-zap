@@ -226,3 +226,18 @@ def test_web_ui_server_inspect_and_download(tmp_path: Path) -> None:
         server.shutdown()
         server.server_close()
         thread.join(timeout=5)
+
+
+def test_dossier_js_unescapes_svg_script_targets() -> None:
+    """Copy SVG and Download handlers must unescape <\\/ back to </ for <script> targets."""
+    proj = {
+        "project_name": "SvgUnescapeTest",
+        "metadata": {"tia_version": "V18"},
+        "networks": [],
+        "graph_blocks": [],
+        "scl_blocks": [],
+    }
+    doc = render_html_dossier(proj)
+    assert "target.tagName === 'SCRIPT'" in doc
+    assert r"target.textContent.replace(/<\\\//g, '</')" in doc
+

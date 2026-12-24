@@ -321,3 +321,36 @@ def test_plcopen_sfc_export_for_graph_blocks() -> None:
     assert jump_el.attrib.get("targetName") == "Idle"
     assert "Start AND Ok" in xml_text
     assert "ReadyLamp" in xml_text
+
+
+def test_graph_item_number_from_uid_offset_and_connected_svg() -> None:
+    """TIA GraphStructure Step/Transition without Number derive IDs from UId (100000 / 200000 base)."""
+    from open_zap.graph import parse_graph_structure_xml
+
+    raw_xml = """<GraphStructure>
+  <Sequence>
+    <Steps>
+      <Step UId="100036" RefId="1" Init="true" />
+      <Step UId="100027" RefId="2" />
+    </Steps>
+    <Transitions>
+      <Transition UId="200039" RefId="3" />
+    </Transitions>
+    <Branches />
+    <Structure>
+      <Connection><Step No="36" Out="S" /><Transition No="39" In="T" /></Connection>
+      <Connection><Transition No="39" Out="T" /><Step No="27" In="S" /></Connection>
+    </Structure>
+  </Sequence>
+</GraphStructure>"""
+    seq = parse_graph_structure_xml(raw_xml, name="UidOffsetSeq")
+    assert seq is not None
+    assert [s.number for s in seq.steps] == [36, 27]
+    assert [t.number for t in seq.transitions] == [39]
+
+    svg = seq.to_svg()
+    assert svg.count('class="oz-g-step"') + svg.count('class="oz-g-step-init"') == 2
+    assert "S36" in svg
+    assert "S27" in svg
+    assert "T39" in svg
+

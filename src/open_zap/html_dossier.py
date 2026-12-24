@@ -1055,8 +1055,11 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
     btn.addEventListener('click', async () => {{
       const target = document.getElementById(btn.dataset.copySvg);
       if (!target) return;
+      const rawText = target.tagName === 'SCRIPT'
+        ? target.textContent.replace(/<\\\\\\//g, '</')
+        : target.textContent;
       try {{
-        await navigator.clipboard.writeText(target.textContent);
+        await navigator.clipboard.writeText(rawText);
         const dict = I18N[currentLang] || I18N.en;
         btn.textContent = dict.copied;
         setTimeout(() => btn.textContent = (I18N[currentLang] || I18N.en).copy_svg, 1200);
@@ -1068,7 +1071,10 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
     btn.addEventListener('click', () => {{
       const target = document.getElementById(btn.dataset.dlTarget);
       if (!target) return;
-      const blob = new Blob([target.textContent], {{ type: btn.dataset.dlMime || 'text/plain;charset=utf-8' }});
+      const rawText = target.tagName === 'SCRIPT'
+        ? target.textContent.replace(/<\\\\\\//g, '</')
+        : target.textContent;
+      const blob = new Blob([rawText], {{ type: btn.dataset.dlMime || 'text/plain;charset=utf-8' }});
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
