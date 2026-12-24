@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-24
+
 ### Fixed
 - **Python 3.11 f-string Compatibility & Pages Cache-Busting (`Z5.3.1`):**
   - Hoisted f-string expressions in `html_dossier.py` into local variables for Python 3.11 compatibility.
