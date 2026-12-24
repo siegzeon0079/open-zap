@@ -220,3 +220,81 @@ def test_fbd_dynamic_left_margin_and_multibranch_routing() -> None:
             assert len(pts) == 4
             mid_xs.add(round(pts[1][0], 1))
     assert len(mid_xs) >= 2
+
+
+def test_fbd_connected_component_banding_and_skip_column_routing() -> None:
+    nw = {
+        "index": 6,
+        "nid": "60",
+        "language": "FBD_CLASSIC",
+        "elements": [
+            # Band 1: skip-column wire Eq (Col 0) -> O (Col 2) bypassing A (Col 1)
+            {"uid": "1", "kind": "Part", "name": "Eq", "pins": {"in1": "Mode", "in2": "1"}, "negated_pins": []},
+            {"uid": "2", "kind": "Part", "name": "Eq", "pins": {"in1": "Step", "in2": "2"}, "negated_pins": []},
+            {"uid": "3", "kind": "Part", "name": "A", "pins": {"in2": "Enable"}, "negated_pins": []},
+            {"uid": "4", "kind": "Part", "name": "O", "pins": {}, "negated_pins": []},
+            {"uid": "5", "kind": "Part", "name": "Coil", "pins": {"operand": "Cmd_Out"}, "negated_pins": []},
+            # Band 2: independent 2-node chain (must stay inside Band 2 below separator)
+            {"uid": "10", "kind": "Part", "name": "A", "pins": {"in1": "In_A", "in2": "In_B"}, "negated_pins": []},
+            {"uid": "11", "kind": "Part", "name": "Coil", "pins": {"operand": "Band2_Coil"}, "negated_pins": []},
+            # Band 3: Add with both `out` operand AND chained `eno -> Move`
+            {"uid": "20", "kind": "Part", "name": "Add", "pins": {"in1": "ValA", "in2": "ValB", "out": "Sum_Val"}, "negated_pins": []},
+            {"uid": "21", "kind": "Part", "name": "Move", "pins": {"in": "Sum_Val", "out1": "Dst_Val"}, "negated_pins": []},
+        ],
+        "wires": [
+            {
+                "powerrail": False,
+                "pcon_links": [
+                    {"from_uid": "2", "from_pin": "out", "to_uid": "3", "to_pin": "in1"},
+                    {"from_uid": "3", "from_pin": "out", "to_uid": "4", "to_pin": "in2"},
+                    {"from_uid": "1", "from_pin": "out", "to_uid": "4", "to_pin": "in1"},  # skip-column Col 0 -> Col 2
+                    {"from_uid": "4", "from_pin": "out", "to_uid": "5", "to_pin": "in"},
+                    {"from_uid": "10", "from_pin": "out", "to_uid": "11", "to_pin": "in"},
+                    {"from_uid": "20", "from_pin": "eno", "to_uid": "21", "to_pin": "en"},
+                ],
+            }
+        ],
+    }
+
+    svg = render_fbd_network_svg(nw)
+    root = ET.fromstring(svg)
+    assert root.tag.endswith("svg")
+
+    # 3 components -> 2 horizontal dashed band separators
+    seps = [
+        float(el.attrib["y1"])
+        for el in root.iter()
+        if el.tag.endswith("}line") and el.attrib.get("stroke-dasharray") == "5,5"
+    ]
+    assert len(seps) == 2
+
+    # Band 2 coil label stays below separator 1 (not jumped back to Row 0)
+    text_y = {
+        (el.text or "").strip(): float(el.attrib["y"])
+        for el in root.iter()
+        if el.tag.endswith("}text") and "y" in el.attrib
+    }
+    assert text_y["Band2_Coil"] > seps[0]
+    assert text_y["Sum_Val"] > seps[1]
+
+    # Skip-column wire has 6 points (bottom detour corridor)
+    six_pt_polys = [
+        el for el in root.iter()
+        if el.tag.endswith("}polyline") and len(el.attrib["points"].split()) == 6
+    ]
+    assert len(six_pt_polys) == 1
+
+    # Add `eno` wire Y and `Sum_Val` out operand label Y are distinct
+    add_eno_wire_ys = [
+        float(el.attrib["points"].split()[0].split(",")[1])
+        for el in root.iter()
+        if el.tag.endswith("}polyline")
+        and float(el.attrib["points"].split()[0].split(",")[1]) > seps[1]
+    ]
+    assert len(add_eno_wire_ys) == 1
+    assert abs(add_eno_wire_ys[0] - (text_y["Sum_Val"] - 4.0)) >= 20.0
+
+    # No negative text coordinates
+    for el in root.iter():
+        if el.tag.endswith("}text") and "x" in el.attrib:
+            assert float(el.attrib["x"]) >= 0.0
