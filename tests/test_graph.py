@@ -354,3 +354,35 @@ def test_graph_item_number_from_uid_offset_and_connected_svg() -> None:
     assert "S27" in svg
     assert "T39" in svg
 
+
+def test_graph_svg_emits_explicit_numeric_width_and_height() -> None:
+    import xml.etree.ElementTree as ET
+
+    raw_xml = """<GraphStructure>
+  <Sequence>
+    <Steps>
+      <Step Number="1" Init="true" />
+      <Step Number="2" />
+    </Steps>
+    <Transitions>
+      <Transition Number="1" />
+    </Transitions>
+    <Branches />
+    <Structure>
+      <Connection><Step No="1" Out="S" /><Transition No="1" In="T" /></Connection>
+      <Connection><Transition No="1" Out="T" /><Step No="2" In="S" /></Connection>
+    </Structure>
+  </Sequence>
+</GraphStructure>"""
+    seq = parse_graph_structure_xml(raw_xml, name="NumericSizeSeq")
+    assert seq is not None
+    svg = seq.to_svg()
+    assert 'width="100%"' not in svg
+    root = ET.fromstring(svg)
+    vb_parts = root.attrib["viewBox"].split()
+    assert len(vb_parts) == 4
+    assert root.attrib["width"].isdigit()
+    assert root.attrib["height"].isdigit()
+    assert root.attrib["width"] == vb_parts[2]
+    assert root.attrib["height"] == vb_parts[3]
+

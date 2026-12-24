@@ -485,7 +485,8 @@ class GraphSequence:
         esc = html.escape
         parts: list[str] = [
             f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" '
-            f'width="100%" class="oz-graph-svg" role="img" aria-label="{esc(self.name)}">',
+            f'width="{width}" height="{height}" style="max-width:100%;height:auto" '
+            f'class="oz-graph-svg" role="img" aria-label="{esc(self.name)}">',
             "<defs>",
             '<marker id="oz-arr" viewBox="0 0 10 10" refX="8" refY="5" '
             'markerWidth="6" markerHeight="6" orient="auto-start-reverse">'
