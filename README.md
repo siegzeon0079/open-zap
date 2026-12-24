@@ -9,9 +9,9 @@
 [![Dependencies: Zero](https://img.shields.io/badge/dependencies-zero-2563EB.svg)](pyproject.toml)
 [![Live Web App](https://img.shields.io/badge/Live%20Web%20App-Pyodide%20WASM-2563EB.svg)](https://siegzeon0079.github.io/open-zap/)
 
-Zero-dependency, offline Siemens TIA Portal & SimaticML project inspector, LAD/SCL extractor, PLCopen TC6 XML 2.01 exporter, IEC SVG ladder renderer, static PLC linter (`OZ001`–`OZ008` + SARIF 2.1.0), tag cross-reference engine, semantic diff tool, Omron Sysmac Studio migration generator, and ISA-101 interactive HTML dossier.
+Zero-dependency, offline Siemens TIA Portal & SimaticML project inspector, LAD/SCL/GRAPH SFC extractor, PLCopen TC6 XML 2.01 exporter, IEC SVG ladder renderer, static PLC linter (`OZ001`–`OZ008` + SARIF 2.1.0), tag cross-reference engine, semantic diff tool, Omron Sysmac Studio migration generator, and ISA-101 interactive HTML dossier.
 
-> **Live Browser Demo (Zero Uploads):** Try **`open-zap`** instantly at **[https://siegzeon0079.github.io/open-zap/](https://siegzeon0079.github.io/open-zap/)** — includes pre-built LAD & SCL demos plus a 100% client-side WebAssembly (Pyodide) inspector. Your `.zap*`, `.zip`, and `.xml` files **never leave your device**.
+> **Live Browser Demo (Zero Uploads):** Try **`open-zap`** instantly at **[https://siegzeon0079.github.io/open-zap/](https://siegzeon0079.github.io/open-zap/)** — includes pre-built LAD, SCL & GRAPH SFC demos plus a 100% client-side WebAssembly (Pyodide) inspector. Your `.zap*`, `.zip`, and `.xml` files **never leave your device**.
 
 ---
 
