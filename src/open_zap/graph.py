@@ -1,0 +1,1181 @@
+"""
+graph.py — Clean-room TIA Portal GRAPH (SFC) parser & ISA-101 SVG/Markdown renderer.
+
+Supports:
+  1. Offline PEData.plf <GraphStructure> XML blobs (BOM + NUL-padded), linking
+     step/transition names from IdentXmlPart and transition conditions from
+     <FlgNet RefId="..."> (TrCoil) networks.
+  2. SimaticML / TIA Openness <Graph> XML exports.
+"""
+
+from __future__ import annotations
+
+from collections import deque
+from dataclasses import dataclass, field
+import html
+import re
+from typing import Any
+import xml.etree.ElementTree as ET
+
+
+def _local_tag(tag: str) -> str:
+    return tag.split("}")[-1] if "}" in tag else tag
+
+
+def _is_truthy(val: str | None) -> bool:
+    return str(val or "").strip().lower() in ("true", "1", "yes")
+
+
+def _clean_xml_text(raw: bytes | str) -> str:
+    if isinstance(raw, bytes):
+        text = raw.decode("utf-8", errors="replace")
+    else:
+        text = raw
+    text = text.lstrip("\ufeff")
+    if "\x00" in text:
+        text = text.split("\x00", 1)[0]
+    last_gt = text.rfind(">")
+    if last_gt != -1:
+        text = text[: last_gt + 1]
+    return text.strip()
+
+
+def _parse_blob_offset(source: str) -> int | None:
+    m = re.search(r"BLOB@0x([0-9a-fA-F]+)", source or "")
+    if not m:
+        return None
+    try:
+        return int(m.group(1), 16)
+    except ValueError:
+        return None
+
+
+@dataclass
+class GraphAction:
+    qualifier: str = "N"
+    target: str = ""
+    event: str = ""
+    raw: str = ""
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "qualifier": self.qualifier,
+            "target": self.target,
+            "event": self.event,
+            "raw": self.raw,
+        }
+
+
+@dataclass
+class GraphStep:
+    number: int
+    uid: str = ""
+    ref_id: str = ""
+    name: str = ""
+    init: bool = False
+    actions: list[GraphAction] = field(default_factory=list)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "number": self.number,
+            "uid": self.uid,
+            "ref_id": self.ref_id,
+            "name": self.name,
+            "init": self.init,
+            "actions": [a.to_dict() for a in self.actions],
+        }
+
+
+@dataclass
+class GraphTransition:
+    number: int
+    uid: str = ""
+    ref_id: str = ""
+    name: str = ""
+    condition: str = ""
+    operands: list[str] = field(default_factory=list)
+    network_index: int | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "number": self.number,
+            "uid": self.uid,
+            "ref_id": self.ref_id,
+            "name": self.name,
+            "condition": self.condition,
+            "operands": list(self.operands),
+            "network_index": self.network_index,
+        }
+
+
+@dataclass
+class GraphBranch:
+    number: int
+    branch_type: str
+    cardinality: int = 2
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "number": self.number,
+            "type": self.branch_type,
+            "cardinality": self.cardinality,
+        }
+
+
+@dataclass
+class GraphConnection:
+    from_kind: str
+    from_no: int
+    from_port: str = ""
+    to_kind: str = ""
+    to_no: int = 0
+    to_port: str = ""
+    link_type: str = ""
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "from_kind": self.from_kind,
+            "from_no": self.from_no,
+            "from_port": self.from_port,
+            "to_kind": self.to_kind,
+            "to_no": self.to_no,
+            "to_port": self.to_port,
+            "link_type": self.link_type,
+        }
+
+
+_CMP_OPS: dict[str, str] = {
+    "Eq": "==",
+    "Ne": "<>",
+    "Gt": ">",
+    "Lt": "<",
+    "Ge": ">=",
+    "Le": "<=",
+}
+
+
+def synthesize_flgnet_condition(network: dict[str, Any]) -> tuple[str, list[str]]:
+    """
+    Synthesize a compact boolean condition string and unique operand list
+    from a parsed <FlgNet> network dict (elements + wires).
+    """
+    elements: list[dict[str, Any]] = list(network.get("elements") or [])
+    wires: list[dict[str, Any]] = list(network.get("wires") or [])
+    by_uid: dict[str, dict[str, Any]] = {
+        str(e.get("uid")): e for e in elements if e.get("uid") is not None
+    }
+
+    # Build incoming wire edges: target_uid -> list of (target_pin, source_kind, source_uid, source_pin)
+    incoming: dict[str, list[tuple[str, str, str | None, str | None]]] = {}
+    for w in wires:
+        for link in w.get("pcon_links") or []:
+            to_uid = str(link.get("to_uid") or "")
+            incoming.setdefault(to_uid, []).append(
+                (
+                    str(link.get("to_pin") or ""),
+                    "Part",
+                    str(link.get("from_uid") or ""),
+                    str(link.get("from_pin") or ""),
+                )
+            )
+        for link in w.get("powerrail_links") or []:
+            to_uid = str(link.get("to_uid") or "")
+            incoming.setdefault(to_uid, []).append(
+                (str(link.get("to_pin") or ""), "Powerrail", None, None)
+            )
+        if w.get("kind") == "PCon->PCon":
+            to_uid = str(w.get("to_uid") or "")
+            incoming.setdefault(to_uid, []).append(
+                (
+                    str(w.get("to_pin") or ""),
+                    "Part",
+                    str(w.get("from_uid") or ""),
+                    str(w.get("from_pin") or ""),
+                )
+            )
+        elif w.get("kind") == "Powerrail->PCon":
+            to_uid = str(w.get("to_uid") or "")
+            incoming.setdefault(to_uid, []).append(
+                (str(w.get("to_pin") or ""), "Powerrail", None, None)
+            )
+
+    memo: dict[str, str] = {}
+    visiting: set[str] = set()
+
+    def _expr_for_part(uid: str) -> str:
+        if uid in memo:
+            return memo[uid]
+        if uid in visiting:
+            return ""
+        visiting.add(uid)
+        el = by_uid.get(uid) or {}
+        name = str(el.get("name") or "")
+        pins: dict[str, str] = el.get("pins") or {}
+        neg_pins: set[str] = set(el.get("negated_pins") or [])
+        is_neg = bool(el.get("negated")) or ("operand" in neg_pins)
+
+        # Find input expressions wired into 'in' or 'in1'/'in2'
+        in_edges = incoming.get(uid, [])
+        in_exprs: list[str] = []
+        for tpin, skind, suid, _spin in in_edges:
+            if tpin in ("operand", "pre", ""):
+                continue
+            if skind == "Part" and suid and suid != uid:
+                sub = _expr_for_part(suid)
+                if sub:
+                    if tpin in neg_pins and not sub.startswith("NOT "):
+                        sub = f"NOT ({sub})" if " " in sub else f"NOT {sub}"
+                    in_exprs.append(sub)
+
+        if len(in_exprs) > 1:
+            prefix_expr = "(" + " OR ".join(dict.fromkeys(in_exprs)) + ")"
+        elif len(in_exprs) == 1:
+            prefix_expr = in_exprs[0]
+        else:
+            prefix_expr = ""
+
+        own_expr = ""
+        if name == "Contact":
+            op = str(pins.get("operand") or "").strip()
+            if op:
+                own_expr = f"NOT {op}" if is_neg else op
+        elif name == "Not":
+            own_expr = f"NOT ({prefix_expr})" if prefix_expr else "NOT"
+            prefix_expr = ""
+        elif name in ("O", "Or"):
+            parts = []
+            for tpin, skind, suid, _ in in_edges:
+                if skind == "Part" and suid:
+                    s = _expr_for_part(suid)
+                    if s:
+                        parts.append(s)
+            own_expr = "(" + " OR ".join(dict.fromkeys(parts)) + ")" if parts else ""
+            prefix_expr = ""
+        elif name in _CMP_OPS:
+            in1 = str(pins.get("in1") or "?").strip()
+            in2 = str(pins.get("in2") or "?").strip()
+            own_expr = f"({in1} {_CMP_OPS[name]} {in2})"
+        elif name in ("PContact", "NContact", "PBox", "NBox"):
+            op = str(pins.get("operand") or "").strip()
+            tag = "P_TRIG" if name.startswith("P") else "N_TRIG"
+            own_expr = f"{tag}({op})" if op else tag
+        elif name in ("TrCoil", "Coil", "SCoil", "RCoil"):
+            op = str(pins.get("operand") or "").strip()
+            own_expr = op if (op and name != "TrCoil") else ""
+        else:
+            op = str(pins.get("operand") or "").strip()
+            if op:
+                own_expr = f"{name}({op})" if name else op
+
+        if prefix_expr and own_expr:
+            res = f"{prefix_expr} AND {own_expr}"
+        else:
+            res = prefix_expr or own_expr
+
+        visiting.discard(uid)
+        memo[uid] = res
+        return res
+
+    # Prefer TrCoil as root sink
+    tr_coils = [e for e in elements if e.get("name") == "TrCoil"]
+    expr = ""
+    if tr_coils and tr_coils[0].get("uid") is not None:
+        expr = _expr_for_part(str(tr_coils[0]["uid"]))
+    elif elements:
+        last_uid = elements[-1].get("uid")
+        if last_uid is not None:
+            expr = _expr_for_part(str(last_uid))
+
+    # Strip outer redundant parens if single group
+    if expr.startswith("(") and expr.endswith(")") and expr.count("(") == 1:
+        expr = expr[1:-1]
+
+    operands: list[str] = []
+    seen_ops: set[str] = set()
+    for op in network.get("operands") or []:
+        sym = str(op.get("symbol") if isinstance(op, dict) else op).strip()
+        if sym and not sym.startswith("<") and sym not in seen_ops:
+            seen_ops.add(sym)
+            operands.append(sym)
+    if not operands:
+        for el in elements:
+            for val in (el.get("pins") or {}).values():
+                s = str(val or "").strip()
+                if s and s not in seen_ops:
+                    seen_ops.add(s)
+                    operands.append(s)
+
+    return expr, operands
+
+
+@dataclass
+class GraphSequence:
+    name: str
+    block_id: str = ""
+    source: str = ""
+    steps: list[GraphStep] = field(default_factory=list)
+    transitions: list[GraphTransition] = field(default_factory=list)
+    branches: list[GraphBranch] = field(default_factory=list)
+    connections: list[GraphConnection] = field(default_factory=list)
+    chains: list[dict[str, Any]] = field(default_factory=list)
+
+    def to_dict(self) -> dict[str, Any]:
+        jumps = sum(1 for c in self.connections if c.link_type.lower() == "jump")
+        linked = sum(1 for t in self.transitions if t.condition or t.operands)
+        return {
+            "name": self.name,
+            "block_id": self.block_id,
+            "source": self.source,
+            "step_count": len(self.steps),
+            "transition_count": len(self.transitions),
+            "branch_count": len(self.branches),
+            "jump_count": jumps,
+            "linked_conditions": linked,
+            "steps": [s.to_dict() for s in self.steps],
+            "transitions": [t.to_dict() for t in self.transitions],
+            "branches": [b.to_dict() for b in self.branches],
+            "connections": [c.to_dict() for c in self.connections],
+            "chains": list(self.chains),
+        }
+
+    def to_markdown(self) -> str:
+        lines: list[str] = [
+            f"# GRAPH Sequence: {self.name}",
+            "",
+            f"- **Block:** `{self.block_id or self.name}`",
+            f"- **Source:** `{self.source or 'unknown'}`",
+            f"- **Steps:** {len(self.steps)} | **Transitions:** {len(self.transitions)} | "
+            f"**Branches:** {len(self.branches)} | **Chains:** {len(self.chains)}",
+            "",
+        ]
+
+        if self.steps:
+            lines.extend(["## Steps", "", "| # | Name | Init | Actions |", "|---:|---|---|---|"])
+            for s in self.steps:
+                acts = ", ".join(
+                    f"`{a.qualifier} {a.target}`".strip() for a in s.actions if a.target or a.raw
+                ) or "—"
+                init_mark = "YES" if s.init else ""
+                lines.append(f"| {s.number} | `{s.name or f'S{s.number}'}` | {init_mark} | {acts} |")
+            lines.append("")
+
+        if self.transitions:
+            lines.extend(["## Transitions", "", "| # | Name | Condition | Operands |", "|---:|---|---|---|"])
+            for t in self.transitions:
+                cond = f"`{t.condition}`" if t.condition else "—"
+                ops = ", ".join(f"`{o}`" for o in t.operands) if t.operands else "—"
+                lines.append(f"| {t.number} | `{t.name or f'T{t.number}'}` | {cond} | {ops} |")
+            lines.append("")
+
+        if self.branches:
+            lines.extend(["## Branches", "", "| # | Type | Cardinality |", "|---:|---|---:|"])
+            for b in self.branches:
+                lines.append(f"| {b.number} | `{b.branch_type}` | {b.cardinality} |")
+            lines.append("")
+
+        lines.extend(["## SFC Diagram", "", "```mermaid", "flowchart TD"])
+        for s in self.steps:
+            lbl = f"S{s.number}: {s.name}" if s.name and s.name != f"S{s.number}" else f"S{s.number}"
+            lbl = lbl.replace('"', "'")
+            if s.init:
+                lines.append(f'  S{s.number}[["{lbl}"]]')
+            else:
+                lines.append(f'  S{s.number}["{lbl}"]')
+        for t in self.transitions:
+            lbl = f"T{t.number}: {t.condition or t.name}".replace('"', "'")
+            lines.append(f'  T{t.number}{{"{lbl}"}}')
+        for b in self.branches:
+            lines.append(f'  B{b.number}(["{b.branch_type} #{b.number}"])')
+        for c in self.connections:
+            src = f"{c.from_kind[0]}{c.from_no}"
+            dst = f"{c.to_kind[0]}{c.to_no}"
+            if c.link_type.lower() == "jump":
+                lines.append(f"  {src} -.->|Jump| {dst}")
+            else:
+                lines.append(f"  {src} --> {dst}")
+        lines.extend(["```", ""])
+        return "\n".join(lines)
+
+    def to_svg(self) -> str:
+        """Render a self-contained, zero-CDN ISA-101 SVG SFC diagram."""
+        step_map = {s.number: s for s in self.steps}
+        trans_map = {t.number: t for t in self.transitions}
+        branch_map = {b.number: b for b in self.branches}
+
+        def node_id(kind: str, no: int) -> str:
+            return f"{kind[0]}{no}"
+
+        # Build DAG adjacency excluding Jump links for level assignment
+        adj: dict[str, list[str]] = {}
+        indeg: dict[str, int] = {}
+        all_nodes: list[str] = []
+        seen_nodes: set[str] = set()
+
+        def ensure_node(nid: str) -> None:
+            if nid not in seen_nodes:
+                seen_nodes.add(nid)
+                all_nodes.append(nid)
+                adj.setdefault(nid, [])
+                indeg.setdefault(nid, 0)
+
+        for s in self.steps:
+            ensure_node(node_id("Step", s.number))
+        for t in self.transitions:
+            ensure_node(node_id("Transition", t.number))
+        for b in self.branches:
+            ensure_node(node_id("Branch", b.number))
+
+        fwd_edges: list[tuple[str, str, GraphConnection]] = []
+        jump_edges: list[tuple[str, str, GraphConnection]] = []
+        for c in self.connections:
+            u = node_id(c.from_kind, c.from_no)
+            v = node_id(c.to_kind, c.to_no)
+            ensure_node(u)
+            ensure_node(v)
+            if c.link_type.lower() == "jump":
+                jump_edges.append((u, v, c))
+            else:
+                fwd_edges.append((u, v, c))
+                adj[u].append(v)
+                indeg[v] = indeg.get(v, 0) + 1
+
+        # Kahn topological layering
+        level: dict[str, int] = {}
+        q: deque[str] = deque([n for n in all_nodes if indeg.get(n, 0) == 0])
+        for n in q:
+            level[n] = 0
+        visited_topo: set[str] = set()
+        while q:
+            u = q.popleft()
+            visited_topo.add(u)
+            for v in adj.get(u, []):
+                level[v] = max(level.get(v, 0), level[u] + 1)
+                indeg[v] -= 1
+                if indeg[v] <= 0:
+                    q.append(v)
+        for idx, n in enumerate(all_nodes):
+            if n not in level:
+                level[n] = idx
+
+        # Group nodes by level
+        by_level: dict[int, list[str]] = {}
+        for n in all_nodes:
+            by_level.setdefault(level[n], []).append(n)
+
+        max_cols = max((len(v) for v in by_level.values()), default=1)
+        max_lvl = max(by_level.keys(), default=0)
+
+        col_w = 240
+        row_h = 84
+        pad_x = 60
+        pad_y = 48
+        jump_gutter = 34 * max(1, len(jump_edges)) + 40
+        width = max(560, pad_x * 2 + max_cols * col_w + jump_gutter)
+        height = max(260, pad_y * 2 + (max_lvl + 1) * row_h)
+
+        pos: dict[str, tuple[float, float]] = {}
+        for lvl, nodes in sorted(by_level.items()):
+            y = pad_y + lvl * row_h + 24
+            span = (len(nodes) - 1) * col_w
+            start_x = pad_x + (max_cols * col_w) / 2 - span / 2
+            for ci, nid in enumerate(nodes):
+                x = start_x + ci * col_w
+                pos[nid] = (x, y)
+
+        esc = html.escape
+        parts: list[str] = [
+            f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" '
+            f'width="100%" class="oz-graph-svg" role="img" aria-label="{esc(self.name)}">',
+            "<defs>",
+            '<marker id="oz-arr" viewBox="0 0 10 10" refX="8" refY="5" '
+            'markerWidth="6" markerHeight="6" orient="auto-start-reverse">'
+            '<path d="M 0 1 L 10 5 L 0 9 z" class="oz-g-arrow" /></marker>',
+            '<marker id="oz-arr-jump" viewBox="0 0 10 10" refX="8" refY="5" '
+            'markerWidth="6" markerHeight="6" orient="auto-start-reverse">'
+            '<path d="M 0 1 L 10 5 L 0 9 z" class="oz-g-jump-arrow" /></marker>',
+            "</defs>",
+            "<style>",
+            ".oz-graph-svg { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }",
+            ".oz-g-bg { fill: var(--bg-panel, var(--bg, #f8fafc)); }",
+            ".oz-g-title { font-size: 13px; font-weight: 700; fill: var(--ink-primary, var(--text, #0f172a)); }",
+            ".oz-g-step { fill: var(--bg-card, var(--surface, #ffffff)); stroke: var(--accent-active, var(--accent, #2563eb)); stroke-width: 1.8; }",
+            ".oz-g-step-init { fill: var(--bg-card, var(--surface, #ffffff)); stroke: var(--accent-active, var(--accent, #2563eb)); stroke-width: 2.2; }",
+            ".oz-g-step-inner { fill: none; stroke: var(--accent-active, var(--accent, #2563eb)); stroke-width: 1.2; }",
+            ".oz-g-txt { font-size: 11px; font-weight: 600; fill: var(--ink-primary, var(--text, #0f172a)); }",
+            ".oz-g-sub { font-size: 10px; fill: var(--ink-secondary, var(--muted, #475569)); }",
+            ".oz-g-trans-bar { stroke: var(--ink-primary, var(--text, #0f172a)); stroke-width: 3; }",
+            ".oz-g-trans-lbl { font-size: 10px; fill: var(--ink-primary, var(--text, #0f172a)); }",
+            ".oz-g-rail { stroke: var(--ink-primary, var(--text, #0f172a)); stroke-width: 2.5; }",
+            ".oz-g-rail-sim { stroke: var(--ink-primary, var(--text, #0f172a)); stroke-width: 1.8; }",
+            ".oz-g-edge { fill: none; stroke: var(--border-strong, var(--border-subtle, #64748b)); stroke-width: 1.5; }",
+            ".oz-g-jump { fill: none; stroke: var(--warn, #d97706); stroke-width: 1.6; stroke-dasharray: 5 4; }",
+            ".oz-g-arrow { fill: var(--border-strong, var(--border-subtle, #64748b)); }",
+            ".oz-g-jump-arrow { fill: var(--warn, #d97706); }",
+            ".oz-g-badge { fill: var(--bg-panel, #e2e8f0); stroke: var(--border-subtle, #cbd5e1); stroke-width: 1; }",
+            "</style>",
+            f'<rect x="0" y="0" width="{width}" height="{height}" rx="8" class="oz-g-bg" />',
+            f'<text x="16" y="24" class="oz-g-title">{esc(self.name)} '
+            f'({len(self.steps)}S / {len(self.transitions)}T)</text>',
+        ]
+
+        # Draw forward edges
+        for u, v, _ in fwd_edges:
+            x1, y1 = pos[u]
+            x2, y2 = pos[v]
+            y_start = y1 + (20 if u.startswith("S") else 6)
+            y_end = y2 - (20 if v.startswith("S") else 6)
+            if abs(x1 - x2) < 1:
+                parts.append(
+                    f'<line x1="{x1:.1f}" y1="{y_start:.1f}" x2="{x2:.1f}" y2="{y_end:.1f}" '
+                    f'class="oz-g-edge" marker-end="url(#oz-arr)" />'
+                )
+            else:
+                mid_y = (y_start + y_end) / 2
+                parts.append(
+                    f'<path d="M {x1:.1f} {y_start:.1f} L {x1:.1f} {mid_y:.1f} '
+                    f'L {x2:.1f} {mid_y:.1f} L {x2:.1f} {y_end:.1f}" '
+                    f'class="oz-g-edge" marker-end="url(#oz-arr)" />'
+                )
+
+        # Draw staggered jump loop-back edges on the right gutter
+        right_base = pad_x + max_cols * col_w - 20
+        for ji, (u, v, _) in enumerate(jump_edges):
+            x1, y1 = pos[u]
+            x2, y2 = pos[v]
+            rail_x = right_base + ji * 26
+            parts.append(
+                f'<path d="M {x1 + 24:.1f} {y1:.1f} L {rail_x:.1f} {y1:.1f} '
+                f'L {rail_x:.1f} {y2:.1f} L {x2 + 80:.1f} {y2:.1f}" '
+                f'class="oz-g-jump" marker-end="url(#oz-arr-jump)" />'
+            )
+
+        # Draw nodes
+        for nid in all_nodes:
+            x, y = pos[nid]
+            kind = nid[0]
+            no = int(nid[1:])
+            if kind == "S":
+                step = step_map.get(no)
+                sname = step.name if step and step.name else f"S{no}"
+                label = f"S{no}: {sname}" if sname != f"S{no}" else sname
+                if len(label) > 22:
+                    label = label[:20] + ".."
+                w, h = 156, 38
+                rx = 4
+                cls = "oz-g-step-init" if (step and step.init) else "oz-g-step"
+                parts.append(
+                    f'<rect x="{x - w/2:.1f}" y="{y - h/2:.1f}" width="{w}" height="{h}" '
+                    f'rx="{rx}" class="{cls}" />'
+                )
+                if step and step.init:
+                    parts.append(
+                        f'<rect x="{x - w/2 + 4:.1f}" y="{y - h/2 + 4:.1f}" width="{w - 8}" '
+                        f'height="{h - 8}" rx="2" class="oz-g-step-inner" />'
+                    )
+                parts.append(
+                    f'<text x="{x:.1f}" y="{y + 4:.1f}" text-anchor="middle" class="oz-g-txt">{esc(label)}</text>'
+                )
+                if step and step.actions:
+                    act_txt = f"{len(step.actions)} act"
+                    parts.append(
+                        f'<rect x="{x + w/2 - 42:.1f}" y="{y - h/2 - 9:.1f}" width="40" height="15" '
+                        f'rx="3" class="oz-g-badge" />'
+                    )
+                    parts.append(
+                        f'<text x="{x + w/2 - 22:.1f}" y="{y - h/2 + 2:.1f}" text-anchor="middle" '
+                        f'class="oz-g-sub">{esc(act_txt)}</text>'
+                    )
+            elif kind == "T":
+                tr = trans_map.get(no)
+                tname = tr.name if tr and tr.name else f"T{no}"
+                cond = tr.condition if tr and tr.condition else ""
+                lbl = f"T{no} {tname}: {cond}" if cond else f"T{no}: {tname}"
+                if len(lbl) > 36:
+                    lbl = lbl[:34] + ".."
+                parts.append(
+                    f'<line x1="{x - 24:.1f}" y1="{y:.1f}" x2="{x + 24:.1f}" y2="{y:.1f}" '
+                    f'class="oz-g-trans-bar" />'
+                )
+                parts.append(
+                    f'<text x="{x + 30:.1f}" y="{y + 4:.1f}" class="oz-g-trans-lbl">{esc(lbl)}</text>'
+                )
+            elif kind == "B":
+                br = branch_map.get(no)
+                btype = br.branch_type if br else "Alt"
+                if btype.startswith("Sim"):
+                    parts.append(
+                        f'<line x1="{x - 70:.1f}" y1="{y - 3:.1f}" x2="{x + 70:.1f}" y2="{y - 3:.1f}" '
+                        f'class="oz-g-rail-sim" />'
+                    )
+                    parts.append(
+                        f'<line x1="{x - 70:.1f}" y1="{y + 3:.1f}" x2="{x + 70:.1f}" y2="{y + 3:.1f}" '
+                        f'class="oz-g-rail-sim" />'
+                    )
+                else:
+                    parts.append(
+                        f'<line x1="{x - 70:.1f}" y1="{y:.1f}" x2="{x + 70:.1f}" y2="{y:.1f}" '
+                        f'class="oz-g-rail" />'
+                    )
+                parts.append(
+                    f'<text x="{x + 76:.1f}" y="{y + 4:.1f}" class="oz-g-sub">{esc(btype)} #{no}</text>'
+                )
+
+        parts.append("</svg>")
+        return "\n".join(parts)
+
+
+def _build_chains(
+    steps: list[GraphStep],
+    connections: list[GraphConnection],
+) -> list[dict[str, Any]]:
+    init_steps = [s.number for s in steps if s.init]
+    if not init_steps and steps:
+        init_steps = [steps[0].number]
+    if not init_steps:
+        return []
+
+    adj: dict[tuple[str, int], list[tuple[str, int]]] = {}
+    for c in connections:
+        u = (c.from_kind, c.from_no)
+        v = (c.to_kind, c.to_no)
+        adj.setdefault(u, []).append(v)
+
+    chains: list[dict[str, Any]] = []
+    for idx, init_no in enumerate(init_steps, 1):
+        seen: set[tuple[str, int]] = set()
+        q: deque[tuple[str, int]] = deque([("Step", init_no)])
+        c_steps: list[int] = []
+        c_trans: list[int] = []
+        while q:
+            cur = q.popleft()
+            if cur in seen:
+                continue
+            seen.add(cur)
+            if cur[0] == "Step":
+                c_steps.append(cur[1])
+            elif cur[0] == "Transition":
+                c_trans.append(cur[1])
+            for nxt in adj.get(cur, []):
+                if nxt not in seen:
+                    q.append(nxt)
+        chains.append(
+            {
+                "chain_index": idx,
+                "initial_step": init_no,
+                "steps": sorted(c_steps),
+                "transitions": sorted(c_trans),
+            }
+        )
+    return chains
+
+
+def _pick_ident_source_for_sequence(
+    step_refs: list[tuple[str, str]],
+    trans_refs: list[tuple[str, str]],
+    by_rid: dict[str, list[dict[str, Any]]],
+) -> str | None:
+    """Score IdentXmlPart sources by (UID, RID) overlap to isolate the matching GRAPH block."""
+    scores: dict[str, int] = {}
+    for uid, rid in step_refs + trans_refs:
+        for entry in by_rid.get(rid, []):
+            src = str(entry.get("source") or "")
+            if not src:
+                continue
+            uids = entry.get("uids") or set()
+            if uid and uid in uids:
+                scores[src] = scores.get(src, 0) + 10
+            elif "G7_" in str(entry.get("data_type") or ""):
+                scores[src] = scores.get(src, 0) + 2
+    if not scores:
+        return None
+    return max(scores.items(), key=lambda kv: kv[1])[0]
+
+
+def _resolve_ident_name(
+    rid: str,
+    uid: str,
+    preferred_source: str | None,
+    by_rid: dict[str, list[dict[str, Any]]],
+    fallback: str,
+) -> str:
+    entries = by_rid.get(rid, [])
+    if not entries:
+        return fallback
+
+    def _rank(e: dict[str, Any]) -> tuple[int, int, int]:
+        src_match = 1 if (preferred_source and e.get("source") == preferred_source) else 0
+        uid_match = 1 if (uid and uid in (e.get("uids") or set())) else 0
+        g7_match = 1 if "G7_" in str(e.get("data_type") or "") else 0
+        return (src_match, uid_match, g7_match)
+
+    best = max(entries, key=_rank)
+    sym = str(best.get("symbol") or "").strip()
+    if not sym or sym.startswith("<"):
+        return fallback
+    return sym
+
+
+def _extract_flgnet_ref_id(raw_xml: str) -> str:
+    m = re.search(r'<FlgNet\b[^>]*\bRefId="([^"]+)"', raw_xml or "")
+    return m.group(1) if m else ""
+
+
+def parse_graph_structure_xml(
+    raw_xml: bytes | str,
+    *,
+    source: str = "",
+    name: str = "",
+    block_id: str = "",
+    by_rid: dict[str, list[dict[str, Any]]] | None = None,
+    networks: list[dict[str, Any]] | None = None,
+) -> GraphSequence | None:
+    """Parse an offline PEData.plf <GraphStructure> XML blob into a GraphSequence."""
+    clean = _clean_xml_text(raw_xml)
+    if "<GraphStructure" not in clean:
+        return None
+    try:
+        root = ET.fromstring(clean)
+    except ET.ParseError:
+        return None
+
+    seq_el = root.find("Sequence")
+    if seq_el is None:
+        for ch in root:
+            if _local_tag(ch.tag) == "Sequence":
+                seq_el = ch
+                break
+    if seq_el is None:
+        return None
+
+    by_rid = by_rid or {}
+    networks = networks or []
+
+    raw_steps: list[tuple[int, str, str, bool]] = []
+    raw_trans: list[tuple[int, str, str]] = []
+    branches: list[GraphBranch] = []
+    connections: list[GraphConnection] = []
+
+    for ch in seq_el:
+        tag = _local_tag(ch.tag)
+        if tag == "Steps":
+            for idx, st in enumerate(ch, 1):
+                if _local_tag(st.tag) != "Step":
+                    continue
+                uid = str(st.attrib.get("UId") or "")
+                rid = str(st.attrib.get("RefId") or "")
+                no = int(st.attrib["Number"]) if str(st.attrib.get("Number") or "").isdigit() else idx
+                raw_steps.append((no, uid, rid, _is_truthy(st.attrib.get("Init"))))
+        elif tag == "Transitions":
+            for idx, tr in enumerate(ch, 1):
+                if _local_tag(tr.tag) != "Transition":
+                    continue
+                uid = str(tr.attrib.get("UId") or "")
+                rid = str(tr.attrib.get("RefId") or "")
+                no = int(tr.attrib["Number"]) if str(tr.attrib.get("Number") or "").isdigit() else idx
+                raw_trans.append((no, uid, rid))
+        elif tag == "Branches":
+            for idx, br in enumerate(ch, 1):
+                if _local_tag(br.tag) != "Branch":
+                    continue
+                no = int(br.attrib["No"]) if str(br.attrib.get("No") or "").isdigit() else idx
+                btype = str(br.attrib.get("Type") or "AltBegin")
+                card = int(br.attrib["Cardinality"]) if str(br.attrib.get("Cardinality") or "").isdigit() else 2
+                branches.append(GraphBranch(number=no, branch_type=btype, cardinality=card))
+        elif tag == "Structure":
+            for conn in ch:
+                if _local_tag(conn.tag) != "Connection":
+                    continue
+                ends = list(conn)
+                if len(ends) < 2:
+                    continue
+                src_el, dst_el = ends[0], ends[1]
+
+                def _ref_info(el: ET.Element) -> tuple[str, int, str, str, str]:
+                    t = _local_tag(el.tag)
+                    kind = "Step" if "Step" in t else ("Transition" if "Transition" in t else "Branch")
+                    no = int(el.attrib["No"]) if str(el.attrib.get("No") or "").isdigit() else 0
+                    return (
+                        kind,
+                        no,
+                        str(el.attrib.get("Out") or ""),
+                        str(el.attrib.get("In") or ""),
+                        str(el.attrib.get("LinkType") or ""),
+                    )
+
+                fk, fno, fout, _, _ = _ref_info(src_el)
+                tk, tno, _, tin, ltype = _ref_info(dst_el)
+                if fno and tno:
+                    connections.append(
+                        GraphConnection(
+                            from_kind=fk,
+                            from_no=fno,
+                            from_port=fout,
+                            to_kind=tk,
+                            to_no=tno,
+                            to_port=tin,
+                            link_type=ltype,
+                        )
+                    )
+
+    preferred_ident_src = _pick_ident_source_for_sequence(
+        [(u, r) for _, u, r, _ in raw_steps],
+        [(u, r) for _, u, r in raw_trans],
+        by_rid,
+    )
+
+    steps = [
+        GraphStep(
+            number=no,
+            uid=uid,
+            ref_id=rid,
+            name=_resolve_ident_name(rid, uid, preferred_ident_src, by_rid, f"S{no}"),
+            init=is_init,
+        )
+        for no, uid, rid, is_init in raw_steps
+    ]
+
+    # Index TrCoil FlgNet networks by RefId for proximity matching
+    gs_off = _parse_blob_offset(source)
+    tr_by_ref: dict[str, list[dict[str, Any]]] = {}
+    for nw in networks:
+        rxml = str(nw.get("raw_xml") or "")
+        if "TrCoil" not in rxml and not any(e.get("name") == "TrCoil" for e in (nw.get("elements") or [])):
+            continue
+        ref_id = _extract_flgnet_ref_id(rxml)
+        if ref_id:
+            tr_by_ref.setdefault(ref_id, []).append(nw)
+
+    transitions: list[GraphTransition] = []
+    for no, uid, rid in raw_trans:
+        tname = _resolve_ident_name(rid, uid, preferred_ident_src, by_rid, f"T{no}")
+        cond = ""
+        ops: list[str] = []
+        nw_idx: int | None = None
+        candidates = tr_by_ref.get(rid, [])
+        if candidates:
+            if gs_off is not None:
+                best_nw = min(
+                    candidates,
+                    key=lambda n: abs((_parse_blob_offset(str(n.get("source") or "")) or 0) - gs_off),
+                )
+            else:
+                best_nw = candidates[0]
+            cond, ops = synthesize_flgnet_condition(best_nw)
+            nw_idx = best_nw.get("index")
+        transitions.append(
+            GraphTransition(
+                number=no,
+                uid=uid,
+                ref_id=rid,
+                name=tname,
+                condition=cond,
+                operands=ops,
+                network_index=nw_idx,
+            )
+        )
+
+    seq_name = name or (f"GRAPH ({source})" if source else "GRAPH_Sequence")
+    return GraphSequence(
+        name=seq_name,
+        block_id=block_id or seq_name,
+        source=source,
+        steps=steps,
+        transitions=transitions,
+        branches=branches,
+        connections=connections,
+        chains=_build_chains(steps, connections),
+    )
+
+
+def extract_graph_sequences_from_sources(
+    sources: list[tuple[str, bytes]],
+    *,
+    by_rid: dict[str, list[dict[str, Any]]] | None = None,
+    networks: list[dict[str, Any]] | None = None,
+) -> list[GraphSequence]:
+    """Extract all <GraphStructure> sequences from PEData.plf blob sources."""
+    sequences: list[GraphSequence] = []
+    seq_num = 0
+    for src_name, buf in sources:
+        if b"<GraphStructure" not in buf:
+            continue
+        seq_num += 1
+        seq = parse_graph_structure_xml(
+            buf,
+            source=src_name,
+            name=f"GRAPH_{seq_num}",
+            block_id=f"GRAPH_{seq_num}",
+            by_rid=by_rid,
+            networks=networks,
+        )
+        if seq is not None and (seq.steps or seq.transitions):
+            sequences.append(seq)
+    return sequences
+
+
+def _parse_simaticml_flgnet_condition(flgnet_el: ET.Element) -> tuple[str, list[str]]:
+    """Synthesize condition + operands from an inline SimaticML <FlgNet> inside <Transition>."""
+    accesses: dict[str, str] = {}
+    parts: dict[str, dict[str, Any]] = {}
+    wires: list[list[tuple[str, str, str]]] = []
+
+    for el in flgnet_el.iter():
+        t = _local_tag(el.tag)
+        if t == "Access":
+            uid = el.attrib.get("UId")
+            if uid:
+                comps = [
+                    c.attrib["Name"]
+                    for c in el.iter()
+                    if _local_tag(c.tag) == "Component" and c.attrib.get("Name")
+                ]
+                if comps:
+                    accesses[uid] = ".".join(comps)
+                else:
+                    cv = next(
+                        (c.text.strip() for c in el.iter() if _local_tag(c.tag) == "ConstantValue" and c.text),
+                        "",
+                    )
+                    if cv:
+                        accesses[uid] = cv
+        elif t == "Part":
+            uid = el.attrib.get("UId")
+            if uid:
+                neg = any(_local_tag(c.tag) == "Negated" for c in el)
+                parts[uid] = {"uid": uid, "name": el.attrib.get("Name", ""), "negated": neg}
+        elif t == "Wire":
+            conns: list[tuple[str, str, str]] = []
+            for ch in el:
+                ct = _local_tag(ch.tag)
+                if ct in ("NameCon", "IdentCon"):
+                    conns.append((ct, ch.attrib.get("UId", ""), ch.attrib.get("Name", "")))
+                elif ct == "Powerrail":
+                    conns.append(("Powerrail", "", ""))
+            if conns:
+                wires.append(conns)
+
+    # Map access UID -> part UID via IdentCon -> NameCon(operand)
+    part_operands: dict[str, str] = {}
+    in_links: dict[str, list[str]] = {}
+    for conns in wires:
+        ident = next((u for k, u, _ in conns if k == "IdentCon"), None)
+        if ident and ident in accesses:
+            for k, u, pin in conns:
+                if k == "NameCon" and pin == "operand":
+                    part_operands[u] = accesses[ident]
+            continue
+        out_part = next((u for k, u, pin in conns if k == "NameCon" and pin == "out"), None)
+        if out_part:
+            for k, u, pin in conns:
+                if k == "NameCon" and u != out_part and pin != "operand":
+                    in_links.setdefault(u, []).append(out_part)
+
+    # Build simple readable expression
+    exprs: list[str] = []
+    ops: list[str] = []
+    seen: set[str] = set()
+    for uid, pinfo in parts.items():
+        if pinfo["name"] in ("TrCoil", "Coil"):
+            continue
+        op = part_operands.get(uid, "")
+        if op:
+            if op not in seen:
+                seen.add(op)
+                ops.append(op)
+            exprs.append(f"NOT {op}" if pinfo["negated"] else op)
+    return " AND ".join(exprs), ops
+
+
+def parse_simaticml_graph(
+    graph_el: ET.Element,
+    *,
+    block_name: str,
+    source: str = "",
+) -> GraphSequence | None:
+    """Parse a SimaticML <Graph> element into a GraphSequence."""
+    seq_el = None
+    for ch in graph_el.iter():
+        if _local_tag(ch.tag) == "Sequence":
+            seq_el = ch
+            break
+    if seq_el is None:
+        return None
+
+    steps: list[GraphStep] = []
+    transitions: list[GraphTransition] = []
+    branches: list[GraphBranch] = []
+    connections: list[GraphConnection] = []
+
+    for ch in seq_el:
+        tag = _local_tag(ch.tag)
+        if tag == "Steps":
+            for idx, st in enumerate(ch, 1):
+                if _local_tag(st.tag) != "Step":
+                    continue
+                no = int(st.attrib["Number"]) if str(st.attrib.get("Number") or "").isdigit() else idx
+                sname = str(st.attrib.get("Name") or f"S{no}")
+                is_init = _is_truthy(st.attrib.get("Init"))
+                actions: list[GraphAction] = []
+                for sub in st.iter():
+                    if _local_tag(sub.tag) == "Action":
+                        qual = str(sub.attrib.get("Qualifier") or "N")
+                        event = str(sub.attrib.get("Event") or "")
+                        tgt = str(sub.attrib.get("Target") or sub.attrib.get("Operand") or "")
+                        if not tgt:
+                            comps = [
+                                c.attrib["Name"]
+                                for c in sub.iter()
+                                if _local_tag(c.tag) == "Component" and c.attrib.get("Name")
+                            ]
+                            tgt = ".".join(comps)
+                        actions.append(GraphAction(qualifier=qual, target=tgt, event=event))
+                steps.append(
+                    GraphStep(
+                        number=no,
+                        uid=str(st.attrib.get("UId") or ""),
+                        ref_id=str(st.attrib.get("RefId") or ""),
+                        name=sname,
+                        init=is_init,
+                        actions=actions,
+                    )
+                )
+        elif tag == "Transitions":
+            for idx, tr in enumerate(ch, 1):
+                if _local_tag(tr.tag) != "Transition":
+                    continue
+                no = int(tr.attrib["Number"]) if str(tr.attrib.get("Number") or "").isdigit() else idx
+                tname = str(tr.attrib.get("Name") or f"T{no}")
+                cond = ""
+                ops: list[str] = []
+                for sub in tr.iter():
+                    if _local_tag(sub.tag) == "FlgNet":
+                        cond, ops = _parse_simaticml_flgnet_condition(sub)
+                        break
+                transitions.append(
+                    GraphTransition(
+                        number=no,
+                        uid=str(tr.attrib.get("UId") or ""),
+                        ref_id=str(tr.attrib.get("RefId") or ""),
+                        name=tname,
+                        condition=cond,
+                        operands=ops,
+                    )
+                )
+        elif tag == "Branches":
+            for idx, br in enumerate(ch, 1):
+                if _local_tag(br.tag) != "Branch":
+                    continue
+                no = int(br.attrib["No"] if "No" in br.attrib else br.attrib.get("Number", idx))
+                btype = str(br.attrib.get("Type") or "AltBegin")
+                card = int(br.attrib["Cardinality"]) if str(br.attrib.get("Cardinality") or "").isdigit() else 2
+                branches.append(GraphBranch(number=no, branch_type=btype, cardinality=card))
+        elif tag in ("Connections", "Structure"):
+            for conn in ch:
+                if _local_tag(conn.tag) != "Connection":
+                    continue
+                ends = list(conn)
+                if len(ends) < 2:
+                    continue
+                def _ref(el: ET.Element) -> tuple[str, int, str, str, str]:
+                    t = _local_tag(el.tag)
+                    kind = "Step" if "Step" in t else ("Transition" if "Transition" in t else "Branch")
+                    raw_no = el.attrib.get("No") or el.attrib.get("Number") or "0"
+                    no = int(raw_no) if str(raw_no).isdigit() else 0
+                    return (
+                        kind,
+                        no,
+                        str(el.attrib.get("Out") or ""),
+                        str(el.attrib.get("In") or ""),
+                        str(el.attrib.get("LinkType") or ""),
+                    )
+
+                fk, fno, fout, _, _ = _ref(ends[0])
+                tk, tno, _, tin, ltype = _ref(ends[1])
+                if fno and tno:
+                    connections.append(
+                        GraphConnection(
+                            from_kind=fk,
+                            from_no=fno,
+                            from_port=fout,
+                            to_kind=tk,
+                            to_no=tno,
+                            to_port=tin,
+                            link_type=ltype,
+                        )
+                    )
+
+    return GraphSequence(
+        name=block_name,
+        block_id=block_name,
+        source=source,
+        steps=steps,
+        transitions=transitions,
+        branches=branches,
+        connections=connections,
+        chains=_build_chains(steps, connections),
+    )
+
+
+def graph_sequence_from_dict(data: dict[str, Any]) -> GraphSequence:
+    """Reconstruct a GraphSequence from a serialized dict in project['graph_blocks']."""
+    steps = [
+        GraphStep(
+            number=int(s.get("number") or 0),
+            uid=str(s.get("uid") or ""),
+            ref_id=str(s.get("ref_id") or ""),
+            name=str(s.get("name") or ""),
+            init=bool(s.get("init")),
+            actions=[
+                GraphAction(
+                    qualifier=str(a.get("qualifier") or "N"),
+                    target=str(a.get("target") or ""),
+                    event=str(a.get("event") or ""),
+                    raw=str(a.get("raw") or ""),
+                )
+                for a in (s.get("actions") or [])
+            ],
+        )
+        for s in (data.get("steps") or [])
+    ]
+    transitions = [
+        GraphTransition(
+            number=int(t.get("number") or 0),
+            uid=str(t.get("uid") or ""),
+            ref_id=str(t.get("ref_id") or ""),
+            name=str(t.get("name") or ""),
+            condition=str(t.get("condition") or ""),
+            operands=list(t.get("operands") or []),
+            network_index=t.get("network_index"),
+        )
+        for t in (data.get("transitions") or [])
+    ]
+    branches = [
+        GraphBranch(
+            number=int(b.get("number") or 0),
+            branch_type=str(b.get("type") or "AltBegin"),
+            cardinality=int(b.get("cardinality") or 2),
+        )
+        for b in (data.get("branches") or [])
+    ]
+    connections = [
+        GraphConnection(
+            from_kind=str(c.get("from_kind") or "Step"),
+            from_no=int(c.get("from_no") or 0),
+            from_port=str(c.get("from_port") or ""),
+            to_kind=str(c.get("to_kind") or "Transition"),
+            to_no=int(c.get("to_no") or 0),
+            to_port=str(c.get("to_port") or ""),
+            link_type=str(c.get("link_type") or ""),
+        )
+        for c in (data.get("connections") or [])
+    ]
+    return GraphSequence(
+        name=str(data.get("name") or "GRAPH"),
+        block_id=str(data.get("block_id") or ""),
+        source=str(data.get("source") or ""),
+        steps=steps,
+        transitions=transitions,
+        branches=branches,
+        connections=connections,
+        chains=list(data.get("chains") or _build_chains(steps, connections)),
+    )

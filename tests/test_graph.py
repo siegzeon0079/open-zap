@@ -1,0 +1,252 @@
+"""Tests for clean-room TIA Portal GRAPH (SFC) reconstruction, CLI, and HTML dossier."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import zipfile
+import zlib
+
+from open_zap.cli import main as cli_main
+from open_zap.extractor import (
+    parse_flgnets,
+    parse_ident_xml_parts,
+    process_project,
+)
+from open_zap.graph import (
+    extract_graph_sequences_from_sources,
+    parse_graph_structure_xml,
+)
+from open_zap.html_dossier import render_html_dossier
+from open_zap.simaticml import load_simaticml_project
+
+
+def _pack_plf_page(payload: bytes) -> bytes:
+    comp = zlib.compress(payload)
+    # Use 0x78 0x5E zlib header (standard level 6 or custom; reconstruct_plf_blobs scans for 78 5E)
+    # Force wbits=15 level=1 or rewrite header if needed; actually zlib.compress(..., level=1) uses 78 01,
+    # level=6 uses 78 9C. Let's encode LEB128 length + zlib stream starting with 78 5E if needed,
+    # or test directly with extract_graph_sequences_from_sources + SimaticML + CLI on SimaticML.
+    n = len(comp)
+    leb = bytearray()
+    while True:
+        b = n & 0x7F
+        n >>= 7
+        if n:
+            leb.append(b | 0x80)
+        else:
+            leb.append(b)
+            break
+    return bytes(leb) + comp
+
+
+def test_parse_bom_and_nul_padded_graph_structure_with_ident_and_trcoil() -> None:
+    ident_xml = (
+        b'<?xml version="1.0" encoding="utf-8"?>'
+        b'<IdentXmlPart xmlns="http://schemas.siemens.com/Simatic/ES/14/IdentManager/IdentXmlPart.xsd">'
+        b'<InterfaceAccess><ID N="" S="Local" RID="1" IS="1">'
+        b'<CS><C NID="2" UID="100001" AK="Definition" XH="1" /></CS></ID>'
+        b'<OD S="384"><TD TDF="OST" T="Block_UDT:34078858:G7_StepPlus_V6" /></OD>'
+        b'<SSD S="S" AO="0" RO="1" MID="1"><AOS><AO N="InitStep" RIDI="" BO="0" BS="384" /></AOS></SSD>'
+        b"</InterfaceAccess>"
+        b'<InterfaceAccess><ID N="" S="Local" RID="11" IS="1">'
+        b'<CS><C NID="2" UID="100002" AK="Definition" XH="1" /></CS></ID>'
+        b'<SSD S="S" AO="0" RO="1" MID="2"><AOS><AO N="MoveRight" RIDI="" BO="0" BS="384" /></AOS></SSD>'
+        b"</InterfaceAccess>"
+        b'<InterfaceAccess><ID N="" S="Local" RID="2" IS="1">'
+        b'<CS><C NID="2" UID="200001" AK="Definition" XH="1" /></CS></ID>'
+        b'<SSD S="S" AO="0" RO="1" MID="3"><AOS><AO N="StartCond" RIDI="" BO="0" BS="160" /></AOS></SSD>'
+        b"</InterfaceAccess>"
+        b'<InterfaceAccess><ID N="StartBtn" S="Global" RID="85" IS="1"><CS><C NID="2" UID="33" /></CS></ID></InterfaceAccess>'
+        b'<InterfaceAccess><ID N="EStop" S="Global" RID="86" IS="1"><CS><C NID="2" UID="35" /></CS></ID></InterfaceAccess>'
+        b"</IdentXmlPart>"
+    )
+    flgnet_xml = (
+        b'<FlgNet xmlns="http://www.siemens.com/automation/2015/FunctionLadderDiagram" '
+        b'Version="14.0.0.2" Lang="LAD_CLASSIC" Routed="true" RefId="2" UId="2">'
+        b"<Parts>"
+        b'<Part UId="32" Gate="Contact" />'
+        b'<Part UId="34" Gate="Contact"><Negated Name="operand" /></Part>'
+        b'<Part UId="21" Gate="TrCoil" />'
+        b'<ORef UId="33" RefId="85" />'
+        b'<ORef UId="35" RefId="86" />'
+        b"</Parts>"
+        b"<Wires>"
+        b'<Wire UId="22"><Powerrail /><PCon UId="32" PinName="in" /></Wire>'
+        b'<Wire UId="31"><OCon UId="33" /><PCon UId="32" PinName="operand" /></Wire>'
+        b'<Wire UId="36"><PCon UId="32" PinName="out" /><PCon UId="34" PinName="in" /></Wire>'
+        b'<Wire UId="37"><OCon UId="35" /><PCon UId="34" PinName="operand" /></Wire>'
+        b'<Wire UId="38"><PCon UId="34" PinName="out" /><PCon UId="21" PinName="in" /></Wire>'
+        b"</Wires>"
+        b"</FlgNet>"
+    )
+    gs_xml = (
+        "\ufeff"
+        '<GraphStructure Version="11.0.0.0" AddInfoNetId="7">'
+        "<Sequence>"
+        "<Steps>"
+        '<Step UId="100001" RefId="1" Init="true" />'
+        '<Step UId="100002" RefId="11" />'
+        '<Step UId="100003" RefId="13" />'
+        "</Steps>"
+        "<Transitions>"
+        '<Transition UId="200001" RefId="2" />'
+        '<Transition UId="200002" RefId="12" />'
+        "</Transitions>"
+        "<Branches>"
+        '<Branch No="1" Type="AltBegin" Cardinality="2" />'
+        '<Branch No="2" Type="SimBegin" Cardinality="2" />'
+        "</Branches>"
+        "<Structure>"
+        '<Connection><StepRef No="1" /><TransitionRef No="1" /></Connection>'
+        '<Connection><TransitionRef No="1" /><StepRef No="2" /></Connection>'
+        '<Connection><StepRef No="2" /><BranchRef No="1" In="1" /></Connection>'
+        '<Connection><BranchRef No="1" Out="1" /><TransitionRef No="2" /></Connection>'
+        '<Connection><TransitionRef No="2" /><StepRef No="1" LinkType="Jump" /></Connection>'
+        "</Structure>"
+        "</Sequence>"
+        "</GraphStructure>"
+    ).encode("utf-8") + b"\x00" * 64 + b"\xde\xad\xbe\xef"
+
+    sources = [
+        ("BLOB@0x1000", flgnet_xml),
+        ("BLOB@0x2000", gs_xml),
+        ("BLOB@0x3000", ident_xml),
+    ]
+    by_rid, _ = parse_ident_xml_parts(sources)
+    networks, _, _ = parse_flgnets(sources, by_rid)
+    seqs = extract_graph_sequences_from_sources(sources, by_rid=by_rid, networks=networks)
+
+    assert len(seqs) == 1
+    seq = seqs[0]
+    assert [s.name for s in seq.steps] == ["InitStep", "MoveRight", "S3"]
+    assert seq.steps[0].init is True
+    assert seq.transitions[0].name == "StartCond"
+    assert seq.transitions[0].condition == "StartBtn AND NOT EStop"
+    assert seq.transitions[0].operands == ["StartBtn", "EStop"]
+    assert [b.branch_type for b in seq.branches] == ["AltBegin", "SimBegin"]
+    assert any(c.link_type == "Jump" for c in seq.connections)
+
+    d = seq.to_dict()
+    assert d["step_count"] == 3
+    assert d["transition_count"] == 2
+    assert d["branch_count"] == 2
+    assert d["jump_count"] == 1
+    assert d["linked_conditions"] == 1
+
+    md = seq.to_markdown()
+    assert "flowchart TD" in md
+    assert "StartBtn AND NOT EStop" in md
+    assert "-.->|Jump|" in md
+
+    svg = seq.to_svg()
+    assert "<svg " in svg
+    assert "InitStep" in svg
+    assert "oz-g-step-init" in svg
+    assert "oz-g-rail-sim" in svg
+    assert "oz-g-jump" in svg
+
+
+def test_simaticml_graph_xml_and_cli_and_dossier(tmp_path: Path, capsys) -> None:
+    xml_text = """<?xml version="1.0" encoding="utf-8"?>
+<Document>
+  <Engineering version="V18" />
+  <SW.Blocks.FB ID="0">
+    <AttributeList>
+      <Name>Packer_Seq</Name>
+      <ProgrammingLanguage>GRAPH</ProgrammingLanguage>
+    </AttributeList>
+    <ObjectList>
+      <SW.Blocks.CompileUnit ID="1" CompositionName="CompileUnits">
+        <AttributeList>
+          <NetworkSource>
+            <Graph>
+              <Sequence>
+                <Steps>
+                  <Step Number="1" Name="Idle" Init="true">
+                    <Actions>
+                      <Action Qualifier="N" Target="ReadyLamp" />
+                    </Actions>
+                  </Step>
+                  <Step Number="2" Name="Clamp">
+                    <Actions>
+                      <Action Qualifier="S" Target="ClampValve" />
+                    </Actions>
+                  </Step>
+                </Steps>
+                <Transitions>
+                  <Transition Number="1" Name="PartPresent">
+                    <FlgNet>
+                      <Parts>
+                        <Access Scope="GlobalVariable" UId="10">
+                          <Symbol><Component Name="PhotoEye" /></Symbol>
+                        </Access>
+                        <Part Name="Contact" UId="11" />
+                        <Part Name="TrCoil" UId="12" />
+                      </Parts>
+                      <Wires>
+                        <Wire UId="20"><Powerrail /><NameCon UId="11" Name="in" /></Wire>
+                        <Wire UId="21"><IdentCon UId="10" /><NameCon UId="11" Name="operand" /></Wire>
+                        <Wire UId="22"><NameCon UId="11" Name="out" /><NameCon UId="12" Name="in" /></Wire>
+                      </Wires>
+                    </FlgNet>
+                  </Transition>
+                  <Transition Number="2" Name="Done">
+                    <FlgNet>
+                      <Parts>
+                        <Access Scope="GlobalVariable" UId="30">
+                          <Symbol><Component Name="ClampDone" /></Symbol>
+                        </Access>
+                        <Part Name="Contact" UId="31" />
+                        <Part Name="TrCoil" UId="32" />
+                      </Parts>
+                      <Wires>
+                        <Wire UId="40"><Powerrail /><NameCon UId="31" Name="in" /></Wire>
+                        <Wire UId="41"><IdentCon UId="30" /><NameCon UId="31" Name="operand" /></Wire>
+                        <Wire UId="42"><NameCon UId="31" Name="out" /><NameCon UId="32" Name="in" /></Wire>
+                      </Wires>
+                    </FlgNet>
+                  </Transition>
+                </Transitions>
+                <Branches />
+                <Connections>
+                  <Connection><StepRef Number="1" /><TransitionRef Number="1" /></Connection>
+                  <Connection><TransitionRef Number="1" /><StepRef Number="2" /></Connection>
+                  <Connection><StepRef Number="2" /><TransitionRef Number="2" /></Connection>
+                  <Connection><TransitionRef Number="2" /><StepRef Number="1" LinkType="Jump" /></Connection>
+                </Connections>
+              </Sequence>
+            </Graph>
+          </NetworkSource>
+        </AttributeList>
+      </SW.Blocks.CompileUnit>
+    </ObjectList>
+  </SW.Blocks.FB>
+</Document>
+"""
+    xml_path = tmp_path / "Packer_Seq.xml"
+    xml_path.write_text(xml_text, encoding="utf-8")
+
+    proj = load_simaticml_project(xml_path)
+    assert len(proj["graph_blocks"]) == 1
+    gb = proj["graph_blocks"][0]
+    assert gb["name"] == "Packer_Seq"
+    assert gb["step_count"] == 2
+    assert gb["steps"][0]["actions"][0]["target"] == "ReadyLamp"
+    assert gb["transitions"][0]["condition"] == "PhotoEye"
+
+    # CLI graph --format json / svg / md
+    assert cli_main(["graph", str(xml_path), "--format", "json"]) == 0
+    out_json = json.loads(capsys.readouterr().out)
+    assert out_json[0]["name"] == "Packer_Seq"
+
+    svg_out = tmp_path / "packer.svg"
+    assert cli_main(["graph", str(xml_path), "--format", "svg", "-o", str(svg_out)]) == 0
+    assert "<svg " in svg_out.read_text(encoding="utf-8")
+
+    # HTML dossier includes GRAPH SFC tab and SVG
+    html_str = render_html_dossier(proj, theme="dark", lang="es")
+    assert 'data-tab="tab-graph"' in html_str
+    assert "Secuencias GRAPH" in html_str
+    assert "ReadyLamp" in html_str
+    assert "PhotoEye" in html_str

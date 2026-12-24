@@ -77,6 +77,9 @@ open-zap project.zap18 --out ./offline_exports --plcopen --svg --html --xref --l
 # SimaticML / TIA Openness / VCI XML file or folder
 open-zap ./openness_export_dir --out ./offline_exports --svg --html --xref
 
+# TIA Portal GRAPH (SFC) reconstruction (Markdown, JSON, or ISA-101 SVG)
+open-zap graph project.zap18 --format svg -o sequence.svg
+
 # Tag Cross-Reference (Markdown, filtered, or JSON)
 open-zap xref project.zap18 --symbol Axis --output xref.md
 open-zap xref project.zap18 --json

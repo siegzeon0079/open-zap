@@ -10,6 +10,7 @@ from typing import Any
 
 from .diff import diff_projects, format_diff_markdown
 from .extractor import process_project
+from .graph import graph_sequence_from_dict
 from .html_dossier import write_html_dossier
 from .linter import format_lint_report, format_lint_sarif, lint_project
 from .sysmac_migration import write_sysmac_migration
@@ -51,6 +52,56 @@ def _run_diff(argv: list[str]) -> int:
 
     if args.exit_code and result["has_changes"]:
         return 1
+    return 0
+
+
+def _run_graph(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(
+        prog="open-zap graph",
+        description="Reconstruct TIA Portal GRAPH (SFC) sequences from .zap*, .ap*, .zip, or SimaticML .xml.",
+    )
+    parser.add_argument(
+        "archive",
+        help="TIA Portal .zap*, .ap*, .zip, project folder, PEData.plf, or SimaticML .xml.",
+    )
+    parser.add_argument(
+        "--format",
+        choices=("md", "json", "svg"),
+        default="md",
+        help="Output format: md (default), json, or svg.",
+    )
+    parser.add_argument("--output", "-o", help="Write output to a file path.")
+    args = parser.parse_args(argv)
+
+    items = process_project(Path(args.archive), None)
+    graph_dicts: list[dict[str, Any]] = []
+    for data in items:
+        graph_dicts.extend(data.get("graph_blocks") or [])
+
+    if args.format == "json":
+        rendered = json.dumps(graph_dicts, indent=2, ensure_ascii=False)
+    elif args.format == "svg":
+        if not graph_dicts:
+            rendered = "<!-- No GRAPH sequences found -->"
+        elif len(graph_dicts) == 1:
+            rendered = graph_sequence_from_dict(graph_dicts[0]).to_svg()
+        else:
+            rendered = "\n".join(graph_sequence_from_dict(g).to_svg() for g in graph_dicts)
+    else:
+        if not graph_dicts:
+            rendered = "# GRAPH Sequences\n\n*(No GRAPH sequences found.)*\n"
+        else:
+            rendered = "\n\n---\n\n".join(
+                graph_sequence_from_dict(g).to_markdown() for g in graph_dicts
+            )
+
+    if args.output:
+        out_path = Path(args.output)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(rendered + "\n", encoding="utf-8")
+    else:
+        print(rendered)
+
     return 0
 
 
@@ -340,6 +391,8 @@ def main(argv: list[str] | None = None) -> int:
     args_list = list(sys.argv[1:] if argv is None else argv)
     if args_list and args_list[0] == "diff":
         return _run_diff(args_list[1:])
+    if args_list and args_list[0] == "graph":
+        return _run_graph(args_list[1:])
     if args_list and args_list[0] == "lint":
         return _run_lint(args_list[1:])
     if args_list and args_list[0] == "xref":

@@ -11,6 +11,7 @@ import re
 from pathlib import Path
 from typing import Any
 
+from .graph import graph_sequence_from_dict
 from .linter import lint_project
 from .plcopen import export_plcopen_xml
 from .svg_renderer import render_network_svg
@@ -93,6 +94,7 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
     tia_ver = str((project.get("metadata") or {}).get("tia_version") or "Unknown")
     networks: list[dict[str, Any]] = list(project.get("networks") or [])
     scl_blocks: list[dict[str, Any]] = list(project.get("scl_blocks") or [])
+    graph_blocks: list[dict[str, Any]] = list(project.get("graph_blocks") or [])
 
     xref = build_xref(project)
     symbols_map: dict[str, dict[str, Any]] = xref.get("symbols") or {}
@@ -112,6 +114,50 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
             nw_symbols.setdefault(idx, [])
             if sym not in nw_symbols[idx]:
                 nw_symbols[idx].append(sym)
+
+    graph_panels: list[str] = []
+    for g_idx, gdict in enumerate(graph_blocks, 1):
+        seq = graph_sequence_from_dict(gdict)
+        g_scope = f"graph-card-{g_idx}"
+        scoped_g_svg = _scope_inline_svg_styles(seq.to_svg(), f"#{g_scope}")
+        step_rows = "".join(
+            f"<tr><td class=\"mono\">S{s.number}</td><td>{_esc(s.name)}</td>"
+            f"<td>{'INIT' if s.init else ''}</td>"
+            f"<td class=\"mono\">{_esc(', '.join(f'{a.qualifier} {a.target}'.strip() for a in s.actions) or '—')}</td></tr>"
+            for s in seq.steps
+        )
+        trans_rows = "".join(
+            f"<tr><td class=\"mono\">T{t.number}</td><td>{_esc(t.name)}</td>"
+            f"<td class=\"mono\">{_esc(t.condition or '—')}</td>"
+            f"<td class=\"mono\">{_esc(', '.join(t.operands) or '—')}</td></tr>"
+            for t in seq.transitions
+        )
+        graph_panels.append(
+            f'<div class="card nw-card" id="{g_scope}">'
+            f'<div class="nw-head"><strong>{_esc(seq.name)}</strong>'
+            f'<span class="small muted">{len(seq.steps)} <span data-i18n="graph_steps">Steps</span> · '
+            f'{len(seq.transitions)} <span data-i18n="graph_transitions">Transitions</span> · '
+            f'{len(seq.branches)} <span data-i18n="graph_branches">Branches</span></span></div>'
+            f'<div class="nw-svg" style="overflow-x:auto">{scoped_g_svg}</div>'
+            f'<details open style="margin-top:10px">'
+            f'<summary class="small" style="cursor:pointer;font-weight:600">'
+            f'<span data-i18n="graph_steps">Steps</span> &amp; <span data-i18n="graph_transitions">Transitions</span></summary>'
+            f'<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px;margin-top:8px">'
+            f'<table><thead><tr><th data-i18n="th_step">Step</th><th>Name</th><th data-i18n="th_init">Init</th><th data-i18n="th_actions">Actions</th></tr></thead><tbody>{step_rows}</tbody></table>'
+            f'<table><thead><tr><th data-i18n="th_transition">Transition</th><th>Name</th><th data-i18n="th_condition">Condition</th><th data-i18n="th_operands">Operands</th></tr></thead><tbody>{trans_rows}</tbody></table>'
+            f'</div></details></div>'
+        )
+    graph_tab_btn = (
+        f'<button type="button" class="tab-btn" data-tab="tab-graph" data-i18n="tab_graph" '
+        f'data-parens-count="{len(graph_blocks)}">GRAPH SFC ({len(graph_blocks)})</button>'
+        if graph_blocks
+        else ""
+    )
+    graph_tab_section = (
+        f'<section id="tab-graph" class="tab-panel">{"".join(graph_panels)}</section>'
+        if graph_blocks
+        else ""
+    )
 
     # Build Ladder tab network cards
     ladder_cards: list[str] = []
@@ -567,6 +613,7 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
 <nav class="tabs" role="tablist">
   <button type="button" class="tab-btn active" data-tab="tab-ladder" data-i18n="tab_ladder" data-parens-count="{len(networks)}">Ladder ({len(networks)})</button>
   <button type="button" class="tab-btn" data-tab="tab-scl" data-i18n="tab_scl" data-parens-count="{len(scl_blocks)}">SCL Blocks ({len(scl_blocks)})</button>
+  {graph_tab_btn}
   <button type="button" class="tab-btn" data-tab="tab-xref" data-i18n="tab_xref" data-parens-count="{xref.get("total_symbols", 0)}">Cross-Reference ({xref.get("total_symbols", 0)})</button>
   <button type="button" class="tab-btn" data-tab="tab-lint" data-i18n="tab_lint" data-parens-count="{len(findings)}">Lint ({len(findings)})</button>
   <button type="button" class="tab-btn" data-tab="tab-hw" data-i18n="tab_hw">Hardware &amp; TOs</button>
@@ -587,6 +634,8 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
   <section id="tab-scl" class="tab-panel">
     {"".join(scl_panels)}
   </section>
+
+  {graph_tab_section}
 
   <section id="tab-xref" class="tab-panel">
     <div class="card">
@@ -676,6 +725,16 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
       toggle_theme: 'Toggle Theme',
       tab_ladder: 'Ladder',
       tab_scl: 'SCL Blocks',
+      tab_graph: 'GRAPH SFC',
+      graph_steps: 'Steps',
+      graph_transitions: 'Transitions',
+      graph_branches: 'Branches',
+      th_step: 'Step',
+      th_init: 'Init',
+      th_actions: 'Actions',
+      th_transition: 'Transition',
+      th_condition: 'Condition',
+      th_operands: 'Operands',
       tab_xref: 'Cross-Reference',
       tab_lint: 'Lint',
       tab_hw: 'Hardware & TOs',
@@ -727,6 +786,16 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
       toggle_theme: 'Cambiar Tema',
       tab_ladder: 'Escalera',
       tab_scl: 'Bloques SCL',
+      tab_graph: 'Secuencias GRAPH',
+      graph_steps: 'Pasos',
+      graph_transitions: 'Transiciones',
+      graph_branches: 'Ramas',
+      th_step: 'Paso',
+      th_init: 'Inicial',
+      th_actions: 'Acciones',
+      th_transition: 'Transición',
+      th_condition: 'Condición',
+      th_operands: 'Operandos',
       tab_xref: 'Referencias Cruzadas',
       tab_lint: 'Análisis Estático',
       tab_hw: 'Hardware y TOs',

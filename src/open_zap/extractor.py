@@ -750,6 +750,9 @@ def render_markdown_report(data: dict[str, Any]) -> str:
     lines.append(
         f"- **SCL Extraction:** `{len(data.get('scl_blocks') or [])}` `<SCLSource>` blocks"
     )
+    lines.append(
+        f"- **GRAPH Extraction:** `{len(data.get('graph_blocks') or [])}` SFC sequences"
+    )
     lines.append("")
 
     lines.append("## Hardware MLFBs")
@@ -835,6 +838,7 @@ def process_loaded_project(
     svg_theme: str = "light",
     export_sysmac: bool = False,
 ) -> dict[str, Any]:
+    from .graph import extract_graph_sequences_from_sources
     from .plcopen import write_plcopen_xml
     from .scl import parse_scl_sources
     from .svg_renderer import write_project_svgs
@@ -850,6 +854,9 @@ def process_loaded_project(
     by_rid, ident_count = parse_ident_xml_parts(sources)
     networks, resolved_refs, total_refs = parse_flgnets(sources, by_rid)
     scl_blocks = parse_scl_sources(sources)
+    graph_sequences = extract_graph_sequences_from_sources(
+        sources, by_rid=by_rid, networks=networks
+    )
     hardware_mlfbs = extract_hardware_mlfbs(all_bytes)
     tech_objects = extract_technology_objects(all_bytes)
     tag_addresses = extract_watch_table_addresses(sources)
@@ -879,6 +886,7 @@ def process_loaded_project(
         "tag_addresses": tag_addresses,
         "networks": json_networks,
         "scl_blocks": scl_blocks,
+        "graph_blocks": [g.to_dict() for g in graph_sequences],
     }
 
     if out_root is not None:

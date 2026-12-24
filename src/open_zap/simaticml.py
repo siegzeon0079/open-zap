@@ -409,9 +409,12 @@ def load_simaticml_project(path: Path) -> dict[str, Any]:
 
     networks: list[dict[str, Any]] = []
     scl_blocks: list[dict[str, Any]] = []
+    graph_blocks: list[dict[str, Any]] = []
     total_bytes = 0
     total_refs = 0
     eng_version: str | None = None
+
+    from .graph import parse_graph_structure_xml, parse_simaticml_graph
 
     for xf in xml_files:
         total_bytes += xf.stat().st_size
@@ -427,6 +430,7 @@ def load_simaticml_project(path: Path) -> dict[str, Any]:
         for block_el in block_els:
             block_name = _extract_block_name(block_el, xf.stem)
             unit_num = 0
+            found_graph_in_block = False
             for cu in block_el.iter():
                 if _local_tag(cu.tag) != "SW.Blocks.CompileUnit":
                     continue
@@ -459,6 +463,45 @@ def load_simaticml_project(path: Path) -> dict[str, Any]:
                                         "calls": calls,
                                     }
                                 )
+                        elif stag == "Graph":
+                            seq = parse_simaticml_graph(
+                                src_child,
+                                block_name=block_name,
+                                source=f"SimaticML:{xf.name}",
+                            )
+                            if seq is not None:
+                                graph_blocks.append(seq.to_dict())
+                                found_graph_in_block = True
+                        elif stag == "GraphStructure":
+                            seq = parse_graph_structure_xml(
+                                ET.tostring(src_child, encoding="unicode"),
+                                source=f"SimaticML:{xf.name}",
+                                name=block_name,
+                                block_id=block_name,
+                            )
+                            if seq is not None:
+                                graph_blocks.append(seq.to_dict())
+                                found_graph_in_block = True
+
+            if not found_graph_in_block:
+                prog_lang = next(
+                    (
+                        el.text.strip().upper()
+                        for el in block_el.iter()
+                        if _local_tag(el.tag) == "ProgrammingLanguage" and el.text
+                    ),
+                    "",
+                )
+                if prog_lang == "GRAPH":
+                    g_el = next((el for el in block_el.iter() if _local_tag(el.tag) == "Graph"), None)
+                    if g_el is not None:
+                        seq = parse_simaticml_graph(
+                            g_el,
+                            block_name=block_name,
+                            source=f"SimaticML:{xf.name}",
+                        )
+                        if seq is not None:
+                            graph_blocks.append(seq.to_dict())
 
     return {
         "project_name": project_name,
@@ -485,4 +528,5 @@ def load_simaticml_project(path: Path) -> dict[str, Any]:
         "tag_addresses": [],
         "networks": networks,
         "scl_blocks": scl_blocks,
+        "graph_blocks": graph_blocks,
     }
