@@ -290,6 +290,9 @@ def synthesize_flgnet_condition(network: dict[str, Any]) -> tuple[str, list[str]
     if expr.startswith("(") and expr.endswith(")") and expr.count("(") == 1:
         expr = expr[1:-1]
 
+    if tr_coils and not expr:
+        expr = "TRUE"
+
     operands: list[str] = []
     seen_ops: set[str] = set()
     for op in network.get("operands") or []:

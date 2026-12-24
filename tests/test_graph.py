@@ -386,3 +386,16 @@ def test_graph_svg_emits_explicit_numeric_width_and_height() -> None:
     assert root.attrib["width"] == vb_parts[2]
     assert root.attrib["height"] == vb_parts[3]
 
+
+def test_unconditional_powerrail_trcoil_resolves_to_true() -> None:
+    from open_zap.graph import synthesize_flgnet_condition
+
+    nw = {
+        "index": 1,
+        "language": "LAD",
+        "elements": [{"uid": "10", "kind": "Part", "name": "TrCoil", "pins": {"operand": "Trans1"}}],
+        "wires": [{"powerrail": True, "pcon_links": []}],
+    }
+    expr, _ops = synthesize_flgnet_condition(nw)
+    assert expr == "TRUE"
+

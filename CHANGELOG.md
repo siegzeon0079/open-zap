@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **Unconditional GRAPH Transitions (`Z6.3.1`):** Labeled bare `Powerrail -> TrCoil` GRAPH transition networks with zero upstream condition elements as `"TRUE"` in `graph.py` so unconditional transitions display clearly in GRAPH SVGs, Markdown, and Sysmac `CASE` ST.
+
 ## [0.6.1] - 2026-12-24
 
 ### Fixed
