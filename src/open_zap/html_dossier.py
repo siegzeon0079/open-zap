@@ -122,13 +122,22 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
         g_scope = f"graph-card-{g_idx}"
         raw_g_svg = seq.to_svg()
         scoped_g_svg = _scope_inline_svg_styles(raw_g_svg, f"#{g_scope}")
-        g_slug = re.sub(r"[^A-Za-z0-9_-]+", "_", seq.name.strip()).strip("_").lower() or f"graph_{g_idx:02d}"
-        step_rows = "".join(
-            f"<tr><td class=\"mono\">S{s.number}</td><td>{_esc(s.name)}</td>"
-            f"<td>{'INIT' if s.init else ''}</td>"
-            f"<td class=\"mono\">{_esc(', '.join(f'{a.qualifier} {a.target}'.strip() for a in s.actions) or '—')}</td></tr>"
-            for s in seq.steps
+        raw_g_svg_safe = raw_g_svg.replace("</", "<\\/")
+        display_g_svg = scoped_g_svg.replace(
+            'width="100%"',
+            'style="max-height:460px;width:auto;max-width:100%"',
         )
+        g_slug = re.sub(r"[^A-Za-z0-9_-]+", "_", seq.name.strip()).strip("_").lower() or f"graph_{g_idx:02d}"
+        step_row_parts: list[str] = []
+        for s in seq.steps:
+            actions_txt = ", ".join(f"{a.qualifier} {a.target}".strip() for a in s.actions) or "—"
+            init_txt = "INIT" if s.init else ""
+            step_row_parts.append(
+                f'<tr><td class="mono">S{s.number}</td><td>{_esc(s.name)}</td>'
+                f"<td>{init_txt}</td>"
+                f'<td class="mono">{_esc(actions_txt)}</td></tr>'
+            )
+        step_rows = "".join(step_row_parts)
         trans_rows = "".join(
             f"<tr><td class=\"mono\">T{t.number}</td><td>{_esc(t.name)}</td>"
             f"<td class=\"mono\">{_esc(t.condition or '—')}</td>"
@@ -145,8 +154,8 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
             f'<button type="button" class="btn copy-svg-btn" data-copy-svg="{g_scope}-raw-svg" data-i18n="copy_svg">Copy SVG</button>'
             f'<button type="button" class="btn dl-btn" data-dl-target="{g_scope}-raw-svg" data-dl-name="graph_{_esc(g_slug)}.svg" data-dl-mime="image/svg+xml;charset=utf-8" data-i18n="download">Download</button>'
             f'</div></div>'
-            f'<script type="text/plain" id="{g_scope}-raw-svg">{raw_g_svg.replace("</", "<\\/")}</script>'
-            f'<div class="nw-svg" style="overflow-x:auto;text-align:center">{scoped_g_svg.replace("width=\"100%\"", "style=\"max-height:460px;width:auto;max-width:100%\"")}</div>'
+            f'<script type="text/plain" id="{g_scope}-raw-svg">{raw_g_svg_safe}</script>'
+            f'<div class="nw-svg" style="overflow-x:auto;text-align:center">{display_g_svg}</div>'
             f'<details open style="margin-top:10px">'
             f'<summary class="small" style="cursor:pointer;font-weight:600">'
             f'<span data-i18n="graph_steps">Steps</span> &amp; <span data-i18n="graph_transitions">Transitions</span></summary>'
