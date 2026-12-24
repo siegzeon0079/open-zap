@@ -279,8 +279,8 @@ def test_format_lint_sarif_schema_rules_and_sanitization(tmp_path: Path) -> None
     assert sarif["version"] == "2.1.0"
     run = sarif["runs"][0]
     rules = run["tool"]["driver"]["rules"]
-    assert len(rules) == len(LINT_RULES) == 5
-    assert [r["id"] for r in rules] == ["OZ001", "OZ002", "OZ003", "OZ004", "OZ005"]
+    assert len(rules) == len(LINT_RULES) == 8
+    assert [r["id"] for r in rules] == ["OZ001", "OZ002", "OZ003", "OZ004", "OZ005", "OZ006", "OZ007", "OZ008"]
 
     res = run["results"]
     assert [r["level"] for r in res] == ["error", "warning", "note"]
@@ -350,3 +350,72 @@ def test_cli_lint_sarif_and_json_compat(tmp_path: Path, capsys) -> None:
     assert cli_main(["lint", str(err_zap), "--json"]) == 1
     json_stdout = json.loads(capsys.readouterr().out)
     assert isinstance(json_stdout, list) and json_stdout[0]["rule_id"] == "OZ001"
+
+
+def test_scl_lint_oz006_oz007_oz008_comments_and_sarif() -> None:
+    bad_proj = {
+        "project_name": "SclLintCell",
+        "networks": [],
+        "scl_blocks": [
+            {
+                "index": 1,
+                "name": "StateMachine",
+                "code": (
+                    "// CASE CommentedState OF 1: x := 1; END_CASE;\n"
+                    "(* WHILE TRUE DO x := x + 1; END_WHILE; *)\n"
+                    "CASE State OF\n"
+                    "  1: Out := 1;\n"
+                    "END_CASE;\n"
+                    "WHILE TRUE DO\n"
+                    "  Cnt := Cnt + 1;\n"
+                    "END_WHILE;\n"
+                    "IF Ready THEN\n"
+                    "  (* todo *)\n"
+                    "END_IF;\n"
+                ),
+            }
+        ],
+    }
+
+    findings = lint_project(bad_proj)
+    by_rule = {f["rule_id"]: f for f in findings}
+    assert set(by_rule.keys()) == {"OZ006", "OZ007", "OZ008"}
+    assert by_rule["OZ006"]["severity"] == "WARNING"
+    assert by_rule["OZ006"]["line"] == 3
+    assert by_rule["OZ007"]["severity"] == "WARNING"
+    assert by_rule["OZ007"]["line"] == 6
+    assert by_rule["OZ008"]["severity"] == "INFO"
+    assert by_rule["OZ008"]["line"] == 9
+
+    report = format_lint_report(findings)
+    assert "SCL:StateMachine:L3" in report
+    assert "SCL:StateMachine:L6" in report
+    assert "NW?" not in report
+
+    sarif = format_lint_sarif(findings, source_uri="StateMachine.xml")
+    results = {r["ruleId"]: r for r in sarif["runs"][0]["results"]}
+    assert results["OZ006"]["locations"][0]["physicalLocation"]["region"]["startLine"] == 3
+    assert results["OZ007"]["locations"][0]["physicalLocation"]["region"]["startLine"] == 6
+    assert results["OZ008"]["locations"][0]["physicalLocation"]["region"]["startLine"] == 9
+
+    clean_proj = {
+        "project_name": "CleanSclCell",
+        "networks": [],
+        "scl_blocks": [
+            {
+                "index": 1,
+                "name": "CleanSeq",
+                "code": (
+                    "CASE State OF\n"
+                    "  1: Out := 1;\n"
+                    "ELSE\n"
+                    "  Out := 0;\n"
+                    "END_CASE;\n"
+                    "WHILE TRUE DO\n"
+                    "  IF Done THEN EXIT; END_IF;\n"
+                    "END_WHILE;\n"
+                ),
+            }
+        ],
+    }
+    assert lint_project(clean_proj) == []

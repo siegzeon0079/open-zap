@@ -57,7 +57,7 @@ def _run_diff(argv: list[str]) -> int:
 def _run_lint(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(
         prog="open-zap lint",
-        description="Static PLC Ladder Diagram linter (OZ001-OZ005).",
+        description="Static PLC LAD/SCL linter (OZ001-OZ008).",
     )
     parser.add_argument(
         "archive",
@@ -230,7 +230,7 @@ def _run_extract(argv: list[str]) -> int:
     parser.add_argument(
         "--lint",
         action="store_true",
-        help="Run static PLC lint rules (OZ001-OZ005) and print/save lint_report.txt.",
+        help="Run static PLC lint rules (OZ001-OZ008) and print/save lint_report.txt.",
     )
     parser.add_argument(
         "--xref",

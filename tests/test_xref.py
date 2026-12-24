@@ -200,3 +200,81 @@ def test_cli_xref_subcommand_and_extract_flag(tmp_path: Path, capsys) -> None:
     assert (export_dir / "cell" / "xref.json").is_file()
     exported_json = json.loads((export_dir / "cell" / "xref.json").read_text(encoding="utf-8"))
     assert exported_json["total_symbols"] == 2
+
+
+def test_scl_xref_assignments_calls_comments_and_mixed_lad_unification() -> None:
+    project = {
+        "project_name": "MixedCell",
+        "networks": [
+            {
+                "index": 1,
+                "nid": "10",
+                "elements": [
+                    {"uid": "1", "kind": "Part", "name": "Coil", "pins": {"operand": "StartCmd"}},
+                    {"uid": "2", "kind": "Part", "name": "Contact", "pins": {"operand": "DB_Conv.Speed"}},
+                ],
+                "wires": [],
+                "operand_details": [],
+            }
+        ],
+        "scl_blocks": [
+            {
+                "index": 1,
+                "name": "ConveyorSeq",
+                "code": (
+                    "// FakeWrite := FakeRead;\n"
+                    "(* AnotherFake := 'NotATag'; *)\n"
+                    "IF \"StartCmd\" AND NOT StopBtn THEN\n"
+                    "    \"DB_Conv\".Speed := 120.5;\n"
+                    "    StatusMsg := 'Running';\n"
+                    "END_IF;\n"
+                    "FOR i := 1 TO 4 DO\n"
+                    "    Total := Total + i;\n"
+                    "END_FOR;\n"
+                    "InstMove_DB(Axis := Axis_1, Execute := StartCmd, Done => MoveDone);\n"
+                ),
+            }
+        ],
+    }
+
+    xref = build_xref(project)
+    syms = xref["symbols"]
+
+    # Comments and string literals must not appear as symbols
+    assert "FakeWrite" not in syms
+    assert "FakeRead" not in syms
+    assert "AnotherFake" not in syms
+    assert "NotATag" not in syms
+    assert "Running" not in syms
+
+    # Formal parameter names must not be misclassified as tags
+    assert "Axis" not in syms
+    assert "Execute" not in syms
+    assert "Done" not in syms
+
+    # Quoted tags unify with LAD tags -> internal (R+W)
+    assert syms["StartCmd"]["classification"] == "internal"
+    assert any(w.get("network_index") == 1 for w in syms["StartCmd"]["writes"])
+    assert any(r.get("source") == "scl" and r.get("line") == 3 for r in syms["StartCmd"]["reads"])
+    assert any(r.get("source") == "scl" and r.get("line") == 10 for r in syms["StartCmd"]["reads"])
+
+    assert syms["DB_Conv.Speed"]["classification"] == "internal"
+    assert any(r.get("network_index") == 1 for r in syms["DB_Conv.Speed"]["reads"])
+    assert any(w.get("source") == "scl" and w.get("line") == 4 and w.get("pin") == "assign" for w in syms["DB_Conv.Speed"]["writes"])
+
+    # OutParam => WriteTag
+    assert syms["MoveDone"]["classification"] == "write_only"
+    assert syms["MoveDone"]["writes"][0]["pin"] == "out_param"
+    assert syms["MoveDone"]["writes"][0]["line"] == 10
+
+    # FOR loop variable written
+    assert syms["i"]["classification"] == "internal"
+    assert any(w.get("pin") == "for_var" and w.get("line") == 7 for w in syms["i"]["writes"])
+
+    # Call site recorded
+    assert any(cs.get("source") == "scl" and cs.get("instance") == "InstMove_DB" and cs.get("line") == 10 for cs in xref["call_sites"])
+
+    # Markdown formatting includes SCL:<title>:L<line>
+    md = format_xref_markdown(xref)
+    assert "SCL:ConveyorSeq:L4" in md
+    assert "NW01" in md

@@ -1,6 +1,6 @@
 """
-linter.py — Zero-dependency static Ladder Diagram linter (OZ001-OZ005)
-for extracted open-zap TIA Portal projects.
+linter.py — Zero-dependency static PLC linter (OZ001-OZ008)
+for extracted open-zap TIA Portal LAD and SCL projects.
 """
 
 from __future__ import annotations
@@ -10,6 +10,8 @@ import json
 import ntpath
 from pathlib import Path
 from typing import Any
+
+from .xref import _SCL_VAR_OPENERS, _tokenize_scl, mask_scl_comments_and_strings
 
 _INFO_URI = "https://github.com/siegzeon0079/open-zap"
 _HELP_URI = f"{_INFO_URI}#static-plc-linter"
@@ -55,6 +57,30 @@ LINT_RULES: list[dict[str, str]] = [
         "defaultLevel": "note",
         "helpUri": _HELP_URI,
     },
+    {
+        "id": "OZ006",
+        "name": "SclCaseMissingElse",
+        "shortDescription": "SCL CASE statement is missing an ELSE branch.",
+        "fullDescription": "A CASE ... OF block without an ELSE branch can silently skip unhandled state-machine values on a PLC.",
+        "defaultLevel": "warning",
+        "helpUri": _HELP_URI,
+    },
+    {
+        "id": "OZ007",
+        "name": "SclUnboundedLoop",
+        "shortDescription": "SCL unbounded loop (WHILE TRUE / REPEAT UNTIL FALSE) lacks EXIT or RETURN.",
+        "fullDescription": "An unbounded loop without an EXIT or RETURN inside its body can overrun the PLC scan-cycle watchdog and trigger an OB80 CPU STOP.",
+        "defaultLevel": "warning",
+        "helpUri": _HELP_URI,
+    },
+    {
+        "id": "OZ008",
+        "name": "SclEmptyControlBlock",
+        "shortDescription": "Empty SCL IF/ELSIF/ELSE branch.",
+        "fullDescription": "An IF, ELSIF, or ELSE branch containing only whitespace or comments may indicate incomplete or dead control logic.",
+        "defaultLevel": "note",
+        "helpUri": _HELP_URI,
+    },
 ]
 
 _STD_COIL_NAMES = {"coil", "ncoil", "pcoil"}
@@ -81,8 +107,268 @@ def _coil_operand(el: dict[str, Any]) -> str:
     return ""
 
 
+def _strip_outer_parens(vals: list[str]) -> list[str]:
+    out = list(vals)
+    while len(out) >= 2 and out[0] == "(" and out[-1] == ")":
+        out = out[1:-1]
+    return out
+
+
+def _lint_scl_block(blk: dict[str, Any]) -> list[dict[str, Any]]:
+    """Run static SCL lint rules OZ006-OZ008 on a single SCL block."""
+    code = str(blk.get("code") or "")
+    if not code.strip():
+        return []
+
+    block_idx = blk.get("index")
+    block_title = str(blk.get("name") or blk.get("inferred_name") or "").strip() or (
+        f"Block_{block_idx}" if block_idx is not None else "SCL_Block"
+    )
+    masked = mask_scl_comments_and_strings(code)
+    tokens = _tokenize_scl(masked)
+    n = len(tokens)
+    findings: list[dict[str, Any]] = []
+    stack: list[dict[str, Any]] = []
+    in_var_block = False
+
+    def _emit(rule_id: str, severity: str, line_no: int, message: str) -> None:
+        findings.append(
+            {
+                "rule_id": rule_id,
+                "severity": severity,
+                "nid": None,
+                "network_index": None,
+                "source": "scl",
+                "block_index": block_idx,
+                "block_title": block_title,
+                "line": line_no,
+                "symbol": block_title,
+                "message": message,
+            }
+        )
+
+    def _mark_if_nonempty() -> None:
+        if stack and stack[-1]["kind"] == "IF":
+            stack[-1]["branch_has_tokens"] = True
+
+    i = 0
+    while i < n:
+        kind, val, line_no = tokens[i]
+        up = val.upper() if kind == "IDENT" else ""
+
+        if kind == "IDENT":
+            if up in _SCL_VAR_OPENERS:
+                in_var_block = True
+                i += 1
+                continue
+            if up == "END_VAR":
+                in_var_block = False
+                i += 1
+                continue
+
+        if in_var_block:
+            i += 1
+            continue
+
+        if kind == "IDENT" and up == "IF":
+            _mark_if_nonempty()
+            j = i + 1
+            while j < n and not (tokens[j][0] == "IDENT" and tokens[j][1].upper() == "THEN"):
+                j += 1
+            stack.append(
+                {
+                    "kind": "IF",
+                    "line": line_no,
+                    "branch_line": line_no,
+                    "branch_kind": "IF",
+                    "branch_has_tokens": False,
+                }
+            )
+            i = j + 1 if j < n else j
+            continue
+
+        if kind == "IDENT" and up == "ELSIF":
+            if stack and stack[-1]["kind"] == "IF":
+                top = stack[-1]
+                if not top["branch_has_tokens"]:
+                    _emit(
+                        "OZ008",
+                        "INFO",
+                        top["branch_line"],
+                        f"Empty {top['branch_kind']} branch in '{block_title}' at line {top['branch_line']}.",
+                    )
+                j = i + 1
+                while j < n and not (tokens[j][0] == "IDENT" and tokens[j][1].upper() == "THEN"):
+                    j += 1
+                top["branch_line"] = line_no
+                top["branch_kind"] = "ELSIF"
+                top["branch_has_tokens"] = False
+                i = j + 1 if j < n else j
+                continue
+
+        if kind == "IDENT" and up == "ELSE":
+            if stack and stack[-1]["kind"] == "IF":
+                top = stack[-1]
+                if not top["branch_has_tokens"]:
+                    _emit(
+                        "OZ008",
+                        "INFO",
+                        top["branch_line"],
+                        f"Empty {top['branch_kind']} branch in '{block_title}' at line {top['branch_line']}.",
+                    )
+                top["branch_line"] = line_no
+                top["branch_kind"] = "ELSE"
+                top["branch_has_tokens"] = False
+                i += 1
+                continue
+            if stack and stack[-1]["kind"] == "CASE":
+                stack[-1]["has_else"] = True
+                i += 1
+                continue
+
+        if kind == "IDENT" and up == "END_IF":
+            if stack and stack[-1]["kind"] == "IF":
+                top = stack.pop()
+                if not top["branch_has_tokens"]:
+                    _emit(
+                        "OZ008",
+                        "INFO",
+                        top["branch_line"],
+                        f"Empty {top['branch_kind']} branch in '{block_title}' at line {top['branch_line']}.",
+                    )
+                if i + 1 < n and tokens[i + 1][1] == ";":
+                    i += 1
+            i += 1
+            continue
+
+        if kind == "IDENT" and up == "CASE":
+            _mark_if_nonempty()
+            j = i + 1
+            while j < n and not (tokens[j][0] == "IDENT" and tokens[j][1].upper() == "OF"):
+                j += 1
+            stack.append({"kind": "CASE", "line": line_no, "has_else": False})
+            i = j + 1 if j < n else j
+            continue
+
+        if kind == "IDENT" and up == "END_CASE":
+            if stack and stack[-1]["kind"] == "CASE":
+                top = stack.pop()
+                if not top["has_else"]:
+                    _emit(
+                        "OZ006",
+                        "WARNING",
+                        top["line"],
+                        f"CASE statement in '{block_title}' at line {top['line']} is missing an ELSE branch.",
+                    )
+                if i + 1 < n and tokens[i + 1][1] == ";":
+                    i += 1
+            i += 1
+            continue
+
+        if kind == "IDENT" and up == "WHILE":
+            _mark_if_nonempty()
+            j = i + 1
+            cond: list[str] = []
+            while j < n and not (tokens[j][0] == "IDENT" and tokens[j][1].upper() == "DO"):
+                cond.append(tokens[j][1].upper())
+                j += 1
+            stripped = _strip_outer_parens(cond)
+            unbounded = stripped in (["TRUE"], ["1"])
+            stack.append({"kind": "WHILE", "line": line_no, "unbounded_cond": unbounded, "has_escape": False})
+            i = j + 1 if j < n else j
+            continue
+
+        if kind == "IDENT" and up == "END_WHILE":
+            if stack and stack[-1]["kind"] == "WHILE":
+                top = stack.pop()
+                if top["unbounded_cond"] and not top["has_escape"]:
+                    _emit(
+                        "OZ007",
+                        "WARNING",
+                        top["line"],
+                        f"Unbounded WHILE TRUE loop in '{block_title}' at line {top['line']} has no EXIT or RETURN.",
+                    )
+                if i + 1 < n and tokens[i + 1][1] == ";":
+                    i += 1
+            i += 1
+            continue
+
+        if kind == "IDENT" and up == "REPEAT":
+            _mark_if_nonempty()
+            stack.append({"kind": "REPEAT", "line": line_no, "unbounded_cond": False, "has_escape": False})
+            i += 1
+            continue
+
+        if kind == "IDENT" and up == "UNTIL":
+            if stack and stack[-1]["kind"] == "REPEAT":
+                j = i + 1
+                cond = []
+                while j < n and not (tokens[j][0] == "IDENT" and tokens[j][1].upper() == "END_REPEAT"):
+                    if tokens[j][1] != ";":
+                        cond.append(tokens[j][1].upper())
+                    j += 1
+                stripped = _strip_outer_parens(cond)
+                stack[-1]["unbounded_cond"] = stripped in (["FALSE"], ["0"])
+                i = j
+                continue
+
+        if kind == "IDENT" and up == "END_REPEAT":
+            if stack and stack[-1]["kind"] == "REPEAT":
+                top = stack.pop()
+                if top["unbounded_cond"] and not top["has_escape"]:
+                    _emit(
+                        "OZ007",
+                        "WARNING",
+                        top["line"],
+                        f"Unbounded REPEAT ... UNTIL FALSE loop in '{block_title}' at line {top['line']} has no EXIT or RETURN.",
+                    )
+                if i + 1 < n and tokens[i + 1][1] == ";":
+                    i += 1
+            i += 1
+            continue
+
+        if kind == "IDENT" and up == "FOR":
+            _mark_if_nonempty()
+            j = i + 1
+            while j < n and not (tokens[j][0] == "IDENT" and tokens[j][1].upper() == "DO"):
+                j += 1
+            stack.append({"kind": "FOR", "line": line_no, "has_escape": False})
+            i = j + 1 if j < n else j
+            continue
+
+        if kind == "IDENT" and up == "END_FOR":
+            if stack and stack[-1]["kind"] == "FOR":
+                stack.pop()
+                if i + 1 < n and tokens[i + 1][1] == ";":
+                    i += 1
+            i += 1
+            continue
+
+        if kind == "IDENT" and up == "EXIT":
+            _mark_if_nonempty()
+            for frame in reversed(stack):
+                if frame["kind"] in ("WHILE", "FOR", "REPEAT"):
+                    frame["has_escape"] = True
+                    break
+            i += 1
+            continue
+
+        if kind == "IDENT" and up == "RETURN":
+            _mark_if_nonempty()
+            for frame in stack:
+                if frame["kind"] in ("WHILE", "FOR", "REPEAT"):
+                    frame["has_escape"] = True
+            i += 1
+            continue
+
+        _mark_if_nonempty()
+        i += 1
+
+    return findings
+
+
 def lint_project(project: dict[str, Any]) -> list[dict[str, Any]]:
-    """Run static PLC ladder rules OZ001-OZ005 on an extracted project dict."""
+    """Run static PLC ladder and SCL rules OZ001-OZ008 on an extracted project dict."""
     findings: list[dict[str, Any]] = []
 
     std_coil_sites: dict[str, list[tuple[int | None, str | None]]] = {}
@@ -222,9 +508,36 @@ def lint_project(project: dict[str, Any]) -> list[dict[str, Any]]:
                 }
             )
 
+    for blk in project.get("scl_blocks") or []:
+        findings.extend(_lint_scl_block(blk))
+
     severity_rank = {"ERROR": 0, "WARNING": 1, "INFO": 2}
-    findings.sort(key=lambda f: (severity_rank.get(f["severity"], 9), f["rule_id"], f.get("network_index") or 0, f["symbol"]))
+    findings.sort(
+        key=lambda f: (
+            severity_rank.get(f["severity"], 9),
+            f["rule_id"],
+            f.get("network_index") or f.get("line") or 0,
+            f["symbol"],
+        )
+    )
     return findings
+
+
+def _format_finding_loc(f: dict[str, Any]) -> str:
+    if isinstance(f.get("network_index"), int):
+        loc = f"NW{f['network_index']:02d}"
+        if f.get("nid"):
+            loc += f" (NID:{f['nid']})"
+        return loc
+    if f.get("source") == "scl" or f.get("block_title") or f.get("block_index") is not None:
+        title = f.get("block_title")
+        bidx = f.get("block_index")
+        line = f.get("line")
+        loc = f"SCL:{title}" if title else f"SCL#{bidx or '?'}"
+        if line is not None:
+            loc += f":L{line}"
+        return loc
+    return "NW?"
 
 
 def format_lint_report(findings: list[dict[str, Any]]) -> str:
@@ -242,9 +555,7 @@ def format_lint_report(findings: list[dict[str, Any]]) -> str:
         f"({counts['ERROR']} error, {counts['WARNING']} warning, {counts['INFO']} info)"
     ]
     for f in findings:
-        loc = f"NW{f['network_index']:02d}" if f.get("network_index") else "NW?"
-        if f.get("nid"):
-            loc += f" (NID:{f['nid']})"
+        loc = _format_finding_loc(f)
         lines.append(f"  [{f['severity']}] {f['rule_id']} {loc} `{f['symbol']}`: {f['message']}")
     return "\n".join(lines)
 
@@ -295,13 +606,28 @@ def format_lint_sarif(
         nw_idx = f.get("network_index")
         nid = f.get("nid")
         symbol = str(f.get("symbol") or "")
-        start_line = max(1, int(nw_idx)) if isinstance(nw_idx, int) and nw_idx > 0 else 1
+        line_no = f.get("line")
+        start_line = max(1, int(line_no or nw_idx or 1)) if (line_no or nw_idx) else 1
 
-        nw_label = f"NW{nw_idx:02d}" if isinstance(nw_idx, int) else "NW?"
-        if nid:
-            nw_label += f" (NID:{nid})"
+        if isinstance(nw_idx, int):
+            nw_label = f"NW{nw_idx:02d}"
+            if nid:
+                nw_label += f" (NID:{nid})"
+            loc_kind = "network"
+        elif f.get("source") == "scl" or f.get("block_title") or f.get("block_index") is not None:
+            nw_label = _format_finding_loc(f)
+            loc_kind = "block"
+        else:
+            nw_label = "NW?"
+            loc_kind = "network"
 
-        fp_seed = f"{rule_id}|{symbol}|{nid if nid is not None else nw_idx}"
+        if nid is not None:
+            fp_loc: Any = nid
+        elif f.get("source") == "scl" or f.get("block_title") or f.get("block_index") is not None:
+            fp_loc = f"scl:{f.get('block_title') or f.get('block_index')}:{line_no}"
+        else:
+            fp_loc = nw_idx
+        fp_seed = f"{rule_id}|{symbol}|{fp_loc}"
         fp = hashlib.sha256(fp_seed.encode("utf-8")).hexdigest()[:16]
 
         results.append(
@@ -316,7 +642,7 @@ def format_lint_sarif(
                             "region": {"startLine": start_line},
                         },
                         "logicalLocations": [
-                            {"name": nw_label, "kind": "network"},
+                            {"name": nw_label, "kind": loc_kind},
                             {"name": symbol or "<unknown>", "kind": "symbol"},
                         ],
                     }

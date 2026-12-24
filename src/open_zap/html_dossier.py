@@ -55,6 +55,20 @@ def _scope_inline_svg_styles(svg_text: str, scope_selector: str) -> str:
     return _STYLE_TAG_RE.sub(_replace_style, svg_text)
 
 
+def _format_xref_loc(rec: dict[str, Any], prefix: str) -> str:
+    if rec.get("source") == "scl" or rec.get("network_index") is None:
+        title = rec.get("block_title")
+        bidx = rec.get("block_index")
+        line = rec.get("line")
+        head = f"SCL:{title}" if title else f"SCL#{bidx or '?'}"
+        if line is not None:
+            head += f":L{line}"
+        return f"{prefix}:{head}"
+    idx = rec.get("network_index")
+    lbl = f"NW{idx:02d}" if isinstance(idx, int) else "NW?"
+    return f"{prefix}:{lbl} ({rec.get('element', '')}.{rec.get('pin', '')})"
+
+
 def _esc(val: Any) -> str:
     return html.escape(str(val if val is not None else ""), quote=True)
 
@@ -153,13 +167,9 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light") -> str
         cls = str(info.get("classification") or "")
         loc_parts: list[str] = []
         for r in reads:
-            r_idx = r.get("network_index")
-            r_lbl = f"NW{r_idx:02d}" if isinstance(r_idx, int) else "NW?"
-            loc_parts.append(f"R:{r_lbl} ({r.get('element', '')}.{r.get('pin', '')})")
+            loc_parts.append(_format_xref_loc(r, "R"))
         for w in writes:
-            w_idx = w.get("network_index")
-            w_lbl = f"NW{w_idx:02d}" if isinstance(w_idx, int) else "NW?"
-            loc_parts.append(f"W:{w_lbl} ({w.get('element', '')}.{w.get('pin', '')})")
+            loc_parts.append(_format_xref_loc(w, "W"))
         loc_str = ", ".join(loc_parts) or "-"
         class_badge = (
             f'<span class="badge sev-warn">▲ write_only</span>'
@@ -189,13 +199,26 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light") -> str
     for f in findings:
         cls, glyph, _ = _severity_badge(f.get("severity", "INFO"))
         nw_idx = f.get("network_index")
-        nw_lbl = f"NW{nw_idx:02d}" if isinstance(nw_idx, int) else "NW?"
+        if isinstance(nw_idx, int):
+            nw_lbl = f"NW{nw_idx:02d}"
+            loc_btn = f'<button type="button" class="nw-jump" data-nw="{_esc(nw_idx)}">{_esc(nw_lbl)}</button>'
+        elif f.get("source") == "scl" or f.get("block_title") or f.get("block_index") is not None:
+            bidx = f.get("block_index")
+            title = f.get("block_title")
+            line = f.get("line")
+            nw_lbl = f"SCL:{title}" if title else f"SCL#{bidx or '?'}"
+            if line is not None:
+                nw_lbl += f":L{line}"
+            loc_btn = f'<button type="button" class="scl-jump" data-scl-block="{_esc(bidx or 1)}">{_esc(nw_lbl)}</button>'
+        else:
+            nw_lbl = "NW?"
+            loc_btn = f'<button type="button" class="nw-jump" data-nw="">{_esc(nw_lbl)}</button>'
         lint_rows.append(
             f"""
             <tr class="lint-row" data-search="{_esc(str(f.get('rule_id', '')).lower())} {_esc(str(f.get('symbol', '')).lower())} {_esc(str(f.get('message', '')).lower())}">
               <td><span class="badge {cls}">{glyph} {_esc(f.get("severity"))}</span></td>
               <td class="mono">{_esc(f.get("rule_id"))}</td>
-              <td><button type="button" class="nw-jump" data-nw="{_esc(nw_idx)}">{_esc(nw_lbl)}</button></td>
+              <td>{loc_btn}</td>
               <td class="mono">{_esc(f.get("symbol"))}</td>
               <td>{_esc(f.get("message"))}</td>
             </tr>"""
@@ -256,7 +279,7 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light") -> str
         code_id = f"scl-block-{i}-code"
         scl_panels.append(
             f"""
-            <article class="card">
+            <article class="card" id="scl-block-{i}">
               <div class="code-toolbar">
                 <span class="mono small"><strong>{_esc(bname)}</strong> &middot; {_esc(blk.get("source") or "?")} &middot; {blk.get("line_count", 0)} lines</span>
                 <button type="button" class="btn copy-btn" data-copy-target="{code_id}">Copy</button>
@@ -724,6 +747,15 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light") -> str
       clearHighlight();
       switchTab('tab-ladder');
       const card = document.getElementById('nw-' + el.dataset.nw);
+      if (card) card.scrollIntoView({{ behavior: 'smooth', block: 'start' }});
+    }});
+  }});
+
+  document.querySelectorAll('.scl-jump').forEach(el => {{
+    el.addEventListener('click', () => {{
+      clearHighlight();
+      switchTab('tab-scl');
+      const card = document.getElementById('scl-block-' + el.dataset.sclBlock);
       if (card) card.scrollIntoView({{ behavior: 'smooth', block: 'start' }});
     }});
   }});
