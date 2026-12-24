@@ -200,3 +200,74 @@ def test_cli_end_to_end_plcopen_and_dark_svg(tmp_path: Path) -> None:
     svg_root = ET.parse(svg_file).getroot()
     assert svg_root.tag == "{http://www.w3.org/2000/svg}svg"
     assert "#0b1120" in svg_file.read_text(encoding="utf-8")
+
+
+def test_parse_flgnets_cref_user_fb_call_and_svg() -> None:
+    from open_zap.svg_renderer import render_network_svg
+
+    ident_page = b"""
+<IdentXmlPart>
+  <GlobalAccess>
+    <ID RID="10" N="Start_Cmd" S="Global"><CS><C NID="7" UID="1"/></CS></ID>
+    <TD T="Elementary:BOOL"/>
+  </GlobalAccess>
+  <FBBlock>
+    <ID RID="20" N="FB_Conveyor" S="Global"><CS><C NID="7" UID="11"/></CS></ID>
+  </FBBlock>
+  <GlobalAccess>
+    <ID RID="21" N="FB_Conveyor_DB" S="Global"><CS><C NID="7" UID="12"/></CS></ID>
+    <TD T="Block:FB_Conveyor"/>
+  </GlobalAccess>
+  <GlobalAccess>
+    <ID RID="30" N="Speed_SP" S="Global"><CS><C NID="7" UID="2"/></CS></ID>
+    <TD T="Elementary:REAL"/>
+  </GlobalAccess>
+</IdentXmlPart>
+"""
+    flg_page = b"""
+<FlgNet Lang="LAD">
+  <Parts>
+    <ORef UId="1" RefId="10"/>
+    <ORef UId="2" RefId="30"/>
+    <Part UId="5" Gate="Contact"/>
+    <CRef UId="10">
+      <CodeBlock UId="11" RefId="20"/>
+      <Instance UId="12" RefId="21"/>
+    </CRef>
+  </Parts>
+  <Wires>
+    <Wire UId="40"><Powerrail/><PCon UId="5" PinName="in"/></Wire>
+    <Wire UId="41"><OCon UId="1"/><PCon UId="5" PinName="operand"/></Wire>
+    <Wire UId="42"><PCon UId="5" PinName="out"/><PCon UId="10" PinName="en"/></Wire>
+    <Wire UId="43"><OCon UId="2"/><PCon UId="10" PinName="Speed"/></Wire>
+  </Wires>
+</FlgNet>
+"""
+    sources = [("IDENT", ident_page), ("FLG", flg_page)]
+    by_rid, _ = parse_ident_xml_parts(sources)
+    networks, resolved, total = parse_flgnets(sources, by_rid)
+
+    assert len(networks) == 1
+    assert resolved == total == 4
+    nw = networks[0]
+    els = {el["uid"]: el for el in nw["elements"]}
+    assert "10" in els
+    call_el = els["10"]
+    assert call_el["kind"] == "Call"
+    assert call_el["name"] == "FB_Conveyor"
+    assert call_el["instance"] == "FB_Conveyor_DB"
+    assert call_el["pins"]["Speed"] == "Speed_SP"
+
+    # Verify Contact.out -> CRef.en wire is preserved
+    has_en_wire = any(
+        any(c.get("kind") == "PCon" and c.get("uid") == "5" and c.get("pin") == "out" for c in w["connections"])
+        and any(c.get("kind") == "PCon" and c.get("uid") == "10" and c.get("pin") == "en" for c in w["connections"])
+        for w in nw["wires"]
+    )
+    assert has_en_wire
+
+    svg = render_network_svg(nw)
+    svg_root = ET.fromstring(svg)
+    assert svg_root.tag == "{http://www.w3.org/2000/svg}svg"
+    assert "FB_Conveyor" in svg
+    assert "FB_Conveyor_DB" in svg

@@ -416,7 +416,7 @@ def parse_flgnets(
             net_pairs: list[tuple[str, str]] = []
             for el in root.iter():
                 t = _local_tag(el.tag)
-                if t in ("ORef", "LRef", "Instance") and el.attrib.get("RefId") and el.attrib.get("UId"):
+                if t in ("ORef", "LRef", "CRef", "CodeBlock", "Instance") and el.attrib.get("RefId") and el.attrib.get("UId"):
                     net_pairs.append((el.attrib["UId"], el.attrib["RefId"]))
             nid = infer_network_nid(net_pairs, by_rid)
 
@@ -445,6 +445,46 @@ def parse_flgnets(
                     res = resolve_rid(ref_id, by_rid, uid=uid, preferred_nid=nid)
                     if res and not has_instance and res["kind"] in ("FBBlock", "DepDBBlock", "AufDBBlock"):
                         # Prefer FC/Instruction candidate if available for this RID
+                        fc_cands = [
+                            c for c in by_rid.get(ref_id, [])
+                            if not c.get("is_watch_table") and c["kind"] in ("FCBlock", "Instruction", "SysFuncBlock")
+                        ]
+                        if fc_cands:
+                            res = fc_cands[-1]
+                    if res:
+                        resolved_refs += 1
+                    call_name = res["symbol"] if res else f"Block#{ref_id}"
+                    inst_name = None
+                    for sub in el:
+                        if _local_tag(sub.tag) == "Instance":
+                            irid = sub.attrib.get("RefId")
+                            iuid = sub.attrib.get("UId", "")
+                            if irid:
+                                total_refs += 1
+                                ires = resolve_rid(irid, by_rid, uid=iuid, preferred_nid=nid)
+                                if ires:
+                                    resolved_refs += 1
+                                inst_name = ires["symbol"] if ires else f"Inst#{irid}"
+                    part_neg, neg_pins = _extract_part_negation(el)
+                    parts_by_uid[uid] = {
+                        "kind": "Call",
+                        "name": call_name,
+                        "instance": inst_name,
+                        "pins": {},
+                        "pin_types": {},
+                        "negated": part_neg,
+                        "negated_pins": neg_pins,
+                    }
+                elif tag == "CRef":
+                    code_block_el = next((sub for sub in el if _local_tag(sub.tag) == "CodeBlock"), None)
+                    cb_ref_id = code_block_el.attrib.get("RefId") if code_block_el is not None else None
+                    cb_uid = code_block_el.attrib.get("UId", "") if code_block_el is not None else ""
+                    ref_id = cb_ref_id or el.attrib.get("RefId")
+                    lookup_uid = cb_uid if cb_ref_id else uid
+                    total_refs += 1 if ref_id else 0
+                    has_instance = any(_local_tag(sub.tag) == "Instance" for sub in el)
+                    res = resolve_rid(ref_id, by_rid, uid=lookup_uid, preferred_nid=nid)
+                    if res and not has_instance and res["kind"] in ("FBBlock", "DepDBBlock", "AufDBBlock"):
                         fc_cands = [
                             c for c in by_rid.get(ref_id, [])
                             if not c.get("is_watch_table") and c["kind"] in ("FCBlock", "Instruction", "SysFuncBlock")
