@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- **LAD FB Consecutive Wired Pin Spacing (`Z6.7.6`):** Added `_WIRED_PIN_GAP = 48.0` and per-pin `in_pin_offsets` in `svg_renderer.py` (`_measure_node()` / `_render_rung_svg()`) plus a 44 px snap guard so consecutive wired FB input pins and their upstream contacts never overlap, and FB box/rung heights expand cleanly.
 - **GRAPH SFC Jump-Back Edge Routing (`Z6.7.5`):** Routed transition-originating jump-back edges downward (`y1 + 4` to `y1 + 20`) below transition labels before turning into the right return gutter in `graph.py`, with bottom `viewBox` clearance.
 - **Theme Persistence & Pages Demo Cache-Busting (`Z6.7.4`):** Persisted `open_zap_theme` in `localStorage` across both `scripts/build_pages.py` and standalone `html_dossier.py`, and added `?v=<hash>` cache-busting query parameters to instant demo iframe URLs.
 - **GRAPH SFC SVG Dark-Mode CSS Tokens (`Z6.7.3`):** Aligned `.oz-g-*` CSS custom properties in `graph.py` (`to_svg()`) with `html_dossier.py` ISA-101 tokens (`--bg-surface`, `--bg-elevated`, `--bg-canvas`, `--border`, `--ink-secondary`, `--accent-warn`), removing stale `--bg-panel`, `--bg-card`, `--border-strong`, and `--border-subtle` references.

@@ -25,6 +25,7 @@ _FB_MIN_W = 148
 _FB_HEADER_H = 26
 _FB_PAD_BOTTOM = 12
 _PIN_ROW_H = 22
+_WIRED_PIN_GAP = 48.0
 _ROW_H = 68
 _COL_GAP = 26
 _CHAR_W = 7.2
@@ -475,18 +476,38 @@ def _measure_node(
         len(name) * _CHAR_W + 28.0,
         (max_in_lbl + max_out_lbl) * _CHAR_W + 34.0,
     )
-    n_rows = max(len(in_pins), len(out_pins), 1)
-    box_h = _FB_HEADER_H + n_rows * _PIN_ROW_H + _FB_PAD_BOTTOM
+    pcon_in_set = set(pcon_in_pins)
+    in_pin_offsets: list[float] = []
+    if in_pins:
+        y_off = _FB_HEADER_H + _PIN_ROW_H * 0.5
+        in_pin_offsets.append(y_off)
+        last_wired_y: float | None = y_off if in_pins[0][0] in pcon_in_set else None
+        for i in range(1, len(in_pins)):
+            pname = in_pins[i][0]
+            is_wired = pname in pcon_in_set
+            step = _PIN_ROW_H
+            if is_wired and last_wired_y is not None:
+                needed = last_wired_y + _WIRED_PIN_GAP
+                if y_off + step < needed:
+                    step = needed - y_off
+            y_off += step
+            in_pin_offsets.append(y_off)
+            if is_wired:
+                last_wired_y = y_off
+    in_bottom = (in_pin_offsets[-1] + _PIN_ROW_H * 0.5) if in_pin_offsets else (_FB_HEADER_H + _PIN_ROW_H)
+    out_bottom = _FB_HEADER_H + max(len(out_pins), 1) * _PIN_ROW_H
+    box_h = max(in_bottom, out_bottom) + _FB_PAD_BOTTOM
     left_lbl_w = (max_in_var * _CHAR_W + _PIN_LABEL_GAP) if max_in_var else 14.0
     right_lbl_w = (max_out_var * _CHAR_W + _PIN_LABEL_GAP) if max_out_var else 14.0
     top_pad = 34.0 if inst else 20.0
-    en_offset = _FB_HEADER_H + _PIN_ROW_H * 0.5
+    en_offset = in_pin_offsets[0] if in_pin_offsets else (_FB_HEADER_H + _PIN_ROW_H * 0.5)
     return {
         "kind": "block",
         "el": el,
         "w": inner_w,
         "h": box_h,
         "in_pins": in_pins,
+        "in_pin_offsets": in_pin_offsets,
         "out_pins": out_pins,
         "left_lbl_w": left_lbl_w,
         "right_lbl_w": right_lbl_w,
@@ -686,8 +707,10 @@ def _render_rung_svg(
             n["in_y"] = power_y
             n["out_y"] = power_y
             in_pin_y: dict[str, float] = {}
+            in_offsets = n.get("in_pin_offsets") or []
             for i, (pin_name, _) in enumerate(n["in_pins"]):
-                py = n["box_y"] + _FB_HEADER_H + (i + 0.5) * _PIN_ROW_H
+                off = in_offsets[i] if i < len(in_offsets) else (_FB_HEADER_H + (i + 0.5) * _PIN_ROW_H)
+                py = n["box_y"] + off
                 in_pin_y[pin_name] = py
                 in_pin_y[pin_name.strip().lower()] = py
             n["in_pin_y"] = in_pin_y
@@ -727,6 +750,7 @@ def _render_rung_svg(
         if n["kind"] != "block":
             continue
         pin_y_map: dict[str, float] = n.get("in_pin_y") or {}
+        snapped_by_col: dict[int, list[float]] = {}
         for lnk in in_links_by_uid.get(n["uid"], []):
             dst_pin = str(lnk.get("to_pin") or "in")
             if dst_pin.strip().lower() == "en" or dst_pin not in pin_y_map:
@@ -736,7 +760,11 @@ def _render_rung_svg(
             src = node_by_uid.get(src_u)
             if src is None or src["row"] == n["row"]:
                 continue
+            col_ys = snapped_by_col.setdefault(src["col"], [])
+            if any(abs(target_y - prev_y) < 44.0 for prev_y in col_ys):
+                continue
             if len(out_links_by_uid.get(src_u, [])) == 1:
+                col_ys.append(target_y)
                 branch_row = src["row"]
                 cur = src
                 visited_b: set[str] = set()
@@ -987,8 +1015,10 @@ def _render_rung_svg(
                 f'  <text class="{def_cls}" x="{mid_x:.1f}" y="{box_y + 17:.1f}" text-anchor="middle">{_esc(blk_name)}</text>'
             )
 
+            in_offsets = n.get("in_pin_offsets") or []
             for i, (pin_name, pin_var) in enumerate(n["in_pins"]):
-                py = box_y + _FB_HEADER_H + (i + 0.5) * _PIN_ROW_H
+                off = in_offsets[i] if i < len(in_offsets) else (_FB_HEADER_H + (i + 0.5) * _PIN_ROW_H)
+                py = box_y + off
                 parts.append(f'  <line class="wire" x1="{x - 10:.1f}" y1="{py:.1f}" x2="{x:.1f}" y2="{py:.1f}" />')
                 if pin_name.strip().lower() in neg_pins_low:
                     parts.append(f'  <circle class="neg-dot" cx="{x - 3.5:.1f}" cy="{py:.1f}" r="3.5" />')

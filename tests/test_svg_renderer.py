@@ -781,6 +781,64 @@ def test_svcoil_and_ilcoil_glyphs_and_exclusion_from_pure_lad() -> None:
     assert 'data-i18n="kpi_networks" data-count="1"' in dossier
 
 
+def test_consecutive_wired_fb_input_pins_have_clearance() -> None:
+    network = {
+        "index": 1,
+        "nid": "99",
+        "language": "LAD",
+        "elements": [
+            {"uid": "1", "kind": "Part", "name": "Contact", "pins": {"operand": "ClkBit"}},
+            {"uid": "2", "kind": "Part", "name": "PContact", "pins": {"operand": "Bottle_Sensor"}},
+            {
+                "uid": "3",
+                "kind": "Call",
+                "name": "Shift_Reg",
+                "instance": "Shift_Reg_DB",
+                "pins": {"Reset": "ResetCmd", "Done": "ShiftDone"},
+            },
+        ],
+        "wires": [
+            {
+                "powerrail": True,
+                "powerrail_links": [
+                    {"to_uid": "1", "to_pin": "in"},
+                    {"to_uid": "2", "to_pin": "in"},
+                    {"to_uid": "3", "to_pin": "EN"},
+                ],
+                "pcon_links": [],
+            },
+            {
+                "powerrail": False,
+                "powerrail_links": [],
+                "pcon_links": [
+                    {"from_uid": "1", "from_pin": "out", "to_uid": "3", "to_pin": "Clock"},
+                    {"from_uid": "2", "from_pin": "out", "to_uid": "3", "to_pin": "Bottle_Sensor"},
+                ],
+            },
+        ],
+    }
+
+    svg = render_network_svg(network, theme="light")
+    root = ET.fromstring(svg)
+    ns = {"svg": "http://www.w3.org/2000/svg"}
+
+    texts = {t.text: float(t.attrib["y"]) for t in root.findall(".//svg:text", ns) if t.text}
+    assert "ClkBit" in texts
+    assert "Bottle_Sensor" in texts
+    # Vertical separation between the two snapped contacts is >= 44.0 px
+    assert abs(texts["Bottle_Sensor"] - texts["ClkBit"]) >= 44.0
+
+    # FB box cleanly contains the lowest pin without clipping the rung bottom
+    fb_box = root.find(".//svg:rect[@class='fb-box']", ns)
+    rung_card = root.find(".//svg:rect[@class='rung-card']", ns)
+    assert fb_box is not None and rung_card is not None
+    fb_bot = float(fb_box.attrib["y"]) + float(fb_box.attrib["height"])
+    rung_bot = float(rung_card.attrib["y"]) + float(rung_card.attrib["height"])
+    assert fb_bot < rung_bot
+    assert texts["Bottle_Sensor"] < fb_bot
+
+
+
 
 
 
