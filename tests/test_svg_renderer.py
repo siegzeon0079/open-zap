@@ -735,5 +735,52 @@ def test_trcoil_renders_as_iec_coil_and_svg_separation(tmp_path: Path) -> None:
     assert "Ladder (0)" in graph_only_doc
 
 
+def test_svcoil_and_ilcoil_glyphs_and_exclusion_from_pure_lad() -> None:
+    """SvCoil (V) and IlCoil (C) render native IEC glyphs individually and are excluded from pure LAD."""
+    sv_nw = {
+        "index": 1,
+        "nid": "101",
+        "elements": [{"uid": "1", "kind": "Part", "name": "SvCoil", "pins": {"operand": "SupvFault"}}],
+        "wires": [{"powerrail": True, "powerrail_links": [{"to_uid": "1", "to_pin": "in"}], "pcon_links": []}],
+    }
+    il_nw = {
+        "index": 2,
+        "nid": "102",
+        "elements": [{"uid": "2", "kind": "Part", "name": "IlCoil", "pins": {"operand": "InterlockOk"}}],
+        "wires": [{"powerrail": True, "powerrail_links": [{"to_uid": "2", "to_pin": "in"}], "pcon_links": []}],
+    }
+    tr_nw = {
+        "index": 3,
+        "nid": "103",
+        "elements": [{"uid": "3", "kind": "Part", "name": "TrCoil", "pins": {"operand": "Trans1"}}],
+        "wires": [{"powerrail": True, "powerrail_links": [{"to_uid": "3", "to_pin": "in"}], "pcon_links": []}],
+    }
+    lad_nw = {
+        "index": 4,
+        "nid": "104",
+        "elements": [{"uid": "4", "kind": "Part", "name": "Coil", "pins": {"operand": "PureOut"}}],
+        "wires": [{"powerrail": True, "powerrail_links": [{"to_uid": "4", "to_pin": "in"}], "pcon_links": []}],
+    }
+
+    sv_svg = render_network_svg(sv_nw)
+    il_svg = render_network_svg(il_nw)
+    assert ">V<" in sv_svg
+    assert ">C<" in il_svg
+
+    proj = {"project_name": "InternalCoilFilter", "networks": [sv_nw, il_nw, tr_nw, lad_nw]}
+    sheet = render_project_svg(proj, include_graph_transitions=False)
+    assert "PureOut" in sheet
+    assert "SupvFault" not in sheet
+    assert "InterlockOk" not in sheet
+    assert "Trans1" not in sheet
+
+    from open_zap.html_dossier import render_html_dossier
+
+    dossier = render_html_dossier(proj)
+    assert "Ladder (1)" in dossier
+    assert 'data-i18n="kpi_networks" data-count="1"' in dossier
+
+
+
 
 

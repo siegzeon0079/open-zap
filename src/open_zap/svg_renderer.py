@@ -38,6 +38,8 @@ _COIL_NAMES = {
     "setcoil",
     "resetcoil",
     "trcoil",
+    "svcoil",
+    "ilcoil",
     "ncoil",
     "pcoil",
     "resetiectimercoil",
@@ -928,6 +930,10 @@ def _render_rung_svg(
                 coil_txt = "R"
             elif name_low == "trcoil":
                 coil_txt = "#"
+            elif name_low == "svcoil":
+                coil_txt = "V"
+            elif name_low == "ilcoil":
+                coil_txt = "C"
             elif name_low in ("resetiectimercoil", "rt"):
                 coil_txt = "RT"
             elif name_low in ("jump", "jmp"):
@@ -1080,12 +1086,25 @@ def render_network_svg(
     )
 
 
+_GRAPH_INTERNAL_COILS = {"trcoil", "svcoil", "ilcoil"}
+
+
 def is_graph_transition_network(network: dict[str, Any]) -> bool:
     """Return True when a FlgNet network represents a GRAPH TrCoil transition rung."""
     if network.get("is_graph_transition"):
         return True
     return any(
         str(el.get("name") or "").strip().lower() == "trcoil"
+        for el in (network.get("elements") or [])
+    )
+
+
+def is_graph_internal_network(network: dict[str, Any]) -> bool:
+    """Return True when a FlgNet network contains GRAPH internal coils (TrCoil, SvCoil, IlCoil)."""
+    if network.get("is_graph_internal") or network.get("is_graph_transition"):
+        return True
+    return any(
+        str(el.get("name") or "").strip().lower() in _GRAPH_INTERNAL_COILS
         for el in (network.get("elements") or [])
     )
 
@@ -1103,7 +1122,7 @@ def render_project_svg(
     networks = (
         all_networks
         if include_graph_transitions
-        else [nw for nw in all_networks if not is_graph_transition_network(nw)]
+        else [nw for nw in all_networks if not is_graph_internal_network(nw)]
     )
     hdr_title = title or f"{proj_name} — Ladder Diagram"
     hdr_meta = f"Networks: {len(networks)}  |  Theme: {theme}"
@@ -1203,7 +1222,7 @@ def write_project_svgs(
     networks = data.get("networks") or []
     graph_blocks: list[dict[str, Any]] = list(data.get("graph_blocks") or [])
 
-    lad_networks = [nw for nw in networks if not is_graph_transition_network(nw)]
+    lad_networks = [nw for nw in networks if not is_graph_internal_network(nw)]
     tr_networks = [nw for nw in networks if is_graph_transition_network(nw)]
 
     for nw in lad_networks:

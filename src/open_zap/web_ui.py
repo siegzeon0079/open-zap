@@ -23,7 +23,7 @@ from .extractor import process_project
 from .html_dossier import render_html_dossier
 from .linter import format_lint_sarif, lint_project
 from .plcopen import export_plcopen_xml
-from .svg_renderer import is_graph_transition_network, render_graph_sheet_svg, render_project_svg
+from .svg_renderer import is_graph_internal_network, render_graph_sheet_svg, render_project_svg
 from .sysmac_migration import generate_sysmac_migration
 from .xref import build_xref
 
@@ -81,7 +81,9 @@ def _project_summary(project: dict[str, Any]) -> dict[str, Any]:
     findings = lint_project(project)
     xref = build_xref(project)
     all_nws = list(project.get("networks") or [])
-    lad_count = sum(1 for nw in all_nws if not is_graph_transition_network(nw))
+    lad_count = sum(
+        1 for nw in all_nws if (nw.get("elements") or []) and not is_graph_internal_network(nw)
+    )
     graph_count = len(project.get("graph_blocks") or [])
     return {
         "project_name": project.get("project_name") or "project",

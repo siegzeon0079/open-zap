@@ -637,10 +637,9 @@ def parse_flgnets(
                 )
 
             operand_details = list(orefs_by_uid.values())
-            is_graph_tr = any(
-                str(el.get("name") or "").strip().lower() == "trcoil"
-                for el in elements
-            )
+            el_names = {str(el.get("name") or "").strip().lower() for el in elements}
+            is_graph_tr = "trcoil" in el_names
+            is_graph_internal = bool(el_names & {"trcoil", "svcoil", "ilcoil"})
             nw_entry: dict[str, Any] = {
                 "index": len(networks) + 1,
                 "nid": nid,
@@ -654,6 +653,8 @@ def parse_flgnets(
             }
             if is_graph_tr:
                 nw_entry["is_graph_transition"] = True
+            if is_graph_internal:
+                nw_entry["is_graph_internal"] = True
             networks.append(nw_entry)
 
     return networks, resolved_refs, total_refs

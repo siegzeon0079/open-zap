@@ -11,6 +11,8 @@ import re
 from pathlib import Path
 from typing import Any
 
+from .svg_renderer import is_graph_internal_network
+
 _LITERAL_RE = re.compile(
     r"^(?:TRUE|FALSE|[+-]?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|T#[^ ]+|TIME#[^ ]+|'.*'|\"[^\"]*\"|16#[0-9A-Fa-f_]+|2#[01_]+|8#[0-7_]+)$",
     re.I,
@@ -29,6 +31,14 @@ _SYSMAC_MOTION_MAP: dict[str, str] = {
 
 _CONTACT_NAMES = {"contact", "pcontact", "ncontact", "nc_contact", "nocontact", "nccontact"}
 _COIL_NAMES = {"coil", "scoil", "rcoil", "setcoil", "resetcoil", "ncoil", "pcoil"}
+_COMPARATOR_OPS: dict[str, str] = {
+    "gt": ">",
+    "lt": "<",
+    "ge": ">=",
+    "le": "<=",
+    "eq": "=",
+    "ne": "<>",
+}
 _OR_NAMES = {"o", "or"}
 
 _OUTPUT_PIN_RE = re.compile(r"^out\d*$", re.I)
@@ -291,6 +301,22 @@ def _translate_network(
         else:
             up = " OR ".join(f"({b})" if " AND " in b else b for b in up_branches)
 
+        if name_low in _COMPARATOR_OPS and el.get("kind") != "Call":
+            pins_map = el.get("pins") or {}
+            ptypes = el.get("pin_types") or {}
+            raw_in1 = str(pins_map.get("in1") or pins_map.get("IN1") or "0")
+            raw_in2 = str(pins_map.get("in2") or pins_map.get("IN2") or "0")
+            dt1 = _infer_var_type("in1", raw_in1, ptypes.get("in1", ptypes.get("IN1", "")))
+            dt2 = _infer_var_type("in2", raw_in2, ptypes.get("in2", ptypes.get("IN2", "")))
+            lhs = record_var(raw_in1, dt1)
+            rhs = record_var(raw_in2, dt2)
+            op = _COMPARATOR_OPS[name_low]
+            cmp_expr = f"({lhs} {op} {rhs})"
+            if up == "TRUE":
+                return cmp_expr
+            up_wrapped = f"({up})" if " OR " in up else up
+            return f"{up_wrapped} AND {cmp_expr}"
+
         if name_low in _CONTACT_NAMES and el.get("kind") != "Call":
             if uid in edge_map:
                 term = f"NOT {edge_map[uid]}.Q" if _is_negated(el) else f"{edge_map[uid]}.Q"
@@ -331,6 +357,16 @@ def _translate_network(
             if dst_p.strip().lower() in ("en", "in"):
                 up_branches.append(ld_expr_for(src_u, vis))
         up = " OR ".join(up_branches) if up_branches else "PWR"
+
+        if name_low in _COMPARATOR_OPS and el.get("kind") != "Call":
+            pins_map = el.get("pins") or {}
+            raw_in1 = str(pins_map.get("in1") or pins_map.get("IN1") or "0")
+            raw_in2 = str(pins_map.get("in2") or pins_map.get("IN2") or "0")
+            op = _COMPARATOR_OPS[name_low]
+            sym = f"[{_sanitize_ident(raw_in1)} {op} {_sanitize_ident(raw_in2)}]"
+            if up == "PWR":
+                return sym
+            return f"({up}) -- {sym}" if " OR " in up else f"{up} -- {sym}"
 
         if name_low in _CONTACT_NAMES and el.get("kind") != "Call":
             raw_op = _primary_operand(el)
@@ -379,6 +415,14 @@ def _translate_network(
         name_low = name.lower()
         pins = el.get("pins") or {}
         pin_types = el.get("pin_types") or {}
+
+        if kind != "Call" and name_low in _COMPARATOR_OPS:
+            # Handled inline as boolean expression in expr_for(); register operands only.
+            for pk in ("in1", "IN1", "in2", "IN2"):
+                if pins.get(pk):
+                    raw_val = str(pins[pk])
+                    record_var(raw_val, _infer_var_type(pk, raw_val, pin_types.get(pk, "")))
+            continue
 
         if kind != "Call" and (name_low in _CONTACT_NAMES or name_low in _OR_NAMES):
             # Register contact variable even if not terminal.
@@ -567,11 +611,89 @@ def _translate_network(
     return lines, ld_lines
 
 
+def _translate_graph_block_to_st(
+    gdict: dict[str, Any],
+) -> tuple[str, int, list[str]]:
+    """Translate a GRAPH SFC block dict into an IEC 61131-3 ST CASE state machine."""
+    raw_name = str(gdict.get("name") or "GraphSeq").strip()
+    step_var = f"{_sanitize_ident(raw_name)}_Step"
+    steps: list[dict[str, Any]] = list(gdict.get("steps") or [])
+    transitions: list[dict[str, Any]] = list(gdict.get("transitions") or [])
+    connections: list[dict[str, Any]] = list(gdict.get("connections") or [])
+
+    if not steps:
+        return step_var, 1, [f"(* GRAPH SFC {raw_name}: no steps decoded *)"]
+
+    init_step_no = next((int(s.get("number", 1)) for s in steps if s.get("init")), int(steps[0].get("number", 1)))
+    tr_by_no = {int(t.get("number", 0)): t for t in transitions if t.get("number") is not None}
+
+    # Build adjacency maps: step -> [tr_no], tr -> [step_no]
+    step_to_tr: dict[int, list[int]] = {}
+    tr_to_step: dict[int, list[int]] = {}
+    for c in connections:
+        fk = str(c.get("from_kind") or "").lower()
+        tk = str(c.get("to_kind") or "").lower()
+        fn = int(c.get("from_no") or 0)
+        tn = int(c.get("to_no") or 0)
+        if fk == "step" and tk == "transition":
+            step_to_tr.setdefault(fn, []).append(tn)
+        elif fk == "transition" and tk == "step":
+            tr_to_step.setdefault(fn, []).append(tn)
+
+    lines: list[str] = [
+        f"(* === GRAPH SFC State Machine: {raw_name} === *)",
+        f"CASE {step_var} OF",
+    ]
+    for step in sorted(steps, key=lambda s: int(s.get("number", 0))):
+        sno = int(step.get("number", 0))
+        sname = str(step.get("name") or f"Step{sno}").strip()
+        lines.append(f"    {sno}: (* {sname} *)")
+        actions = list(step.get("actions") or [])
+        if actions:
+            for act in actions:
+                qual = str(act.get("qualifier") or "N").strip().upper()
+                target = str(act.get("target") or "").strip()
+                raw_act = str(act.get("raw") or "").strip()
+                if target:
+                    target_id = _sanitize_ident(target)
+                    if qual == "R":
+                        lines.append(f"        {target_id} := FALSE;")
+                    else:
+                        lines.append(f"        {target_id} := TRUE; (* {qual} *)")
+                elif raw_act:
+                    lines.append(f"        (* {qual}: {raw_act} *)")
+        out_trs = step_to_tr.get(sno, [])
+        if out_trs:
+            first_branch = True
+            for tno in out_trs:
+                tr = tr_by_no.get(tno, {})
+                cond = str(tr.get("condition") or "").strip()
+                tname = str(tr.get("name") or f"T{tno}").strip()
+                targets = tr_to_step.get(tno, [])
+                next_no = targets[0] if targets else init_step_no
+                kw = "IF" if first_branch else "ELSIF"
+                first_branch = False
+                if cond:
+                    lines.append(f"        {kw} {cond} THEN (* {tname} *)")
+                else:
+                    lines.append(f"        {kw} TRUE THEN (* {tname}: review transition condition *)")
+                lines.append(f"            {step_var} := {next_no};")
+            lines.append("        END_IF;")
+        elif not actions:
+            lines.append("        ; (* No actions or outgoing transitions *)")
+    lines.append("    ELSE")
+    lines.append(f"        {step_var} := {init_step_no};")
+    lines.append("END_CASE;")
+    return step_var, init_step_no, lines
+
+
 def generate_sysmac_migration(project: dict[str, Any]) -> dict[str, str]:
     """
     Generate Sysmac Studio (Omron NJ/NX) migration pack artifacts:
       - sysmac_program.st
+      - local_variables.csv
       - global_variables.csv
+      - sysmac_ladder_guide.md
       - migration_checklist.md
     """
     proj_name = project.get("project_name") or "ExtractedProject"
@@ -579,7 +701,14 @@ def generate_sysmac_migration(project: dict[str, Any]) -> dict[str, str]:
 
     var_registry: dict[str, tuple[str, str]] = {}
     fb_instances: dict[str, str] = {}
+    step_vars: list[tuple[str, int, str]] = []
     todo_items: list[str] = []
+
+    lad_networks = [
+        nw
+        for nw in (project.get("networks") or [])
+        if (nw.get("elements") or []) and not is_graph_internal_network(nw)
+    ]
 
     # Seed Technology Object axes as _sAXIS_REF
     to_instances: list[str] = (project.get("technology_objects") or {}).get("instances") or []
@@ -588,10 +717,10 @@ def generate_sysmac_migration(project: dict[str, Any]) -> dict[str, str]:
         if "axis" in to_name.lower():
             var_registry[ident] = ("_sAXIS_REF", f"Technology Object axis ({to_name})")
 
-    # Pre-scan all networks for declared FB instance names so forward references
+    # Pre-scan pure LAD networks for declared FB instance names so forward references
     # (e.g., NW01 reading MC_MOVEVELOCITY_DB_3.InVelocity) preserve dot-access.
     known_fb_instances: dict[str, str] = {}
-    for nw in project.get("networks") or []:
+    for nw in lad_networks:
         for el in nw.get("elements") or []:
             raw_inst = el.get("instance")
             if raw_inst:
@@ -603,26 +732,34 @@ def generate_sysmac_migration(project: dict[str, Any]) -> dict[str, str]:
         f"# Sysmac Studio Ladder (LD) Migration Guide: {proj_name}",
         "",
         f"- **Source TIA Version:** {tia_ver}",
-        f"- **Networks:** {len(project.get('networks') or [])}",
+        f"- **Networks:** {len(lad_networks)}",
         "",
         "Paste global tags from `global_variables.csv` into **Global Variables** and FB instances from `local_variables.csv` into the POU **Internals** tab.",
         "",
     ]
-    for nw in project.get("networks") or []:
+    for nw in lad_networks:
         st_nw, ld_nw = _translate_network(nw, var_registry, fb_instances, known_fb_instances, todo_items)
         body_blocks.extend(st_nw)
         body_blocks.append("")
         ld_guide_lines.extend(ld_nw)
         ld_guide_lines.append("")
 
+    for gdict in project.get("graph_blocks") or []:
+        step_var, init_no, g_lines = _translate_graph_block_to_st(gdict)
+        step_vars.append((step_var, init_no, str(gdict.get("name") or "GraphSeq")))
+        body_blocks.extend(g_lines)
+        body_blocks.append("")
+
     st_blocks: list[str] = [
         f"(* Sysmac Studio (Omron NJ/NX) Migration ST — Project: {proj_name} (TIA {tia_ver}) *)",
         "",
     ]
-    if fb_instances:
+    if fb_instances or step_vars:
         st_blocks.append("VAR")
         for inst_name in sorted(fb_instances):
             st_blocks.append(f"    {inst_name} : {fb_instances[inst_name]};")
+        for sv_name, init_no, _gname in step_vars:
+            st_blocks.append(f"    {sv_name} : INT := {init_no};")
         st_blocks.append("END_VAR")
         st_blocks.append("")
     st_blocks.extend(body_blocks)
@@ -636,6 +773,8 @@ def generate_sysmac_migration(project: dict[str, Any]) -> dict[str, str]:
         fb_type = fb_instances[inst_name]
         cmt = "Auto-generated edge trigger instance" if fb_type in ("R_TRIG", "F_TRIG") else f"POU-local FB instance ({fb_type})"
         lwriter.writerow([inst_name, fb_type, "", "", "False", "False", "DoNotPublish", cmt])
+    for sv_name, init_no, gname in step_vars:
+        lwriter.writerow([sv_name, "INT", str(init_no), "", "False", "False", "DoNotPublish", f"GRAPH SFC step register ({gname})"])
     local_csv = local_buf.getvalue()
 
     # global_variables.csv
@@ -652,7 +791,7 @@ def generate_sysmac_migration(project: dict[str, Any]) -> dict[str, str]:
         f"# Sysmac Studio Migration Checklist: {proj_name}",
         "",
         f"- **Source TIA Version:** {tia_ver}",
-        f"- **Networks Translated:** {len(project.get('networks') or [])}",
+        f"- **Networks Translated:** {len(lad_networks)}",
         "",
         "## Hardware MLFB Mapping",
     ]

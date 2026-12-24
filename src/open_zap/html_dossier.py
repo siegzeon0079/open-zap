@@ -14,7 +14,7 @@ from typing import Any
 from .graph import graph_sequence_from_dict
 from .linter import lint_project
 from .plcopen import export_plcopen_xml
-from .svg_renderer import is_graph_transition_network, render_network_svg
+from .svg_renderer import is_graph_internal_network, render_network_svg
 from .sysmac_migration import generate_sysmac_migration
 from .xref import build_xref
 
@@ -93,7 +93,9 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
     proj_name = str(project.get("project_name") or "ExtractedProject")
     tia_ver = str((project.get("metadata") or {}).get("tia_version") or "Unknown")
     networks: list[dict[str, Any]] = list(project.get("networks") or [])
-    lad_networks: list[dict[str, Any]] = [nw for nw in networks if not is_graph_transition_network(nw)]
+    lad_networks: list[dict[str, Any]] = [
+        nw for nw in networks if (nw.get("elements") or []) and not is_graph_internal_network(nw)
+    ]
     scl_blocks: list[dict[str, Any]] = list(project.get("scl_blocks") or [])
     graph_blocks: list[dict[str, Any]] = list(project.get("graph_blocks") or [])
 

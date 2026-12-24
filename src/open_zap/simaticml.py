@@ -307,8 +307,11 @@ def _parse_simaticml_flgnet(flg_el: ET.Element, nw_index: int, block_name: str, 
         "operand_details": operand_details,
         "raw_xml": raw_xml,
     }
-    if any(str(el.get("name") or "").strip().lower() == "trcoil" for el in elements):
+    el_names = {str(el.get("name") or "").strip().lower() for el in elements}
+    if "trcoil" in el_names:
         nw_entry["is_graph_transition"] = True
+    if el_names & {"trcoil", "svcoil", "ilcoil"}:
+        nw_entry["is_graph_internal"] = True
     return nw_entry
 
 

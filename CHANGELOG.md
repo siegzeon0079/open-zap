@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **GRAPH Internal Coil Filtering & Clean Sysmac ST (`Z5.6`):**
+  - Tagged `<FlgNet>` networks containing `TrCoil`, `SvCoil`, or `IlCoil` with `"is_graph_internal": True` in `extractor.py` and `simaticml.py` (while keeping `"is_graph_transition": True` for `TrCoil` and retaining all networks in `data["networks"]` for `xref.py`).
+  - Added `is_graph_internal_network()` and native IEC coil glyphs for `SvCoil` (`---( V )---`) and `IlCoil` (`---( C )---`) in `svg_renderer.py`; excluded all GRAPH internals from pure LAD SVGs (`network_XX.svg`, `ladder_all.svg`), `html_dossier.py`, and `web_ui.py` (also skipping empty networks in Ladder counts/cards).
+  - Updated `sysmac_migration.py` to skip empty and `is_graph_internal_network()` rungs (no `TrCoil_Inst_*`/`SvCoil_Inst_*`/`IlCoil_Inst_*`), translate IEC comparators (`Gt`, `Lt`, `Ge`, `Le`, `Eq`, `Ne`) as inline ST expressions (`(a > b)`), and emit `CASE <block>_Step OF ... END_CASE;` ST state machines for `graph_blocks` with `<block>_Step` (`INT`) registered in `local_variables.csv`.
+
 ## [0.5.1] - 2026-12-24
 
 ### Fixed

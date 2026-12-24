@@ -309,3 +309,108 @@ def test_sysmac_forward_fb_output_dot_access_and_negative_kinematics() -> None:
     assert "Direction := _mcCurrentDirection" in pack0["sysmac_program.st"]
 
 
+def test_sysmac_excludes_graph_internals_inlines_comparators_and_emits_case_sfc() -> None:
+    proj = {
+        "project_name": "GraphAndCmpDemo",
+        "metadata": {"tia_version": "V18"},
+        "hardware_mlfbs": [],
+        "technology_objects": {"types": [], "instances": []},
+        "hmi_inventory": {"has_hmi_runtime_file": False, "screens": [], "widgets": []},
+        "networks": [
+            # Empty network should be skipped
+            {"index": 1, "nid": "1", "elements": [], "wires": []},
+            # GRAPH internal coils (TrCoil, SvCoil, IlCoil) should be excluded from ST & CSV
+            {
+                "index": 2,
+                "nid": "2",
+                "is_graph_transition": True,
+                "is_graph_internal": True,
+                "elements": [{"uid": "10", "kind": "Part", "name": "TrCoil", "pins": {"operand": "Trans1"}}],
+                "wires": [],
+            },
+            {
+                "index": 3,
+                "nid": "3",
+                "is_graph_internal": True,
+                "elements": [{"uid": "11", "kind": "Part", "name": "SvCoil", "pins": {"operand": "Supv1"}}],
+                "wires": [],
+            },
+            {
+                "index": 4,
+                "nid": "4",
+                "is_graph_internal": True,
+                "elements": [{"uid": "12", "kind": "Part", "name": "IlCoil", "pins": {"operand": "Ilck1"}}],
+                "wires": [],
+            },
+            # Pure LAD network with inline comparator parts (Gt, Lt, Eq)
+            {
+                "index": 5,
+                "nid": "5",
+                "elements": [
+                    {"uid": "20", "kind": "Part", "name": "Gt", "pins": {"in1": "TempAct", "in2": "TempMax"}},
+                    {"uid": "21", "kind": "Part", "name": "Coil", "pins": {"operand": "OverTemp"}},
+                    {"uid": "22", "kind": "Part", "name": "Lt", "pins": {"in1": "Level", "in2": "10"}},
+                    {"uid": "23", "kind": "Part", "name": "Eq", "pins": {"in1": "Mode", "in2": "2"}},
+                    {"uid": "24", "kind": "Part", "name": "Coil", "pins": {"operand": "RefillReq"}},
+                ],
+                "wires": [
+                    {"powerrail": True, "powerrail_links": [{"to_uid": "20", "to_pin": "in"}, {"to_uid": "22", "to_pin": "in"}], "pcon_links": []},
+                    {"powerrail": False, "powerrail_links": [], "pcon_links": [
+                        {"from_uid": "20", "from_pin": "out", "to_uid": "21", "to_pin": "in"},
+                        {"from_uid": "22", "from_pin": "out", "to_uid": "23", "to_pin": "in"},
+                        {"from_uid": "23", "from_pin": "out", "to_uid": "24", "to_pin": "in"},
+                    ]},
+                ],
+            },
+        ],
+        "graph_blocks": [
+            {
+                "name": "FillSeq",
+                "steps": [
+                    {"number": 1, "name": "Idle", "init": True, "actions": []},
+                    {"number": 2, "name": "Filling", "init": False, "actions": [{"qualifier": "N", "target": "ValveOpen"}]},
+                ],
+                "transitions": [
+                    {"number": 1, "name": "StartFill", "condition": "StartBtn"},
+                    {"number": 2, "name": "FillDone", "condition": "TankFull"},
+                ],
+                "connections": [
+                    {"from_kind": "step", "from_no": 1, "to_kind": "transition", "to_no": 1},
+                    {"from_kind": "transition", "from_no": 1, "to_kind": "step", "to_no": 2},
+                    {"from_kind": "step", "from_no": 2, "to_kind": "transition", "to_no": 2},
+                    {"from_kind": "transition", "from_no": 2, "to_kind": "step", "to_no": 1},
+                ],
+            }
+        ],
+    }
+
+    pack = generate_sysmac_migration(proj)
+    st = pack["sysmac_program.st"]
+    local_csv = pack["local_variables.csv"]
+    guide = pack["sysmac_ladder_guide.md"]
+
+    # 1. No GRAPH internal coil instances anywhere
+    for forbidden in ("TrCoil_Inst_", "SvCoil_Inst_", "IlCoil_Inst_", "Gt_Inst_", "Lt_Inst_", "Eq_Inst_"):
+        assert forbidden not in st
+        assert forbidden not in local_csv
+        assert forbidden not in guide
+
+    # 2. Inline ST comparators
+    assert "OverTemp := (TempAct > TempMax);" in st
+    assert "RefillReq := (Level < 10) AND (Mode = 2);" in st
+
+    # 3. GRAPH SFC emitted as CASE state machine + step register in VAR & local_variables.csv
+    assert "FillSeq_Step : INT := 1;" in st
+    assert "CASE FillSeq_Step OF" in st
+    assert "IF StartBtn THEN" in st
+    assert "FillSeq_Step := 2;" in st
+    assert "ValveOpen := TRUE; (* N *)" in st
+    assert "END_CASE;" in st
+
+    local_rows = {r["Name"]: r for r in csv.DictReader(io.StringIO(local_csv))}
+    assert local_rows["FillSeq_Step"]["DataType"] == "INT"
+    assert local_rows["FillSeq_Step"]["InitialValue"] == "1"
+    assert "**Networks:** 1" in guide
+
+
+
