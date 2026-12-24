@@ -838,6 +838,50 @@ def test_consecutive_wired_fb_input_pins_have_clearance() -> None:
     assert texts["Bottle_Sensor"] < fb_bot
 
 
+def test_comparator_pre_out_pinned_to_row_zero_without_synthetic_en_eno() -> None:
+    network = {
+        "index": 1,
+        "nid": "120",
+        "language": "LAD",
+        "elements": [
+            {"uid": "1", "kind": "Part", "name": "Contact", "pins": {"operand": "AutoMode"}},
+            {"uid": "2", "kind": "Part", "name": "Eq", "pins": {"in1": "StepNo", "in2": "10"}},
+            {"uid": "3", "kind": "Part", "name": "Coil", "pins": {"operand": "Step10Active"}},
+        ],
+        "wires": [
+            {"powerrail": True, "powerrail_links": [{"to_uid": "1", "to_pin": "in"}], "pcon_links": []},
+            {
+                "powerrail": False,
+                "powerrail_links": [],
+                "pcon_links": [
+                    {"from_uid": "1", "from_pin": "out", "to_uid": "2", "to_pin": "pre"},
+                    {"from_uid": "2", "from_pin": "out", "to_uid": "3", "to_pin": "in"},
+                ],
+            },
+        ],
+    }
+
+    svg = render_network_svg(network, theme="light")
+    root = ET.fromstring(svg)
+    ns = {"svg": "http://www.w3.org/2000/svg"}
+
+    texts = {t.text: float(t.attrib["y"]) for t in root.findall(".//svg:text", ns) if t.text}
+    assert "EN" not in texts
+    assert "ENO" not in texts
+    assert "pre" in texts
+    assert "out" in texts
+    assert "in1" in texts and "in2" in texts
+
+    # pre and out sit at row 0 above in1/in2
+    assert abs(texts["pre"] - texts["out"]) < 1e-6
+    assert texts["in1"] > texts["pre"]
+    assert texts["in2"] > texts["in1"]
+
+    # Straight horizontal power flow (no stepped polyline jogs)
+    assert root.findall(".//svg:polyline[@class='wire']", ns) == []
+
+
+
 
 
 

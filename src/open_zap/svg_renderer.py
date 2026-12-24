@@ -203,9 +203,31 @@ def _split_block_pins(
     has_eno = any(p.strip().lower() == "eno" for p in pcon_out_pins) or any(
         p.strip().lower() == "eno" for p in pins
     )
-    omit_synthetic_en_eno = (name_low in _IEC_TIMER_COUNTER_NAMES) and not has_en and not has_eno
+    has_pre = any(p.strip().lower() == "pre" for p in pcon_in_pins) or any(
+        p.strip().lower() == "pre" for p in pins
+    )
+    omit_synthetic_en_eno = (
+        ((name_low in _IEC_TIMER_COUNTER_NAMES) or has_pre)
+        and not has_en
+        and not has_eno
+    )
 
-    if not omit_synthetic_en_eno:
+    if has_pre and not has_en and not has_eno:
+        pre_key = next((p for p in pcon_in_pins if p.strip().lower() == "pre"), None)
+        if pre_key is None:
+            pre_key = next((p for p in pins if p.strip().lower() == "pre"), None)
+        if pre_key is not None:
+            val = "" if pre_key in wired_in_set else str(pins.get(pre_key, ""))
+            in_pins.append((pre_key, val))
+            seen_in.add(pre_key)
+
+        out_key = next((p for p in pcon_out_pins if p.strip().lower() == "out"), None)
+        if out_key is None:
+            out_key = next((p for p in pins if p.strip().lower() == "out"), None)
+        if out_key is not None:
+            out_pins.append((out_key, str(pins.get(out_key, ""))))
+            seen_out.add(out_key)
+    elif not omit_synthetic_en_eno:
         # Pin EN/en to left row 0.
         en_key = next((p for p in pcon_in_pins if p.strip().lower() == "en"), None)
         if en_key is None:
@@ -753,7 +775,7 @@ def _render_rung_svg(
         snapped_by_col: dict[int, list[float]] = {}
         for lnk in in_links_by_uid.get(n["uid"], []):
             dst_pin = str(lnk.get("to_pin") or "in")
-            if dst_pin.strip().lower() == "en" or dst_pin not in pin_y_map:
+            if dst_pin.strip().lower() in ("en", "pre") or dst_pin not in pin_y_map:
                 continue
             target_y = pin_y_map[dst_pin]
             src_u = str(lnk.get("from_uid", ""))

@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- **Comparator `pre`/`out` Row-0 Alignment (`Z6.7.7`):** Omitted synthetic `EN`/`ENO` and pinned `pre` / `out` to row 0 in `svg_renderer.py` (`_split_block_pins()` / `_render_rung_svg()`) so LAD comparators pass power straight across row 0 above `in1`/`in2`.
 - **LAD FB Consecutive Wired Pin Spacing (`Z6.7.6`):** Added `_WIRED_PIN_GAP = 48.0` and per-pin `in_pin_offsets` in `svg_renderer.py` (`_measure_node()` / `_render_rung_svg()`) plus a 44 px snap guard so consecutive wired FB input pins and their upstream contacts never overlap, and FB box/rung heights expand cleanly.
 - **GRAPH SFC Jump-Back Edge Routing (`Z6.7.5`):** Routed transition-originating jump-back edges downward (`y1 + 4` to `y1 + 20`) below transition labels before turning into the right return gutter in `graph.py`, with bottom `viewBox` clearance.
 - **Theme Persistence & Pages Demo Cache-Busting (`Z6.7.4`):** Persisted `open_zap_theme` in `localStorage` across both `scripts/build_pages.py` and standalone `html_dossier.py`, and added `?v=<hash>` cache-busting query parameters to instant demo iframe URLs.
