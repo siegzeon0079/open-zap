@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Toggleable `LAD | FBD | ST` Network Viewer (`Z6.4.2`):** Added per-network segmented `LAD | FBD | ST` view switchers in `html_dossier.py` for both Ladder (defaults to `LAD`) and FBD (defaults to `FBD`) cards, pre-rendering light/dark LAD & FBD SVGs plus ST text with dynamic Copy/Download (`_lad.svg`, `_fbd.svg`, `.st`), bilingual EN/ES tooltips, and preserved symbol-chip/search filtering.
 
 ### Fixed
+- **Standard IEC 61131-3 FB Recognition (`Z6.4.3`):** Recognized standard IEC FBs (`TON`, `TOF`, `TP`, `CTU`, `CTD`, `CTUD`, `R_TRIG`, `F_TRIG`, `SR`, `RS`) in `sysmac_migration.py` so they no longer emit false `Map vendor FB` TODOs, added `cv`/`qu`/`qd` to `_OUTPUT_PIN_HINTS` for `=>` ST output binding, and expanded `_BOOL_PINS`/`_DINT_PINS` for clean timer/counter type inference.
 - **Unconditional GRAPH Transitions (`Z6.3.1`):** Labeled bare `Powerrail -> TrCoil` GRAPH transition networks with zero upstream condition elements as `"TRUE"` in `graph.py` so unconditional transitions display clearly in GRAPH SVGs, Markdown, and Sysmac `CASE` ST.
 
 ## [0.6.1] - 2026-12-24

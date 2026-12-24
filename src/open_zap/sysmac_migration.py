@@ -29,6 +29,19 @@ _SYSMAC_MOTION_MAP: dict[str, str] = {
     "MC_HALT": "MC_Stop",
 }
 
+_STANDARD_IEC_FBS: set[str] = {
+    "TON",
+    "TOF",
+    "TP",
+    "CTU",
+    "CTD",
+    "CTUD",
+    "R_TRIG",
+    "F_TRIG",
+    "SR",
+    "RS",
+}
+
 _CONTACT_NAMES = {"contact", "pcontact", "ncontact", "nc_contact", "nocontact", "nccontact"}
 _COIL_NAMES = {"coil", "scoil", "rcoil", "setcoil", "resetcoil", "ncoil", "pcoil"}
 _COMPARATOR_OPS: dict[str, str] = {
@@ -47,7 +60,10 @@ _OUTPUT_PIN_HINTS = {
     "eno",
     "q",
     "q1",
+    "qu",
+    "qd",
     "qv",
+    "cv",
     "et",
     "done",
     "busy",
@@ -74,7 +90,7 @@ _LREAL_PINS = {
     "overacc",
     "overdec",
 }
-_DINT_PINS = {"direction", "buffermode", "mode", "stopmode", "donecode"}
+_DINT_PINS = {"direction", "buffermode", "mode", "stopmode", "donecode", "pv", "cv"}
 _BOOL_PINS = {
     "en",
     "eno",
@@ -92,6 +108,17 @@ _BOOL_PINS = {
     "inposition",
     "g",
     "operand",
+    "cu",
+    "cd",
+    "r",
+    "ld",
+    "clk",
+    "in",
+    "s",
+    "s1",
+    "r1",
+    "qu",
+    "qd",
 }
 
 
@@ -460,7 +487,7 @@ def _translate_network(
             ld_en = upstream_ld(uid)
             raw_in = str(pins.get("in") or pins.get("IN") or "0")
             raw_out = str(pins.get("out1") or pins.get("OUT") or pins.get("out") or "OUT")
-            src_dt = _infer_var_type("in", raw_in, pin_types.get("in", ""))
+            src_dt = _infer_var_type("", raw_in, pin_types.get("in", ""))
             explicit_out_dt = pin_types.get("out1") or pin_types.get("OUT") or pin_types.get("out") or ""
             out_dt = _infer_var_type("out1", raw_out, explicit_out_dt) if explicit_out_dt else src_dt
             src_expr = record_var(raw_in, src_dt)
@@ -600,7 +627,13 @@ def _translate_network(
             )
             lines.append(f"(* TODO: {todo} *)")
             todo_items.append(todo)
-        if not direction_todo_note and not neg_kinematics and kind == "Call" and name_up not in _SYSMAC_MOTION_MAP:
+        if (
+            not direction_todo_note
+            and not neg_kinematics
+            and kind == "Call"
+            and name_up not in _SYSMAC_MOTION_MAP
+            and name_up not in _STANDARD_IEC_FBS
+        ):
             todo = f"NW{idx:02d}: Map vendor FB '{name}' ({inst_ident}) to Sysmac Studio equivalent."
             lines.append(f"(* TODO: {todo} *)")
             todo_items.append(todo)

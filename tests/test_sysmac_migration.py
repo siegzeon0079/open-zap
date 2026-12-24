@@ -453,4 +453,94 @@ def test_render_network_st_lad_fbd_and_empty() -> None:
     assert "(* Empty network *)" in empty_st
 
 
+def test_standard_iec_fbs_no_vendor_todo_and_ctu_output_arrows() -> None:
+    proj = {
+        "project_name": "IecFbDemo",
+        "metadata": {"tia_version": "V19"},
+        "hardware_mlfbs": [],
+        "technology_objects": {"types": [], "instances": []},
+        "hmi_inventory": {"has_hmi_runtime_file": False, "screens": [], "widgets": []},
+        "networks": [
+            {
+                "index": 1,
+                "nid": "10",
+                "language": "LAD",
+                "elements": [
+                    {
+                        "uid": "1",
+                        "kind": "Call",
+                        "name": "CTU",
+                        "instance": "IEC_Counter_0_DB",
+                        "pins": {
+                            "CU": "PartPulse",
+                            "R": "ResetCount",
+                            "PV": "10",
+                            "Q": "BatchDone",
+                            "CV": "PartCount",
+                        },
+                    }
+                ],
+                "wires": [{"powerrail": True, "powerrail_links": [{"to_uid": "1", "to_pin": "EN"}], "pcon_links": []}],
+            },
+            {
+                "index": 2,
+                "nid": "20",
+                "language": "LAD",
+                "elements": [
+                    {
+                        "uid": "2",
+                        "kind": "Call",
+                        "name": "TON",
+                        "instance": "IEC_Timer_0_DB",
+                        "pins": {
+                            "IN": "RunCmd",
+                            "PT": "T#5s",
+                            "Q": "TimerDone",
+                            "ET": "ElapsedTime",
+                        },
+                    }
+                ],
+                "wires": [{"powerrail": True, "powerrail_links": [{"to_uid": "2", "to_pin": "EN"}], "pcon_links": []}],
+            },
+            {
+                "index": 3,
+                "nid": "30",
+                "language": "LAD",
+                "elements": [
+                    {
+                        "uid": "3",
+                        "kind": "Call",
+                        "name": "MB_CLIENT",
+                        "instance": "MB_Client_DB",
+                        "pins": {"REQ": "SendReq"},
+                    }
+                ],
+                "wires": [{"powerrail": True, "powerrail_links": [{"to_uid": "3", "to_pin": "EN"}], "pcon_links": []}],
+            },
+        ],
+    }
+
+    pack = generate_sysmac_migration(proj)
+    st = pack["sysmac_program.st"]
+    chk = pack["migration_checklist.md"]
+    global_rows = {r["Name"]: r for r in csv.DictReader(io.StringIO(pack["global_variables.csv"]))}
+
+    # Standard IEC CTU & TON emit cleanly with output arrows (=>) and no vendor TODO
+    assert "IEC_Counter_0_DB(CU := PartPulse, R := ResetCount, PV := 10, Q => BatchDone, CV => PartCount);" in st
+    assert "IEC_Timer_0_DB(IN := RunCmd, PT := T#5s, Q => TimerDone, ET => ElapsedTime);" in st
+    assert "Map vendor FB 'CTU'" not in st
+    assert "Map vendor FB 'TON'" not in st
+    assert "Map vendor FB 'CTU'" not in chk
+    assert "Map vendor FB 'TON'" not in chk
+
+    # Pin type inference
+    assert global_rows["PartPulse"]["DataType"] == "BOOL"
+    assert global_rows["ResetCount"]["DataType"] == "BOOL"
+    assert global_rows["PartCount"]["DataType"] == "DINT"
+
+    # Vendor FB still emits TODO
+    assert "Map vendor FB 'MB_CLIENT'" in st
+    assert "Map vendor FB 'MB_CLIENT'" in chk
+
+
 
