@@ -14,7 +14,7 @@ from typing import Any
 from .graph import graph_sequence_from_dict
 from .linter import lint_project
 from .plcopen import export_plcopen_xml
-from .svg_renderer import render_network_svg
+from .svg_renderer import is_graph_transition_network, render_network_svg
 from .sysmac_migration import generate_sysmac_migration
 from .xref import build_xref
 
@@ -93,6 +93,7 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
     proj_name = str(project.get("project_name") or "ExtractedProject")
     tia_ver = str((project.get("metadata") or {}).get("tia_version") or "Unknown")
     networks: list[dict[str, Any]] = list(project.get("networks") or [])
+    lad_networks: list[dict[str, Any]] = [nw for nw in networks if not is_graph_transition_network(nw)]
     scl_blocks: list[dict[str, Any]] = list(project.get("scl_blocks") or [])
     graph_blocks: list[dict[str, Any]] = list(project.get("graph_blocks") or [])
 
@@ -119,7 +120,9 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
     for g_idx, gdict in enumerate(graph_blocks, 1):
         seq = graph_sequence_from_dict(gdict)
         g_scope = f"graph-card-{g_idx}"
-        scoped_g_svg = _scope_inline_svg_styles(seq.to_svg(), f"#{g_scope}")
+        raw_g_svg = seq.to_svg()
+        scoped_g_svg = _scope_inline_svg_styles(raw_g_svg, f"#{g_scope}")
+        g_slug = re.sub(r"[^A-Za-z0-9_-]+", "_", seq.name.strip()).strip("_").lower() or f"graph_{g_idx:02d}"
         step_rows = "".join(
             f"<tr><td class=\"mono\">S{s.number}</td><td>{_esc(s.name)}</td>"
             f"<td>{'INIT' if s.init else ''}</td>"
@@ -133,11 +136,16 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
             for t in seq.transitions
         )
         graph_panels.append(
-            f'<div class="card nw-card" id="{g_scope}">'
-            f'<div class="nw-head"><strong>{_esc(seq.name)}</strong>'
+            f'<div class="card nw-card" id="{g_scope}" data-search="{_esc(seq.name.lower())}">'
+            f'<div class="nw-head"><div><strong>{_esc(seq.name)}</strong> '
             f'<span class="small muted">{len(seq.steps)} <span data-i18n="graph_steps">Steps</span> · '
             f'{len(seq.transitions)} <span data-i18n="graph_transitions">Transitions</span> · '
             f'{len(seq.branches)} <span data-i18n="graph_branches">Branches</span></span></div>'
+            f'<div style="display:flex;gap:6px">'
+            f'<button type="button" class="btn copy-svg-btn" data-copy-svg="{g_scope}-raw-svg" data-i18n="copy_svg">Copy SVG</button>'
+            f'<button type="button" class="btn dl-btn" data-dl-target="{g_scope}-raw-svg" data-dl-name="graph_{_esc(g_slug)}.svg" data-dl-mime="image/svg+xml;charset=utf-8" data-i18n="download">Download</button>'
+            f'</div></div>'
+            f'<script type="text/plain" id="{g_scope}-raw-svg">{raw_g_svg.replace("</", "<\\/")}</script>'
             f'<div class="nw-svg" style="overflow-x:auto;text-align:center">{scoped_g_svg.replace("width=\"100%\"", "style=\"max-height:460px;width:auto;max-width:100%\"")}</div>'
             f'<details open style="margin-top:10px">'
             f'<summary class="small" style="cursor:pointer;font-weight:600">'
@@ -147,7 +155,7 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
             f'<table><thead><tr><th data-i18n="th_transition">Transition</th><th>Name</th><th data-i18n="th_condition">Condition</th><th data-i18n="th_operands">Operands</th></tr></thead><tbody>{trans_rows}</tbody></table>'
             f'</div></details></div>'
         )
-    default_tab = "tab-graph" if (not networks and not scl_blocks and graph_blocks) else "tab-ladder"
+    default_tab = "tab-graph" if (not lad_networks and not scl_blocks and graph_blocks) else "tab-ladder"
     lad_active = " active" if default_tab == "tab-ladder" else ""
     graph_active = " active" if default_tab == "tab-graph" else ""
     graph_tab_btn = (
@@ -162,9 +170,9 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
         else ""
     )
 
-    # Build Ladder tab network cards
+    # Build Ladder tab network cards (pure LAD only; GRAPH TrCoil rungs excluded)
     ladder_cards: list[str] = []
-    for nw in networks:
+    for nw in lad_networks:
         idx = nw.get("index")
         nid = nw.get("nid") or ""
         nw_label = f"NW{idx:02d}" if isinstance(idx, int) else f"NW{idx or '?'}"
@@ -325,6 +333,7 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
     scl_panels: list[str] = []
     for i, blk in enumerate(scl_blocks, start=1):
         bname = str(blk.get("name") or blk.get("inferred_name") or f"SCL_Block_{i:02d}")
+        scl_slug = re.sub(r"[^A-Za-z0-9_-]+", "_", bname.strip()).strip("_") or f"SCL_Block_{i:02d}"
         code = str(blk.get("code") or "")
         code_id = f"scl-block-{i}-code"
         scl_panels.append(
@@ -332,7 +341,10 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
             <article class="card" id="scl-block-{i}">
               <div class="code-toolbar">
                 <span class="mono small"><strong>{_esc(bname)}</strong> &middot; {_esc(blk.get("source") or "?")} &middot; {blk.get("line_count", 0)} lines</span>
-                <button type="button" class="btn copy-btn" data-copy-target="{code_id}" data-i18n="copy">Copy</button>
+                <div style="display:flex;gap:6px">
+                  <button type="button" class="btn copy-btn" data-copy-target="{code_id}" data-i18n="copy">Copy</button>
+                  <button type="button" class="btn dl-btn" data-dl-target="{code_id}" data-dl-name="{_esc(scl_slug)}.scl" data-dl-mime="text/plain;charset=utf-8" data-i18n="download">Download</button>
+                </div>
               </div>
               <pre class="code-box" id="{code_id}">{_esc(code)}</pre>
             </article>"""
@@ -599,7 +611,7 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
     <div class="meta"><span data-i18n="subtitle">open-zap ISA-101 Dossier</span> &middot; TIA {_esc(tia_ver)}</div>
   </div>
   <div class="kpis">
-    <span class="kpi" data-i18n="kpi_networks" data-count="{len(networks)}">{len(networks)} Networks</span>
+    <span class="kpi" data-i18n="kpi_networks" data-count="{len(lad_networks)}">{len(lad_networks)} Networks</span>
     <span class="kpi" data-i18n="kpi_scl" data-count="{len(scl_blocks)}">{len(scl_blocks)} SCL Blocks</span>
     <span class="kpi" data-i18n="kpi_symbols" data-count="{xref.get("total_symbols", 0)}">{xref.get("total_symbols", 0)} Symbols</span>
     <span class="kpi sev-error" data-i18n="kpi_errors" data-prefix="!" data-count="{err_count}">! {err_count} Errors</span>
@@ -614,7 +626,7 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
 </header>
 
 <nav class="tabs" role="tablist">
-  <button type="button" class="tab-btn{lad_active}" data-tab="tab-ladder" data-i18n="tab_ladder" data-parens-count="{len(networks)}">Ladder ({len(networks)})</button>
+  <button type="button" class="tab-btn{lad_active}" data-tab="tab-ladder" data-i18n="tab_ladder" data-parens-count="{len(lad_networks)}">Ladder ({len(lad_networks)})</button>
   <button type="button" class="tab-btn" data-tab="tab-scl" data-i18n="tab_scl" data-parens-count="{len(scl_blocks)}">SCL Blocks ({len(scl_blocks)})</button>
   {graph_tab_btn}
   <button type="button" class="tab-btn" data-tab="tab-xref" data-i18n="tab_xref" data-parens-count="{xref.get("total_symbols", 0)}">Cross-Reference ({xref.get("total_symbols", 0)})</button>
@@ -773,6 +785,8 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
       empty_lint: '0 lint findings.',
       copy: 'Copy',
       copied: 'Copied',
+      copy_svg: 'Copy SVG',
+      download: 'Download',
       highlighting_prefix: 'Highlighting tag "',
       highlighting_mid: '" (',
       highlighting_suffix: ' network(s))'
@@ -834,6 +848,8 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
       empty_lint: '0 hallazgos de lint.',
       copy: 'Copiar',
       copied: 'Copiado',
+      copy_svg: 'Copiar SVG',
+      download: 'Descargar',
       highlighting_prefix: 'Resaltando etiqueta "',
       highlighting_mid: '" (',
       highlighting_suffix: ' red(es))'
@@ -1021,6 +1037,35 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
         sel.removeAllRanges();
         sel.addRange(range);
       }}
+    }});
+  }});
+
+  document.querySelectorAll('.copy-svg-btn').forEach(btn => {{
+    btn.addEventListener('click', async () => {{
+      const target = document.getElementById(btn.dataset.copySvg);
+      if (!target) return;
+      try {{
+        await navigator.clipboard.writeText(target.textContent);
+        const dict = I18N[currentLang] || I18N.en;
+        btn.textContent = dict.copied;
+        setTimeout(() => btn.textContent = (I18N[currentLang] || I18N.en).copy_svg, 1200);
+      }} catch (e) {{}}
+    }});
+  }});
+
+  document.querySelectorAll('.dl-btn').forEach(btn => {{
+    btn.addEventListener('click', () => {{
+      const target = document.getElementById(btn.dataset.dlTarget);
+      if (!target) return;
+      const blob = new Blob([target.textContent], {{ type: btn.dataset.dlMime || 'text/plain;charset=utf-8' }});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = btn.dataset.dlName || 'download.txt';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
     }});
   }});
 }})();

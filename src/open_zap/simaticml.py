@@ -295,7 +295,7 @@ def _parse_simaticml_flgnet(flg_el: ET.Element, nw_index: int, block_name: str, 
             )
 
     raw_xml = ET.tostring(flg_el, encoding="unicode")
-    return {
+    nw_entry: dict[str, Any] = {
         "index": nw_index,
         "nid": nid,
         "source": f"SimaticML:{block_name}",
@@ -307,6 +307,9 @@ def _parse_simaticml_flgnet(flg_el: ET.Element, nw_index: int, block_name: str, 
         "operand_details": operand_details,
         "raw_xml": raw_xml,
     }
+    if any(str(el.get("name") or "").strip().lower() == "trcoil" for el in elements):
+        nw_entry["is_graph_transition"] = True
+    return nw_entry
 
 
 def _parse_simaticml_scl(st_el: ET.Element) -> tuple[str, list[str], list[str]]:

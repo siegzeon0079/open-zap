@@ -637,19 +637,24 @@ def parse_flgnets(
                 )
 
             operand_details = list(orefs_by_uid.values())
-            networks.append(
-                {
-                    "index": len(networks) + 1,
-                    "nid": nid,
-                    "source": src_name,
-                    "language": root.attrib.get("Lang", "LAD"),
-                    "elements": elements,
-                    "wires": wires,
-                    "operands": list(dict.fromkeys(v["symbol"] for v in operand_details)),
-                    "operand_details": operand_details,
-                    "raw_xml": raw_xml.decode("utf-8", errors="replace"),
-                }
+            is_graph_tr = any(
+                str(el.get("name") or "").strip().lower() == "trcoil"
+                for el in elements
             )
+            nw_entry: dict[str, Any] = {
+                "index": len(networks) + 1,
+                "nid": nid,
+                "source": src_name,
+                "language": root.attrib.get("Lang", "LAD"),
+                "elements": elements,
+                "wires": wires,
+                "operands": list(dict.fromkeys(v["symbol"] for v in operand_details)),
+                "operand_details": operand_details,
+                "raw_xml": raw_xml.decode("utf-8", errors="replace"),
+            }
+            if is_graph_tr:
+                nw_entry["is_graph_transition"] = True
+            networks.append(nw_entry)
 
     return networks, resolved_refs, total_refs
 

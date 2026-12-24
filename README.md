@@ -49,13 +49,13 @@ Zero-dependency, offline Siemens TIA Portal & SimaticML project inspector, LAD/S
 
 - **100% Offline LAD (`<FlgNet>`) & SCL (`<SCLSource>`) Extraction:** Reconstructs LAD networks with full `<Wire>` topology and `(RID, UID, NID)` operand resolution, plus verbatim SCL source blocks (`scl/block_XX.scl`) with comments, indentation, operators, keywords, symbols, and call sites.
 - **SimaticML / VCI XML Ingestion:** Load single `.xml` block exports or entire directories of TIA Openness / VCI exports through the exact same pipeline.
-- **Native IEC SVG Ladder Renderer (`--svg`):** Crisp light and dark palettes (`svg/network_XX.svg` and combined `svg/ladder_all.svg`).
+- **Native IEC SVG Ladder & GRAPH Renderer (`--svg`):** Crisp light and dark palettes with cleanly separated outputs: pure LAD (`svg/network_XX.svg` + `svg/ladder_all.svg`), GRAPH SFC (`svg/graph/graph_<slug>.svg` + `svg/graph/graph_all.svg`), and `TrCoil` (`---( # )---`) transition rungs (`svg/graph_transitions/transition_XX.svg`).
 - **PLCopen TC6 XML 2.01 Export (`--plcopen`):** IEC 61131-10 export (`plcopen.xml`) including LAD POUs, SCL `<ST>` POUs, and GRAPH `<SFC>` functionBlock POUs (`<step>`, `<actionBlock>`, `<transition>`, `<selectionDivergence>`/`<simultaneousDivergence>`, `<jumpStep>`).
 - **Tag Cross-Reference (`xref` / `--xref`):** Unified Read/Write tracking across LAD networks (contacts, coils, `Move`, `SEL`, FB/FC pins) and SCL blocks (assignments, `FOR` loops, FB/FC calls, expressions); classifies `internal`, `write_only` (outputs / dead coils), and `read_only` (inputs / HMI / DB).
 - **Semantic Diff (`open-zap diff`):** Compares hardware MLFBs, Technology Objects, HMI screens, LAD networks (negation flips, pin changes, instance changes), and SCL blocks (unified diff).
 - **Static PLC Linter (`open-zap lint` / `--lint`):** Detects `OZ001`–`OZ008` across both LAD and SCL with text, JSON, and **SARIF 2.1.0** output for GitHub Code Scanning.
 - **Omron Sysmac Studio Migration Pack (`open-zap sysmac` / `--sysmac`):** Generates `sysmac_program.st`, `local_variables.csv`, `global_variables.csv`, `sysmac_ladder_guide.md`, and `migration_checklist.md`.
-- **ISA-101 Interactive HTML Dossier (`--html`) & Localhost Browser UI (`open-zap ui`):** Self-contained single-file HTML viewer (zero external URLs) with Ladder, SCL Blocks, Cross-Reference, Lint, Hardware & TOs, Sysmac Migration, and PLCopen XML tabs, plus a `127.0.0.1` drag-and-drop web shell.
+- **ISA-101 Interactive HTML Dossier (`--html`) & Localhost Browser UI (`open-zap ui`):** Self-contained single-file HTML viewer (zero external URLs) with pure Ladder, SCL Blocks (`.scl` Copy/Download), GRAPH SFC (`.svg` Copy/Download), Cross-Reference, Lint, Hardware & TOs, Sysmac Migration, and PLCopen XML tabs, plus a `127.0.0.1` drag-and-drop & local-path web shell with 2-file Semantic Diff and `HTML` / `PLCopen XML` / `Ladder SVG` / `GRAPH SVG` / `SARIF` / `Sysmac ZIP` downloads.
 - **Hardware, Technology Objects & HMI Inventory:** Extracts MLFB order numbers, TO types/instances (`PositioningAxis`, `PID_Compact`, etc.), watch-table tag addresses, and WinCC HMI screens/widgets.
 
 ---

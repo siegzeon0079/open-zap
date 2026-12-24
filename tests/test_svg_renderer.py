@@ -629,5 +629,111 @@ def test_native_not_rt_jmp_jmpn_ret_symbols_and_straight_wire() -> None:
     assert "RET" in texts
 
 
+def test_trcoil_renders_as_iec_coil_and_svg_separation(tmp_path: Path) -> None:
+    from open_zap.html_dossier import render_html_dossier
+    from open_zap.svg_renderer import is_graph_transition_network, render_graph_sheet_svg, write_project_svgs
+
+    lad_nw = {
+        "index": 1,
+        "nid": "10",
+        "language": "LAD",
+        "elements": [
+            {"uid": "1", "kind": "Part", "name": "Contact", "pins": {"operand": "StartBtn"}},
+            {"uid": "2", "kind": "Part", "name": "Coil", "pins": {"operand": "MotorRun"}},
+        ],
+        "wires": [
+            {"powerrail": True, "powerrail_links": [{"to_uid": "1", "to_pin": "in"}], "pcon_links": []},
+            {"powerrail": False, "powerrail_links": [], "pcon_links": [{"from_uid": "1", "from_pin": "out", "to_uid": "2", "to_pin": "in"}]},
+        ],
+        "operands": ["StartBtn", "MotorRun"],
+    }
+    tr_nw = {
+        "index": 2,
+        "nid": "20",
+        "language": "LAD",
+        "is_graph_transition": True,
+        "elements": [
+            {"uid": "10", "kind": "Part", "name": "Contact", "pins": {"operand": "PartReady"}},
+            {"uid": "11", "kind": "Part", "name": "TrCoil", "pins": {"operand": "Trans1"}},
+        ],
+        "wires": [
+            {"powerrail": True, "powerrail_links": [{"to_uid": "10", "to_pin": "in"}], "pcon_links": []},
+            {"powerrail": False, "powerrail_links": [], "pcon_links": [{"from_uid": "10", "from_pin": "out", "to_uid": "11", "to_pin": "in"}]},
+        ],
+        "operands": ["PartReady", "Trans1"],
+    }
+    graph_block = {
+        "name": "PackSeq",
+        "steps": [
+            {"number": 1, "name": "Idle", "init": True, "actions": []},
+            {"number": 2, "name": "Run", "init": False, "actions": [{"qualifier": "N", "target": "Motor"}]},
+        ],
+        "transitions": [{"number": 1, "name": "T1", "from_step": 1, "to_step": 2, "condition": "PartReady", "operands": ["PartReady"]}],
+        "branches": [],
+    }
+
+    assert not is_graph_transition_network(lad_nw)
+    assert is_graph_transition_network(tr_nw)
+
+    # TrCoil renders as an IEC coil (#), NOT as an fb-box/fn-box
+    tr_svg = render_network_svg(tr_nw, theme="light")
+    root = ET.fromstring(tr_svg)
+    ns = {"svg": "http://www.w3.org/2000/svg"}
+    assert root.find(".//svg:rect[@class='fb-box']", ns) is None
+    assert root.find(".//svg:rect[@class='fn-box']", ns) is None
+    texts = [t.text for t in root.findall(".//svg:text", ns) if t.text]
+    assert "#" in texts
+
+    data = {
+        "project_name": "SepProj",
+        "networks": [lad_nw, tr_nw],
+        "graph_blocks": [graph_block],
+    }
+
+    # render_project_svg excludes TrCoil rungs by default
+    lad_sheet = render_project_svg(data, theme="light")
+    assert "StartBtn" in lad_sheet
+    assert "PartReady" not in lad_sheet
+    assert "Networks: 1" in lad_sheet
+
+    # With include_graph_transitions=True both appear
+    both_sheet = render_project_svg(data, theme="light", include_graph_transitions=True)
+    assert "StartBtn" in both_sheet
+    assert "PartReady" in both_sheet
+    assert "Networks: 2" in both_sheet
+
+    # render_graph_sheet_svg stacks graph blocks
+    g_sheet = render_graph_sheet_svg(data, theme="light")
+    assert "PackSeq" in g_sheet
+    assert ET.fromstring(g_sheet).tag == "{http://www.w3.org/2000/svg}svg"
+
+    # write_project_svgs separates ladder_all.svg, svg/graph/, and svg/graph_transitions/
+    svg_dir = tmp_path / "svg"
+    written = write_project_svgs(data, svg_dir, theme="light")
+    assert (svg_dir / "network_01.svg").exists()
+    assert not (svg_dir / "network_02.svg").exists()
+    assert (svg_dir / "ladder_all.svg").exists()
+    assert (svg_dir / "graph" / "graph_packseq.svg").exists()
+    assert (svg_dir / "graph" / "graph_all.svg").exists()
+    assert (svg_dir / "graph_transitions" / "transition_02.svg").exists()
+    assert len(written) == 5
+
+    # Dossier Ladder tab excludes TrCoil rung & GRAPH-only dossier auto-selects tab-graph
+    dossier = render_html_dossier(data)
+    assert "Ladder (1)" in dossier
+    assert 'data-i18n="kpi_networks" data-count="1"' in dossier
+    assert "copy-svg-btn" in dossier
+    assert "dl-btn" in dossier
+
+    graph_only_data = {
+        "project_name": "GraphOnly",
+        "networks": [tr_nw],
+        "graph_blocks": [graph_block],
+    }
+    graph_only_doc = render_html_dossier(graph_only_data)
+    assert 'class="tab-btn active" data-tab="tab-graph"' in graph_only_doc
+    assert "Ladder (0)" in graph_only_doc
+
+
 
 

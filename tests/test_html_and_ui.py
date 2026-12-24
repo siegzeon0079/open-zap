@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import re
 import threading
+import urllib.error
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -195,6 +196,32 @@ def test_web_ui_server_inspect_and_download(tmp_path: Path) -> None:
             assert resp.status == 200
             xml_body = resp.read().decode("utf-8")
             assert "http://www.plcopen.org/xml/tc6_0201" in xml_body
+
+        # GET /api/download/lint.sarif
+        with urllib.request.urlopen(f"{base}/api/download/lint.sarif", timeout=5) as resp:
+            assert resp.status == 200
+            sarif = json.loads(resp.read().decode("utf-8"))
+            assert sarif["version"] == "2.1.0"
+
+        # GET /api/download/graph_all.svg -> 404 when no GRAPH blocks
+        try:
+            urllib.request.urlopen(f"{base}/api/download/graph_all.svg", timeout=5)
+            raise AssertionError("Expected 404 for graph_all.svg with no GRAPH blocks")
+        except urllib.error.HTTPError as exc:
+            assert exc.code == 404
+
+        # POST /api/inspect-path
+        path_req = urllib.request.Request(
+            f"{base}/api/inspect-path",
+            data=json.dumps({"path": str(zap)}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(path_req, timeout=5) as resp:
+            assert resp.status == 200
+            p_res = json.loads(resp.read().decode("utf-8"))
+            assert p_res["networks_count"] >= 1
+            assert p_res["symbols_count"] == 2
     finally:
         server.shutdown()
         server.server_close()

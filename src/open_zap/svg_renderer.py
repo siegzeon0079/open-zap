@@ -37,6 +37,7 @@ _COIL_NAMES = {
     "rcoil",
     "setcoil",
     "resetcoil",
+    "trcoil",
     "ncoil",
     "pcoil",
     "resetiectimercoil",
@@ -925,6 +926,8 @@ def _render_rung_svg(
                 coil_txt = "S"
             elif name_low in ("rcoil", "resetcoil"):
                 coil_txt = "R"
+            elif name_low == "trcoil":
+                coil_txt = "#"
             elif name_low in ("resetiectimercoil", "rt"):
                 coil_txt = "RT"
             elif name_low in ("jump", "jmp"):
@@ -1077,15 +1080,31 @@ def render_network_svg(
     )
 
 
+def is_graph_transition_network(network: dict[str, Any]) -> bool:
+    """Return True when a FlgNet network represents a GRAPH TrCoil transition rung."""
+    if network.get("is_graph_transition"):
+        return True
+    return any(
+        str(el.get("name") or "").strip().lower() == "trcoil"
+        for el in (network.get("elements") or [])
+    )
+
+
 def render_project_svg(
     data: dict[str, Any],
     *,
     theme: str = "light",
     title: str | None = None,
+    include_graph_transitions: bool = False,
 ) -> str:
-    """Render all extracted LAD networks in a project as a stacked SVG sheet."""
+    """Render extracted pure LAD networks in a project as a stacked SVG sheet."""
     proj_name = data.get("project_name") or "open-zap Project"
-    networks = data.get("networks") or []
+    all_networks = data.get("networks") or []
+    networks = (
+        all_networks
+        if include_graph_transitions
+        else [nw for nw in all_networks if not is_graph_transition_network(nw)]
+    )
     hdr_title = title or f"{proj_name} — Ladder Diagram"
     hdr_meta = f"Networks: {len(networks)}  |  Theme: {theme}"
     return _render_svg_sheet(
@@ -1096,22 +1115,135 @@ def render_project_svg(
     )
 
 
+_VB_RE = re.compile(r'viewBox="0\s+0\s+(\d+(?:\.\d+)?)\s+(\d+(?:\.\d+)?)"')
+_SVG_OPEN_RE = re.compile(r"^<svg[^>]*>", re.IGNORECASE)
+_SVG_CLOSE_RE = re.compile(r"</svg>\s*$", re.IGNORECASE)
+_STYLE_BLK_RE = re.compile(r"<style[^>]*>.*?</style>", re.IGNORECASE | re.DOTALL)
+
+
+def render_graph_sheet_svg(data: dict[str, Any], *, theme: str = "light") -> str:
+    """Stack all decoded GRAPH SFC blocks in `data['graph_blocks']` into one combined SVG sheet."""
+    from .graph import graph_sequence_from_dict
+
+    graph_blocks: list[dict[str, Any]] = list(data.get("graph_blocks") or [])
+    if not graph_blocks:
+        return (
+            '<svg xmlns="http://www.w3.org/2000/svg" width="420" height="64">'
+            '<text x="16" y="36" fill="currentColor">No GRAPH SFC blocks found.</text>'
+            "</svg>"
+        )
+
+    is_dark = (theme or "light").strip().lower() == "dark"
+    bg_fill = "#1C2026" if is_dark else "#ECEEF2"
+    ink_fill = "#E2E6EC" if is_dark else "#1E242B"
+    border_col = "#38414D" if is_dark else "#CFD5DE"
+
+    sections: list[str] = []
+    style_blocks: list[str] = []
+    max_w = 420
+    y_off = 16
+    for idx, gdict in enumerate(graph_blocks):
+        seq = graph_sequence_from_dict(gdict)
+        raw_svg = seq.to_svg()
+        vb_match = _VB_RE.search(raw_svg)
+        w = int(float(vb_match.group(1))) if vb_match else 420
+        h = int(float(vb_match.group(2))) if vb_match else 180
+        if not style_blocks:
+            for m in _STYLE_BLK_RE.finditer(raw_svg):
+                style_blocks.append(m.group(0))
+        inner = _SVG_OPEN_RE.sub("", raw_svg, count=1)
+        inner = _SVG_CLOSE_RE.sub("", inner, count=1)
+        inner = _STYLE_BLK_RE.sub("", inner).strip()
+
+        if idx > 0:
+            sections.append(
+                f'<line x1="16" y1="{y_off - 8}" x2="{max(max_w, w) - 16}" y2="{y_off - 8}" '
+                f'stroke="{border_col}" stroke-width="1"/>'
+            )
+        sections.append(
+            f'<text x="20" y="{y_off + 18}" font-family="Segoe UI, Arial, sans-serif" '
+            f'font-size="13" font-weight="700" fill="{ink_fill}">{_esc(seq.name)}</text>'
+        )
+        sections.append(f'<g transform="translate(0,{y_off + 26})">{inner}</g>')
+        max_w = max(max_w, w)
+        y_off += h + 46
+
+    total_h = max(180, y_off)
+    return "\n".join(
+        [
+            f'<svg xmlns="http://www.w3.org/2000/svg" width="{max_w}" height="{total_h}" '
+            f'viewBox="0 0 {max_w} {total_h}">',
+            *style_blocks,
+            f'<rect x="0" y="0" width="{max_w}" height="{total_h}" fill="{bg_fill}"/>',
+            *sections,
+            "</svg>",
+        ]
+    ) + "\n"
+
+
+def _slug_name(name: str, fallback: str) -> str:
+    slug = re.sub(r"[^A-Za-z0-9_-]+", "_", (name or "").strip()).strip("_").lower()
+    return slug or fallback
+
+
 def write_project_svgs(
     data: dict[str, Any],
     svg_dir: Path,
     *,
     theme: str = "light",
 ) -> list[Path]:
-    """Write individual network_XX.svg files plus combined ladder_all.svg."""
+    """
+    Write separated SVG outputs:
+      - Pure LAD networks -> svg/network_XX.svg + svg/ladder_all.svg
+      - GRAPH SFC diagrams -> svg/graph/graph_<slug>.svg + svg/graph/graph_all.svg
+      - GRAPH TrCoil transition rungs -> svg/graph_transitions/transition_XX.svg
+    """
     svg_dir.mkdir(parents=True, exist_ok=True)
     written: list[Path] = []
     networks = data.get("networks") or []
-    for nw in networks:
+    graph_blocks: list[dict[str, Any]] = list(data.get("graph_blocks") or [])
+
+    lad_networks = [nw for nw in networks if not is_graph_transition_network(nw)]
+    tr_networks = [nw for nw in networks if is_graph_transition_network(nw)]
+
+    for nw in lad_networks:
         idx = int(nw.get("index", 1))
         out_path = svg_dir / f"network_{idx:02d}.svg"
         out_path.write_text(render_network_svg(nw, theme=theme), encoding="utf-8")
         written.append(out_path)
+
     all_path = svg_dir / "ladder_all.svg"
-    all_path.write_text(render_project_svg(data, theme=theme), encoding="utf-8")
+    all_path.write_text(
+        render_project_svg(data, theme=theme, include_graph_transitions=False),
+        encoding="utf-8",
+    )
     written.append(all_path)
+
+    if tr_networks:
+        tr_dir = svg_dir / "graph_transitions"
+        tr_dir.mkdir(parents=True, exist_ok=True)
+        for nw in tr_networks:
+            idx = int(nw.get("index", 1))
+            out_path = tr_dir / f"transition_{idx:02d}.svg"
+            out_path.write_text(
+                render_network_svg(nw, theme=theme, title=f"GRAPH Transition {idx:02d}"),
+                encoding="utf-8",
+            )
+            written.append(out_path)
+
+    if graph_blocks:
+        from .graph import graph_sequence_from_dict
+
+        g_dir = svg_dir / "graph"
+        g_dir.mkdir(parents=True, exist_ok=True)
+        for g_idx, gdict in enumerate(graph_blocks, 1):
+            seq = graph_sequence_from_dict(gdict)
+            slug = _slug_name(seq.name, f"graph_{g_idx:02d}")
+            out_path = g_dir / f"graph_{slug}.svg"
+            out_path.write_text(seq.to_svg(), encoding="utf-8")
+            written.append(out_path)
+        g_all_path = g_dir / "graph_all.svg"
+        g_all_path.write_text(render_graph_sheet_svg(data, theme=theme), encoding="utf-8")
+        written.append(g_all_path)
+
     return written

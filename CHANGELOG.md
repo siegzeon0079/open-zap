@@ -5,6 +5,17 @@ All notable changes to `open-zap` are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- **Separated LAD / GRAPH SFC / GRAPH Transition SVGs & `open-awl` GUI Parity (`Z5.3`):**
+  - Tagged `<FlgNet>` networks containing `Gate="TrCoil"` with `"is_graph_transition": True` (kept in `data["networks"]` for full `xref.py` indexing).
+  - Rendered `TrCoil` as a native IEC transition coil `---( # )---` instead of a generic FB box in `svg_renderer.py`.
+  - Added `is_graph_transition_network()`, `render_graph_sheet_svg()`, and `include_graph_transitions: bool = False` on `render_project_svg()` so `ladder_all.svg` contains only pure LAD networks.
+  - Updated `write_project_svgs()` to write separated outputs: `svg/network_XX.svg` + `svg/ladder_all.svg` (pure LAD), `svg/graph/graph_<slug>.svg` + `svg/graph/graph_all.svg` (GRAPH SFC), and `svg/graph_transitions/transition_XX.svg` (`TrCoil` rungs).
+  - Filtered pure LAD networks in `html_dossier.py` Ladder tab, `Ladder (N)` badge, `Networks` KPI pill, and `default_tab` auto-selection; added bilingual Copy/Download buttons on SCL (`.scl`) and GRAPH SFC (`.svg`) cards.
+  - Added local path inspector (`POST /api/inspect-path`), collapsible **Semantic Diff (2 Files)** panel, and separated `Ladder SVG` / `GRAPH SVG` (`/api/download/graph_all.svg`) / `SARIF` (`/api/download/lint.sarif`) downloads in `web_ui.py` and `scripts/build_pages.py`.
+
 ## [0.5.0] - 2026-12-23
 
 ### Added

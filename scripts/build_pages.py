@@ -597,6 +597,7 @@ def _index_html() -> str:
     <button type="button" class="btn" id="dl-dossier" disabled>dossier.html</button>
     <button type="button" class="btn" id="dl-plcopen" disabled>plcopen.xml</button>
     <button type="button" class="btn" id="dl-svg" disabled>ladder_all.svg</button>
+    <button type="button" class="btn" id="dl-graph-svg" disabled>graph_all.svg</button>
     <button type="button" class="btn" id="dl-sarif" disabled>lint.sarif</button>
     <button type="button" class="btn" id="dl-sysmac" disabled>sysmac_migration.zip</button>
   </div>
@@ -790,10 +791,12 @@ def _index_html() -> str:
     return pyodidePromise;
   }
 
-  function setDownloadButtons(enabled) {
-    ["dl-dossier", "dl-plcopen", "dl-svg", "dl-sarif", "dl-sysmac"].forEach(id => {
+  function setDownloadButtons(enabled, hasLad, hasGraph) {
+    ["dl-dossier", "dl-plcopen", "dl-sarif", "dl-sysmac"].forEach(id => {
       document.getElementById(id).disabled = !enabled;
     });
+    document.getElementById("dl-svg").disabled = !(enabled && (hasLad !== false));
+    document.getElementById("dl-graph-svg").disabled = !(enabled && Boolean(hasGraph));
   }
 
   function triggerDownload(name, data, mime) {
@@ -828,7 +831,7 @@ from pathlib import Path
 from open_zap.extractor import process_project
 from open_zap.html_dossier import render_html_dossier
 from open_zap.plcopen import export_plcopen_xml
-from open_zap.svg_renderer import render_project_svg
+from open_zap.svg_renderer import is_graph_transition_network, render_graph_sheet_svg, render_project_svg
 from open_zap.linter import lint_project, format_lint_sarif
 from open_zap.sysmac_migration import generate_sysmac_migration
 
@@ -836,7 +839,10 @@ _items = process_project(Path(_oz_path), None)
 _proj = _items[0]
 _dossier = render_html_dossier(_proj, theme=_oz_theme, lang=_oz_lang)
 _plcopen = export_plcopen_xml(_proj)
-_svg = render_project_svg(_proj, theme=_oz_theme)
+_has_lad = any(not is_graph_transition_network(nw) for nw in (_proj.get("networks") or []))
+_has_graph = bool(_proj.get("graph_blocks") or [])
+_svg = render_project_svg(_proj, theme=_oz_theme, include_graph_transitions=False)
+_graph_svg = render_graph_sheet_svg(_proj, theme=_oz_theme) if _has_graph else ""
 _sarif = json.dumps(format_lint_sarif(lint_project(_proj), source_uri=Path(_oz_path).name), indent=2)
 _buf = io.BytesIO()
 with zipfile.ZipFile(_buf, "w", compression=zipfile.ZIP_DEFLATED) as _zf:
@@ -846,7 +852,10 @@ with zipfile.ZipFile(_buf, "w", compression=zipfile.ZIP_DEFLATED) as _zf:
     "project_name": _proj.get("project_name", "project"),
     "dossier": _dossier,
     "plcopen": _plcopen,
+    "has_lad": _has_lad,
+    "has_graph": _has_graph,
     "svg": _svg,
+    "graph_svg": _graph_svg,
     "sarif": _sarif,
     "sysmac_zip": _buf.getvalue(),
 }
@@ -856,7 +865,7 @@ with zipfile.ZipFile(_buf, "w", compression=zipfile.ZIP_DEFLATED) as _zf:
       exportsBlobMap = res;
       frame.removeAttribute("src");
       frame.srcdoc = res.dossier;
-      setDownloadButtons(true);
+      setDownloadButtons(true, Boolean(res.has_lad), Boolean(res.has_graph));
       document.querySelectorAll(".demo-group .btn").forEach(b => b.classList.remove("active"));
       setStatus(t("inspected_local") + res.project_name + t("locally_suffix"));
     } catch (err) {
@@ -898,6 +907,7 @@ with zipfile.ZipFile(_buf, "w", compression=zipfile.ZIP_DEFLATED) as _zf:
   document.getElementById("dl-dossier").addEventListener("click", () => triggerDownload("dossier.html", exportsBlobMap.dossier, "text/html"));
   document.getElementById("dl-plcopen").addEventListener("click", () => triggerDownload("plcopen.xml", exportsBlobMap.plcopen, "application/xml"));
   document.getElementById("dl-svg").addEventListener("click", () => triggerDownload("ladder_all.svg", exportsBlobMap.svg, "image/svg+xml"));
+  document.getElementById("dl-graph-svg").addEventListener("click", () => triggerDownload("graph_all.svg", exportsBlobMap.graph_svg, "image/svg+xml"));
   document.getElementById("dl-sarif").addEventListener("click", () => triggerDownload("lint.sarif", exportsBlobMap.sarif, "application/json"));
   document.getElementById("dl-sysmac").addEventListener("click", () => triggerDownload("sysmac_migration.zip", exportsBlobMap.sysmac_zip, "application/zip"));
 
