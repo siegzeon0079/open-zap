@@ -529,5 +529,105 @@ def test_svg_renders_nc_contact_negated_coil_and_negated_box_pin() -> None:
     assert dots[0].attrib["r"] == "3.5"
 
 
+def test_tonr_out_pin_q_routing_and_omitted_synthetic_eno() -> None:
+    """TONR without EN/ENO omits synthetic EN/ENO and routes outgoing wire from Q's exact Y."""
+    network = {
+        "index": 1,
+        "nid": "70",
+        "language": "LAD",
+        "elements": [
+            {
+                "uid": "1",
+                "kind": "Call",
+                "name": "TONR",
+                "instance": "IEC_Timer_0",
+                "pins": {"PT": "T#5s", "R": "ResetBtn", "ET": "ElapsedTime"},
+            },
+            {
+                "uid": "2",
+                "kind": "Part",
+                "name": "Coil",
+                "instance": None,
+                "pins": {"operand": "TimerDone"},
+            },
+        ],
+        "wires": [
+            {"powerrail": True, "powerrail_links": [{"to_uid": "1", "to_pin": "IN"}], "pcon_links": []},
+            {
+                "powerrail": False,
+                "powerrail_links": [],
+                "pcon_links": [{"from_uid": "1", "from_pin": "Q", "to_uid": "2", "to_pin": "in"}],
+            },
+        ],
+    }
+    svg = render_network_svg(network, theme="light")
+    root = ET.fromstring(svg)
+    ns = {"svg": "http://www.w3.org/2000/svg"}
+
+    texts = {t.text: t for t in root.findall(".//svg:text", ns) if t.text}
+    assert "ENO" not in texts
+    assert "EN" not in texts
+    assert "Q" in texts
+    assert "IN" in texts
+
+    box = root.find(".//svg:rect[@class='fb-box']", ns)
+    assert box is not None
+    box_right = float(box.attrib["x"]) + float(box.attrib["width"])
+    q_y = float(texts["Q"].attrib["y"]) - 3.5
+
+    # Outgoing wire (line or polyline) from box_right to Coil must start at Q's exact Y
+    out_start_ys: list[float] = []
+    for ln in root.findall(".//svg:line[@class='wire']", ns):
+        if abs(float(ln.attrib["x1"]) - box_right) < 1.0 and float(ln.attrib["x2"]) > box_right + 15.0:
+            out_start_ys.append(float(ln.attrib["y1"]))
+    for pl in root.findall(".//svg:polyline[@class='wire']", ns):
+        first_pt = pl.attrib["points"].split()[0]
+        px, py = (float(v) for v in first_pt.split(","))
+        if abs(px - box_right) < 1.0:
+            out_start_ys.append(py)
+    assert len(out_start_ys) == 1
+    assert abs(out_start_ys[0] - q_y) < 1.0
+
+
+def test_native_not_rt_jmp_jmpn_ret_symbols_and_straight_wire() -> None:
+    """Not renders inline ---|NOT|---; ResetIECTimerCoil, Jump, JumpN, Return render native coils."""
+    network = {
+        "index": 1,
+        "nid": "71",
+        "language": "LAD",
+        "elements": [
+            {"uid": "1", "kind": "Part", "name": "Not", "instance": None, "pins": {}},
+            {"uid": "2", "kind": "Part", "name": "Jump", "instance": None, "pins": {"label": "M001"}},
+            {"uid": "3", "kind": "Part", "name": "ResetIECTimerCoil", "instance": None, "pins": {"operand": "IEC_Timer_0"}},
+            {"uid": "4", "kind": "Part", "name": "JumpN", "instance": None, "pins": {"label": "M002"}},
+            {"uid": "5", "kind": "Part", "name": "Return", "instance": None, "pins": {}},
+        ],
+        "wires": [
+            {"powerrail": True, "powerrail_links": [{"to_uid": "1", "to_pin": "in"}], "pcon_links": []},
+            {"powerrail": False, "powerrail_links": [], "pcon_links": [{"from_uid": "1", "from_pin": "out", "to_uid": "2", "to_pin": "in"}]},
+        ],
+    }
+    svg = render_network_svg(network, theme="dark")
+    root = ET.fromstring(svg)
+    ns = {"svg": "http://www.w3.org/2000/svg"}
+
+    # Not must NOT render as an fn-box or fb-box
+    assert root.find(".//svg:rect[@class='fn-box']", ns) is None
+    assert root.find(".//svg:rect[@class='fb-box']", ns) is None
+
+    # No stepped polyline jog between Not and Jump
+    assert root.findall(".//svg:polyline[@class='wire']", ns) == []
+
+    texts = [t.text for t in root.findall(".//svg:text", ns) if t.text]
+    assert "NOT" in texts
+    assert "JMP" in texts
+    assert "M001" in texts
+    assert "RT" in texts
+    assert "IEC_Timer_0" in texts
+    assert "JMPN" in texts
+    assert "M002" in texts
+    assert "RET" in texts
+
+
 
 

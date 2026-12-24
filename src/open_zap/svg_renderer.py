@@ -31,7 +31,25 @@ _CHAR_W = 7.2
 _PIN_LABEL_GAP = 10
 
 _CONTACT_NAMES = {"contact", "pcontact", "ncontact", "nc_contact", "nocontact", "nccontact"}
-_COIL_NAMES = {"coil", "scoil", "rcoil", "setcoil", "resetcoil", "ncoil", "pcoil"}
+_COIL_NAMES = {
+    "coil",
+    "scoil",
+    "rcoil",
+    "setcoil",
+    "resetcoil",
+    "ncoil",
+    "pcoil",
+    "resetiectimercoil",
+    "rt",
+    "jump",
+    "jmp",
+    "jumpn",
+    "jmpn",
+    "return",
+    "ret",
+}
+_NOT_NAMES = {"not"}
+_IEC_TIMER_COUNTER_NAMES = {"ton", "tof", "tp", "tonr", "ctu", "ctd", "ctud"}
 _OR_NAMES = {"o", "or"}
 _OUTPUT_PIN_RE = re.compile(r"^out\d*$", re.I)
 _OUTPUT_PIN_HINTS = {
@@ -142,6 +160,8 @@ def _classify(el: dict[str, Any]) -> str:
         return "contact"
     if name in _COIL_NAMES:
         return "coil"
+    if name in _NOT_NAMES:
+        return "not"
     if name in _OR_NAMES:
         return "or"
     return "block"
@@ -149,7 +169,7 @@ def _classify(el: dict[str, Any]) -> str:
 
 def _primary_operand(el: dict[str, Any]) -> str:
     pins: dict[str, str] = el.get("pins") or {}
-    for key in ("operand", "in", "bit", "Operand"):
+    for key in ("operand", "in", "bit", "Operand", "label", "Label"):
         if key in pins and pins[key]:
             return str(pins[key])
     for val in pins.values():
@@ -170,28 +190,38 @@ def _split_block_pins(
     seen_out: set[str] = set()
     wired_in_set = set(pcon_in_pins)
 
-    # Always pin EN/en to left row 0.
-    en_key = next((p for p in pcon_in_pins if p.strip().lower() == "en"), None)
-    if en_key is None:
-        en_key = next((p for p in pins if p.strip().lower() == "en"), None)
-    if en_key is not None:
-        val = "" if en_key in wired_in_set else str(pins.get(en_key, ""))
-        in_pins.append((en_key, val))
-        seen_in.add(en_key)
-    else:
-        in_pins.append(("EN", ""))
-        seen_in.add("EN")
+    name_low = (el.get("name") or "").strip().lower()
+    has_en = any(p.strip().lower() == "en" for p in pcon_in_pins) or any(
+        p.strip().lower() == "en" for p in pins
+    )
+    has_eno = any(p.strip().lower() == "eno" for p in pcon_out_pins) or any(
+        p.strip().lower() == "eno" for p in pins
+    )
+    omit_synthetic_en_eno = (name_low in _IEC_TIMER_COUNTER_NAMES) and not has_en and not has_eno
 
-    # Always reserve right row 0 for ENO/eno (aligned with EN on left row 0).
-    eno_key = next((p for p in pcon_out_pins if p.strip().lower() == "eno"), None)
-    if eno_key is None:
-        eno_key = next((p for p in pins if p.strip().lower() == "eno"), None)
-    if eno_key is not None:
-        out_pins.append((eno_key, str(pins.get(eno_key, ""))))
-        seen_out.add(eno_key)
-    else:
-        out_pins.append(("ENO", ""))
-        seen_out.add("ENO")
+    if not omit_synthetic_en_eno:
+        # Pin EN/en to left row 0.
+        en_key = next((p for p in pcon_in_pins if p.strip().lower() == "en"), None)
+        if en_key is None:
+            en_key = next((p for p in pins if p.strip().lower() == "en"), None)
+        if en_key is not None:
+            val = "" if en_key in wired_in_set else str(pins.get(en_key, ""))
+            in_pins.append((en_key, val))
+            seen_in.add(en_key)
+        else:
+            in_pins.append(("EN", ""))
+            seen_in.add("EN")
+
+        # Reserve right row 0 for ENO/eno (aligned with EN on left row 0).
+        eno_key = next((p for p in pcon_out_pins if p.strip().lower() == "eno"), None)
+        if eno_key is None:
+            eno_key = next((p for p in pins if p.strip().lower() == "eno"), None)
+        if eno_key is not None:
+            out_pins.append((eno_key, str(pins.get(eno_key, ""))))
+            seen_out.add(eno_key)
+        else:
+            out_pins.append(("ENO", ""))
+            seen_out.add("ENO")
 
     for p, val in pins.items():
         if p in seen_in or p in seen_out:
@@ -391,6 +421,17 @@ def _measure_node(
             "above_power": 32.0,
             "below_power": 24.0,
         }
+    if kind == "not":
+        return {
+            "kind": kind,
+            "el": el,
+            "w": _CONTACT_W,
+            "h": 46.0,
+            "left_lbl_w": 0.0,
+            "right_lbl_w": 0.0,
+            "above_power": 32.0,
+            "below_power": 24.0,
+        }
     if kind == "coil":
         lbl = _primary_operand(el)
         w = max(_COIL_W, len(lbl) * _CHAR_W + 24.0)
@@ -464,8 +505,13 @@ def _layout_network(network: dict[str, Any]) -> dict[str, Any]:
     for w in wires:
         for pr in w.get("powerrail_links", []):
             to_uid = str(pr.get("to_uid", ""))
+            to_pin = str(pr.get("to_pin") or "")
             if to_uid:
                 powerrail_uids.add(to_uid)
+                if to_pin:
+                    dst_list = pcon_in_by_uid.setdefault(to_uid, [])
+                    if to_pin not in dst_list:
+                        dst_list.append(to_pin)
         for lnk in w.get("pcon_links", []):
             pcon_links.append(lnk)
             src = str(lnk.get("from_uid", ""))
@@ -634,10 +680,18 @@ def _render_rung_svg(
             n["box_y"] = power_y - n["en_offset"]
             n["in_y"] = power_y
             n["out_y"] = power_y
-            n["in_pin_y"] = {
-                pin_name: n["box_y"] + _FB_HEADER_H + (i + 0.5) * _PIN_ROW_H
-                for i, (pin_name, _) in enumerate(n["in_pins"])
-            }
+            in_pin_y: dict[str, float] = {}
+            for i, (pin_name, _) in enumerate(n["in_pins"]):
+                py = n["box_y"] + _FB_HEADER_H + (i + 0.5) * _PIN_ROW_H
+                in_pin_y[pin_name] = py
+                in_pin_y[pin_name.strip().lower()] = py
+            n["in_pin_y"] = in_pin_y
+            out_pin_y: dict[str, float] = {}
+            for i, (pin_name, _) in enumerate(n["out_pins"]):
+                py = n["box_y"] + _FB_HEADER_H + (i + 0.5) * _PIN_ROW_H
+                out_pin_y[pin_name] = py
+                out_pin_y[pin_name.strip().lower()] = py
+            n["out_pin_y"] = out_pin_y
         elif n["kind"] == "or":
             n["x"] = cell_x + cell_w * 0.5
             n["in_y"] = power_y
@@ -703,6 +757,26 @@ def _render_rung_svg(
             f'x2="{dst["x"]:.1f}" y2="{pr_y:.1f}" />'
         )
 
+    def _resolve_out_y(src_node: dict[str, Any], from_pin: Any) -> float:
+        if src_node["kind"] == "block" and from_pin:
+            fp = str(from_pin).strip()
+            omap = src_node.get("out_pin_y") or {}
+            if fp in omap:
+                return omap[fp]
+            if fp.lower() in omap:
+                return omap[fp.lower()]
+        return float(src_node["out_y"])
+
+    def _resolve_in_y(dst_node: dict[str, Any], to_pin: Any) -> float:
+        if dst_node["kind"] == "block" and to_pin:
+            tp = str(to_pin).strip()
+            imap = dst_node.get("in_pin_y") or {}
+            if tp in imap:
+                return imap[tp]
+            if tp.lower() in imap:
+                return imap[tp.lower()]
+        return float(dst_node["in_y"])
+
     # Draw Part-to-Part orthogonal wires (with native OR merges & fan-out splits)
     handled_edges: set[tuple[str, str]] = set()
 
@@ -718,7 +792,7 @@ def _render_rung_svg(
         for lnk in in_links_by_uid.get(u, []):
             src_u = str(lnk.get("from_uid", ""))
             src = node_by_uid[src_u]
-            sy = src["out_y"]
+            sy = _resolve_out_y(src, lnk.get("from_pin"))
             incoming_ys.append(sy)
             parts.append(
                 f'  <line class="wire" x1="{src["right_x"]:.1f}" y1="{sy:.1f}" '
@@ -734,27 +808,34 @@ def _render_rung_svg(
             n["out_y"] = min(incoming_ys)
             n["in_y"] = min(incoming_ys)
 
-    # 2. Fan-out split junctions (when a single node drives multiple parallel branches)
+    # 2. Fan-out split junctions (grouped by exact source output-pin Y)
     for n in nodes:
         u = n["uid"]
         outs = [lnk for lnk in out_links_by_uid.get(u, []) if (u, str(lnk.get("to_uid", ""))) not in handled_edges]
-        if len(outs) >= 2:
-            targets = [node_by_uid[str(lnk["to_uid"])] for lnk in outs]
+        by_src_y: dict[float, list[dict[str, Any]]] = {}
+        for lnk in outs:
+            sy = round(_resolve_out_y(n, lnk.get("from_pin")), 2)
+            by_src_y.setdefault(sy, []).append(lnk)
+        for sy, grp in by_src_y.items():
+            if len(grp) < 2:
+                continue
+            targets = [node_by_uid[str(lnk["to_uid"])] for lnk in grp]
+            target_ys = [_resolve_in_y(t, lnk.get("to_pin")) for t, lnk in zip(targets, grp)]
             min_dst_x = min(t["x"] for t in targets)
             split_x = min(n["right_x"] + _COL_GAP * 0.5, (n["right_x"] + min_dst_x) * 0.5)
-            ys = [n["out_y"]] + [t["in_y"] for t in targets]
+            ys = [sy] + target_ys
             parts.append(
-                f'  <line class="wire" x1="{n["right_x"]:.1f}" y1="{n["out_y"]:.1f}" '
-                f'x2="{split_x:.1f}" y2="{n["out_y"]:.1f}" />'
+                f'  <line class="wire" x1="{n["right_x"]:.1f}" y1="{sy:.1f}" '
+                f'x2="{split_x:.1f}" y2="{sy:.1f}" />'
             )
             parts.append(
                 f'  <line class="wire" x1="{split_x:.1f}" y1="{min(ys):.1f}" '
                 f'x2="{split_x:.1f}" y2="{max(ys):.1f}" />'
             )
-            for t in targets:
+            for t, ty in zip(targets, target_ys):
                 parts.append(
-                    f'  <line class="wire" x1="{split_x:.1f}" y1="{t["in_y"]:.1f}" '
-                    f'x2="{t["x"]:.1f}" y2="{t["in_y"]:.1f}" />'
+                    f'  <line class="wire" x1="{split_x:.1f}" y1="{ty:.1f}" '
+                    f'x2="{t["x"]:.1f}" y2="{ty:.1f}" />'
                 )
                 handled_edges.add((u, t["uid"]))
 
@@ -768,13 +849,10 @@ def _render_rung_svg(
             continue
         src = node_by_uid[src_u]
         dst = node_by_uid[dst_u]
-        dst_pin = str(lnk.get("to_pin") or "in")
-        x1, y1 = src["right_x"], src["out_y"]
+        x1 = src["right_x"]
+        y1 = _resolve_out_y(src, lnk.get("from_pin"))
         x2 = dst["x"]
-        if dst["kind"] == "block":
-            y2 = (dst.get("in_pin_y") or {}).get(dst_pin, dst["in_y"])
-        else:
-            y2 = dst["in_y"]
+        y2 = _resolve_in_y(dst, lnk.get("to_pin"))
         if abs(y1 - y2) < 1.0:
             parts.append(f'  <line class="wire" x1="{x1:.1f}" y1="{y1:.1f}" x2="{x2:.1f}" y2="{y2:.1f}" />')
         else:
@@ -827,6 +905,14 @@ def _render_rung_svg(
             if lbl:
                 parts.append(f'  <text class="var-lbl" x="{mid_x:.1f}" y="{y - 18:.1f}" text-anchor="middle">{_esc(lbl)}</text>')
 
+        elif kind == "not":
+            bar_gap = 18.0
+            parts.append(f'  <line class="wire" x1="{x:.1f}" y1="{y:.1f}" x2="{mid_x - bar_gap:.1f}" y2="{y:.1f}" />')
+            parts.append(f'  <line class="wire" x1="{mid_x + bar_gap:.1f}" y1="{y:.1f}" x2="{x + w:.1f}" y2="{y:.1f}" />')
+            parts.append(f'  <line class="sym" x1="{mid_x - bar_gap:.1f}" y1="{y - 12:.1f}" x2="{mid_x - bar_gap:.1f}" y2="{y + 12:.1f}" />')
+            parts.append(f'  <line class="sym" x1="{mid_x + bar_gap:.1f}" y1="{y - 12:.1f}" x2="{mid_x + bar_gap:.1f}" y2="{y + 12:.1f}" />')
+            parts.append(f'  <text class="var-lbl" x="{mid_x:.1f}" y="{y + 4:.1f}" text-anchor="middle">NOT</text>')
+
         elif kind == "coil":
             lbl = _primary_operand(el)
             negated = (
@@ -834,21 +920,34 @@ def _render_rung_svg(
                 or ("operand" in neg_pins_low)
                 or ("in" in neg_pins_low)
             )
-            arc_r = 12.0
-            parts.append(f'  <line class="wire" x1="{x:.1f}" y1="{y:.1f}" x2="{mid_x - arc_r - 2:.1f}" y2="{y:.1f}" />')
-            parts.append(f'  <line class="wire" x1="{mid_x + arc_r + 2:.1f}" y1="{y:.1f}" x2="{x + w:.1f}" y2="{y:.1f}" />')
+            coil_txt = ""
+            if name_low in ("scoil", "setcoil"):
+                coil_txt = "S"
+            elif name_low in ("rcoil", "resetcoil"):
+                coil_txt = "R"
+            elif name_low in ("resetiectimercoil", "rt"):
+                coil_txt = "RT"
+            elif name_low in ("jump", "jmp"):
+                coil_txt = "JMP"
+            elif name_low in ("jumpn", "jmpn"):
+                coil_txt = "JMPN"
+            elif name_low in ("return", "ret"):
+                coil_txt = "RET"
+
+            arc_dx = 12.0 if len(coil_txt) >= 3 else 7.0
+            wire_gap = arc_dx + 7.0
+            parts.append(f'  <line class="wire" x1="{x:.1f}" y1="{y:.1f}" x2="{mid_x - wire_gap:.1f}" y2="{y:.1f}" />')
+            parts.append(f'  <line class="wire" x1="{mid_x + wire_gap:.1f}" y1="{y:.1f}" x2="{x + w:.1f}" y2="{y:.1f}" />')
             parts.append(
-                f'  <path class="sym" d="M {mid_x - 7:.1f} {y - 12:.1f} A 13 13 0 0 0 {mid_x - 7:.1f} {y + 12:.1f}" />'
+                f'  <path class="sym" d="M {mid_x - arc_dx:.1f} {y - 12:.1f} A 13 13 0 0 0 {mid_x - arc_dx:.1f} {y + 12:.1f}" />'
             )
             parts.append(
-                f'  <path class="sym" d="M {mid_x + 7:.1f} {y - 12:.1f} A 13 13 0 0 1 {mid_x + 7:.1f} {y + 12:.1f}" />'
+                f'  <path class="sym" d="M {mid_x + arc_dx:.1f} {y - 12:.1f} A 13 13 0 0 1 {mid_x + arc_dx:.1f} {y + 12:.1f}" />'
             )
             if negated:
                 parts.append(f'  <line class="sym" x1="{mid_x - 7:.1f}" y1="{y + 9:.1f}" x2="{mid_x + 7:.1f}" y2="{y - 9:.1f}" />')
-            if name_low in ("scoil", "setcoil"):
-                parts.append(f'  <text class="sym-accent" x="{mid_x:.1f}" y="{y + 4:.1f}" text-anchor="middle">S</text>')
-            elif name_low in ("rcoil", "resetcoil"):
-                parts.append(f'  <text class="sym-accent" x="{mid_x:.1f}" y="{y + 4:.1f}" text-anchor="middle">R</text>')
+            if coil_txt:
+                parts.append(f'  <text class="sym-accent" x="{mid_x:.1f}" y="{y + 4:.1f}" text-anchor="middle">{coil_txt}</text>')
             if lbl:
                 parts.append(f'  <text class="var-lbl" x="{mid_x:.1f}" y="{y - 18:.1f}" text-anchor="middle">{_esc(lbl)}</text>')
 
