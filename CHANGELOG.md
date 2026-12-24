@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.2] - 2026-12-24
+
 ### Added
 - **Cross-Rendering `force_mode` & `render_network_st()` (`Z6.4.1`):** Added `force_mode` (`None` | `"lad"` | `"fbd"`) to `render_network_svg()` in `svg_renderer.py` (with static-pin `O`/`OR` box handling for rail-less FBD-to-LAD rendering) and exposed `render_network_st()` from `sysmac_migration.py` / `open_zap`.
 - **Toggleable `LAD | FBD | ST` Network Viewer (`Z6.4.2`):** Added per-network segmented `LAD | FBD | ST` view switchers in `html_dossier.py` for both Ladder (defaults to `LAD`) and FBD (defaults to `FBD`) cards, pre-rendering light/dark LAD & FBD SVGs plus ST text with dynamic Copy/Download (`_lad.svg`, `_fbd.svg`, `.st`), bilingual EN/ES tooltips, and preserved symbol-chip/search filtering.
