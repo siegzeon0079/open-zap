@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.2] - 2026-12-24
+
+### Added
+- **Architecture, Contributing, Security & Issue Templates (`Z5.5`):**
+  - Added `docs/ARCHITECTURE.md`, `CONTRIBUTING.md`, `SECURITY.md`, `.github/ISSUE_TEMPLATE/bug_report.md`, and `.github/ISSUE_TEMPLATE/feature_request.md`, and linked them from `README.md` and `README.es.md`.
+
 ### Fixed
 - **GRAPH SVG Unescaping & TIA Step/Transition Numbering (`Z5.7`):**
   - Unescaped `<\/` back to `</` in `html_dossier.py` `.copy-svg-btn` and `.dl-btn` handlers when reading from `<script type="text/plain">` targets so downloaded/copied GRAPH SVGs remain valid XML.
