@@ -881,6 +881,49 @@ def test_comparator_pre_out_pinned_to_row_zero_without_synthetic_en_eno() -> Non
     assert root.findall(".//svg:polyline[@class='wire']", ns) == []
 
 
+def test_iec_timer_in_and_q_pinned_to_row_zero_above_pt() -> None:
+    network = {
+        "index": 1,
+        "nid": "121",
+        "language": "LAD",
+        "elements": [
+            {"uid": "1", "kind": "Part", "name": "Contact", "pins": {"operand": "BottleTrigger"}},
+            {"uid": "2", "kind": "Call", "name": "TP", "instance": "PulseTimer_DB", "pins": {"PT": "T#500ms", "ET": "TimerET"}},
+            {"uid": "3", "kind": "Part", "name": "Coil", "pins": {"operand": "DiverterActive"}},
+        ],
+        "wires": [
+            {"powerrail": True, "powerrail_links": [{"to_uid": "1", "to_pin": "in"}], "pcon_links": []},
+            {
+                "powerrail": False,
+                "powerrail_links": [],
+                "pcon_links": [
+                    {"from_uid": "1", "from_pin": "out", "to_uid": "2", "to_pin": "IN"},
+                    {"from_uid": "2", "from_pin": "Q", "to_uid": "3", "to_pin": "in"},
+                ],
+            },
+        ],
+    }
+
+    svg = render_network_svg(network, theme="light")
+    root = ET.fromstring(svg)
+    ns = {"svg": "http://www.w3.org/2000/svg"}
+
+    texts = {t.text: float(t.attrib["y"]) for t in root.findall(".//svg:text", ns) if t.text}
+    assert "EN" not in texts
+    assert "ENO" not in texts
+    assert "IN" in texts and "PT" in texts
+    assert "Q" in texts and "ET" in texts
+
+    # IN and Q sit at row 0 above PT and ET
+    assert abs(texts["IN"] - texts["Q"]) < 1e-6
+    assert texts["PT"] > texts["IN"]
+    assert texts["ET"] > texts["Q"]
+
+    # Straight horizontal power flow from Contact -> TP.IN and TP.Q -> Coil
+    assert root.findall(".//svg:polyline[@class='wire']", ns) == []
+
+
+
 
 
 

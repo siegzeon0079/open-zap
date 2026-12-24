@@ -227,7 +227,34 @@ def _split_block_pins(
         if out_key is not None:
             out_pins.append((out_key, str(pins.get(out_key, ""))))
             seen_out.add(out_key)
-    elif not omit_synthetic_en_eno:
+    elif omit_synthetic_en_eno:
+        in_key = next(
+            (p for cand in ("in", "cu", "cd", "clk", "s", "s1") for p in pcon_in_pins if p.strip().lower() == cand),
+            None,
+        )
+        if in_key is None:
+            in_key = next(
+                (p for cand in ("in", "cu", "cd", "clk", "s", "s1") for p in pins if p.strip().lower() == cand),
+                None,
+            )
+        if in_key is not None:
+            val = "" if in_key in wired_in_set else str(pins.get(in_key, ""))
+            in_pins.append((in_key, val))
+            seen_in.add(in_key)
+
+        out_key = next(
+            (p for cand in ("q", "qu", "qd", "out") for p in pcon_out_pins if p.strip().lower() == cand),
+            None,
+        )
+        if out_key is None:
+            out_key = next(
+                (p for cand in ("q", "qu", "qd", "out") for p in pins if p.strip().lower() == cand),
+                None,
+            )
+        if out_key is not None:
+            out_pins.append((out_key, str(pins.get(out_key, ""))))
+            seen_out.add(out_key)
+    else:
         # Pin EN/en to left row 0.
         en_key = next((p for p in pcon_in_pins if p.strip().lower() == "en"), None)
         if en_key is None:
@@ -772,10 +799,12 @@ def _render_rung_svg(
         if n["kind"] != "block":
             continue
         pin_y_map: dict[str, float] = n.get("in_pin_y") or {}
+        row0_pin = (n["in_pins"][0][0].strip().lower()) if n.get("in_pins") else ""
         snapped_by_col: dict[int, list[float]] = {}
         for lnk in in_links_by_uid.get(n["uid"], []):
             dst_pin = str(lnk.get("to_pin") or "in")
-            if dst_pin.strip().lower() in ("en", "pre") or dst_pin not in pin_y_map:
+            dst_low = dst_pin.strip().lower()
+            if dst_low in ("en", "pre") or (dst_low and dst_low == row0_pin) or dst_pin not in pin_y_map:
                 continue
             target_y = pin_y_map[dst_pin]
             src_u = str(lnk.get("from_uid", ""))
