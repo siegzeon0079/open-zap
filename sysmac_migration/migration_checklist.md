@@ -1,30 +1,23 @@
-# Sysmac Studio Migration Checklist: Motion_Control
+# Sysmac Studio Migration Checklist: PID_V21
 
-- **Source TIA Version:** V18
-- **Networks Translated:** 10
+- **Source TIA Version:** V21
+- **Networks Translated:** 15
 
 ## Hardware MLFB Mapping
-- [ ] `1FK2103-4AG0x-xMxx` -> Select equivalent Omron NJ/NX CPU, EtherCAT servo drive (1S / G5), or NX I/O slice.
-- [ ] `1FK2103-4AGxx-xxxx` -> Select equivalent Omron NJ/NX CPU, EtherCAT servo drive (1S / G5), or NX I/O slice.
-- [ ] `6AV2 104-0xxxx-xxxx` -> Select equivalent Omron NJ/NX CPU, EtherCAT servo drive (1S / G5), or NX I/O slice.
-- [ ] `6ES7 511-1TK01-0AB0` -> Select equivalent Omron NJ/NX CPU, EtherCAT servo drive (1S / G5), or NX I/O slice.
-- [ ] `6ES7 590-1***0-0AA0` -> Select equivalent Omron NJ/NX CPU, EtherCAT servo drive (1S / G5), or NX I/O slice.
-- [ ] `6ES7511-1AK00-0AB0` -> Select equivalent Omron NJ/NX CPU, EtherCAT servo drive (1S / G5), or NX I/O slice.
-- [ ] `6ES7591-1AA00-0AA0` -> Select equivalent Omron NJ/NX CPU, EtherCAT servo drive (1S / G5), or NX I/O slice.
-- [ ] `6SL3210-5HB10-4UF0` -> Select equivalent Omron NJ/NX CPU, EtherCAT servo drive (1S / G5), or NX I/O slice.
-- [ ] `6SL3210-5HB10-4XFX` -> Select equivalent Omron NJ/NX CPU, EtherCAT servo drive (1S / G5), or NX I/O slice.
-- [ ] `6SL3210-5HB10-4xFx` -> Select equivalent Omron NJ/NX CPU, EtherCAT servo drive (1S / G5), or NX I/O slice.
+- [ ] `6ES7 211-1BE40-0XB0` -> Select equivalent Omron NJ/NX CPU, EtherCAT servo drive (1S / G5), or NX I/O slice.
+- [ ] `6ES7211-1BE40-0XB0` -> Select equivalent Omron NJ/NX CPU, EtherCAT servo drive (1S / G5), or NX I/O slice.
 
 ## Technology Objects & Axis Settings
-- [ ] `PositioningAxis_1` (`_sAXIS_REF`): configure EtherCAT node PDO mapping, gear ratio, lead screw pitch, homing mode, and software/hardware limits in Sysmac Axis Settings.
-- [ ] `PositioningAxis_2` (`_sAXIS_REF`): configure EtherCAT node PDO mapping, gear ratio, lead screw pitch, homing mode, and software/hardware limits in Sysmac Axis Settings.
-- [ ] `PositioningAxis_3` (`_sAXIS_REF`): configure EtherCAT node PDO mapping, gear ratio, lead screw pitch, homing mode, and software/hardware limits in Sysmac Axis Settings.
-
-## HMI Screen Migration (WinCC -> NA Series)
-- [ ] `Screen_1` -> Recreate screen layout and tag bindings in Sysmac NA HMI.
+- *(No Technology Objects detected)*
 
 ## Manual Review Items (`TODO`)
-- [ ] NW06: Verify MC_MOVEVELOCITY_DB.Direction enum mapping (Siemens integer 1 -> _mcPositiveDirection).
-- [ ] NW06: Replace negative Deceleration := -1.0 on MC_MOVEVELOCITY_DB; Siemens -1.0 means 'use axis default', whereas Omron NJ/NX requires non-negative LREAL (>= 0.0).
-- [ ] NW06: Verify MC_MOVEVELOCITY_DB_3.Direction enum mapping (Siemens integer 0 -> _mcCurrentDirection).
-- [ ] NW06: Verify MC_MOVEVELOCITY_DB_4.Direction enum mapping (Siemens integer 1 -> _mcPositiveDirection).
+- [ ] NW05: Map vendor FB 'TONR' (IEC_Timer_0) to Sysmac Studio equivalent.
+- [ ] NW06: Map vendor FB 'T_CONV' (T_CONV_Inst_33) to Sysmac Studio equivalent.
+- [ ] NW06: Map vendor FB 'T_CONV' (T_CONV_Inst_42) to Sysmac Studio equivalent.
+- [ ] NW08: Map vendor FB 'TONR' (IEC_Timer_1) to Sysmac Studio equivalent.
+- [ ] NW09: Map vendor FB 'TONR' (IEC_Timer_0) to Sysmac Studio equivalent.
+- [ ] NW11: Map vendor FB 'T_CONV' (T_CONV_Inst_58) to Sysmac Studio equivalent.
+- [ ] NW12: Map vendor FB 'T_CONV' (T_CONV_Inst_29) to Sysmac Studio equivalent.
+- [ ] NW12: Map vendor FB 'T_CONV' (T_CONV_Inst_76) to Sysmac Studio equivalent.
+- [ ] NW13: Map vendor FB 'LIMIT' (LIMIT_Inst_33) to Sysmac Studio equivalent.
+- [ ] NW14: Map vendor FB 'LIMIT' (LIMIT_Inst_40) to Sysmac Studio equivalent.
