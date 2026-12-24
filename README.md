@@ -9,7 +9,7 @@
 [![Dependencies: Zero](https://img.shields.io/badge/dependencies-zero-2563EB.svg)](pyproject.toml)
 [![Live Web App](https://img.shields.io/badge/Live%20Web%20App-Pyodide%20WASM-2563EB.svg)](https://siegzeon0079.github.io/open-zap/)
 
-Zero-dependency, offline Siemens TIA Portal & SimaticML project inspector, LAD/SCL extractor, PLCopen TC6 XML 2.01 exporter, IEC SVG ladder renderer, static PLC linter (`OZ001`–`OZ005` + SARIF 2.1.0), tag cross-reference engine, semantic diff tool, Omron Sysmac Studio migration generator, and ISA-101 interactive HTML dossier.
+Zero-dependency, offline Siemens TIA Portal & SimaticML project inspector, LAD/SCL extractor, PLCopen TC6 XML 2.01 exporter, IEC SVG ladder renderer, static PLC linter (`OZ001`–`OZ008` + SARIF 2.1.0), tag cross-reference engine, semantic diff tool, Omron Sysmac Studio migration generator, and ISA-101 interactive HTML dossier.
 
 > **Live Browser Demo (Zero Uploads):** Try **`open-zap`** instantly at **[https://siegzeon0079.github.io/open-zap/](https://siegzeon0079.github.io/open-zap/)** — includes pre-built LAD & SCL demos plus a 100% client-side WebAssembly (Pyodide) inspector. Your `.zap*`, `.zip`, and `.xml` files **never leave your device**.
 
@@ -47,9 +47,9 @@ Zero-dependency, offline Siemens TIA Portal & SimaticML project inspector, LAD/S
 - **SimaticML / VCI XML Ingestion:** Load single `.xml` block exports or entire directories of TIA Openness / VCI exports through the exact same pipeline.
 - **Native IEC SVG Ladder Renderer (`--svg`):** Crisp light and dark palettes (`svg/network_XX.svg` and combined `svg/ladder_all.svg`).
 - **PLCopen TC6 XML 2.01 Export (`--plcopen`):** IEC 61131-10 export (`plcopen.xml`) including both LAD POUs and SCL `<ST>` POUs.
-- **Tag Cross-Reference (`xref` / `--xref`):** Read/Write tracking across contacts, coils, `Move`, `SEL`, FB/FC pins, and instance call sites; classifies `internal`, `write_only` (outputs / dead coils), and `read_only` (inputs / HMI / DB).
+- **Tag Cross-Reference (`xref` / `--xref`):** Unified Read/Write tracking across LAD networks (contacts, coils, `Move`, `SEL`, FB/FC pins) and SCL blocks (assignments, `FOR` loops, FB/FC calls, expressions); classifies `internal`, `write_only` (outputs / dead coils), and `read_only` (inputs / HMI / DB).
 - **Semantic Diff (`open-zap diff`):** Compares hardware MLFBs, Technology Objects, HMI screens, LAD networks (negation flips, pin changes, instance changes), and SCL blocks (unified diff).
-- **Static PLC Linter (`open-zap lint` / `--lint`):** Detects `OZ001`–`OZ005` with text, JSON, and **SARIF 2.1.0** output for GitHub Code Scanning.
+- **Static PLC Linter (`open-zap lint` / `--lint`):** Detects `OZ001`–`OZ008` across both LAD and SCL with text, JSON, and **SARIF 2.1.0** output for GitHub Code Scanning.
 - **Omron Sysmac Studio Migration Pack (`open-zap sysmac` / `--sysmac`):** Generates `sysmac_program.st`, `local_variables.csv`, `global_variables.csv`, `sysmac_ladder_guide.md`, and `migration_checklist.md`.
 - **ISA-101 Interactive HTML Dossier (`--html`) & Localhost Browser UI (`open-zap ui`):** Self-contained single-file HTML viewer (zero external URLs) with Ladder, SCL Blocks, Cross-Reference, Lint, Hardware & TOs, Sysmac Migration, and PLCopen XML tabs, plus a `127.0.0.1` drag-and-drop web shell.
 - **Hardware, Technology Objects & HMI Inventory:** Extracts MLFB order numbers, TO types/instances (`PositioningAxis`, `PID_Compact`, etc.), watch-table tag addresses, and WinCC HMI screens/widgets.
@@ -95,7 +95,7 @@ open-zap sysmac project.zap18 --output ./sysmac_migration
 open-zap ui project.zap18 --port 8765
 ```
 
-### Static PLC Lint Rules (`OZ001`–`OZ005`)
+### Static PLC Lint Rules (`OZ001`–`OZ008`)
 
 | Rule | Severity | Description |
 | --- | --- | --- |
@@ -104,6 +104,9 @@ open-zap ui project.zap18 --port 8765
 | `OZ003` | `WARNING` | Unguarded motion command (`MC_MOVE*`, `MC_HOME`) with missing or constant `TRUE`/`1` `Execute`. |
 | `OZ004` | `WARNING` | Duplicate FB instance DB name reused across 2+ FB call sites. |
 | `OZ005` | `INFO` | Unresolved symbol reference (`Ref#...`) remaining in any contact, coil, or pin operand. |
+| `OZ006` | `WARNING` | SCL `CASE ... OF` statement missing an `ELSE` branch. |
+| `OZ007` | `WARNING` | SCL unbounded loop (`WHILE TRUE DO` / `REPEAT ... UNTIL FALSE`) without `EXIT` or `RETURN`. |
+| `OZ008` | `INFO` | Empty SCL `IF` / `ELSIF` / `ELSE` branch containing only whitespace or comments. |
 
 ### GitHub Actions Code Scanning (SARIF 2.1.0)
 

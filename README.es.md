@@ -9,7 +9,7 @@
 [![Dependencies: Zero](https://img.shields.io/badge/dependencies-zero-2563EB.svg)](pyproject.toml)
 [![Live Web App](https://img.shields.io/badge/Live%20Web%20App-Pyodide%20WASM-2563EB.svg)](https://siegzeon0079.github.io/open-zap/)
 
-Inspector offline de proyectos Siemens TIA Portal y SimaticML sin dependencias externas: extractor LAD/SCL, exportador PLCopen TC6 XML 2.01, renderizador SVG IEC de diagramas escalera, linter estático PLC (`OZ001`–`OZ005` + SARIF 2.1.0), referencias cruzadas de etiquetas (`xref`), comparación semántica (`diff`), generador de migración a Omron Sysmac Studio e informe interactivo HTML ISA-101.
+Inspector offline de proyectos Siemens TIA Portal y SimaticML sin dependencias externas: extractor LAD/SCL, exportador PLCopen TC6 XML 2.01, renderizador SVG IEC de diagramas escalera, linter estático PLC (`OZ001`–`OZ008` + SARIF 2.1.0), referencias cruzadas de etiquetas (`xref`), comparación semántica (`diff`), generador de migración a Omron Sysmac Studio e informe interactivo HTML ISA-101.
 
 > **Demo en el Navegador (Sin Subir Archivos):** Prueba **`open-zap`** al instante en **[https://siegzeon0079.github.io/open-zap/](https://siegzeon0079.github.io/open-zap/)** — incluye demos precompilados LAD y SCL además de un inspector 100% local en WebAssembly (Pyodide). Tus archivos `.zap*`, `.zip` y `.xml` **nunca salen de tu equipo**.
 
@@ -47,9 +47,9 @@ Inspector offline de proyectos Siemens TIA Portal y SimaticML sin dependencias e
 - **Ingesta SimaticML / VCI XML:** Carga archivos `.xml` individuales o carpetas completas exportadas desde TIA Openness / VCI con el mismo flujo de trabajo.
 - **Renderizador SVG IEC Nativo (`--svg`):** Paletas clara y oscura (`svg/network_XX.svg` y `svg/ladder_all.svg`).
 - **Exportación PLCopen TC6 XML 2.01 (`--plcopen`):** Salida IEC 61131-10 (`plcopen.xml`) que incluye POUs LAD y POUs SCL `<ST>`.
-- **Referencias Cruzadas de Etiquetas (`xref` / `--xref`):** Rastreo de Lecturas/Escrituras en contactos, bobinas, `Move`, `SEL`, pines FB/FC y sitios de llamada de instancia; clasifica `internal`, `write_only` (salidas / bobinas sin lectura) y `read_only` (entradas / HMI / DB).
+- **Referencias Cruzadas de Etiquetas (`xref` / `--xref`):** Rastreo unificado de Lecturas/Escrituras entre redes LAD (contactos, bobinas, `Move`, `SEL`, pines FB/FC) y bloques SCL (asignaciones, bucles `FOR`, llamadas FB/FC, expresiones); clasifica `internal`, `write_only` (salidas / bobinas sin lectura) y `read_only` (entradas / HMI / DB).
 - **Comparación Semántica (`open-zap diff`):** Compara MLFBs de hardware, Technology Objects, pantallas HMI, redes LAD (cambios de negación, pines, instancias) y bloques SCL (diff unificado).
-- **Linter Estático PLC (`open-zap lint` / `--lint`):** Detecta reglas `OZ001`–`OZ005` con salida en texto, JSON y **SARIF 2.1.0** para GitHub Code Scanning.
+- **Linter Estático PLC (`open-zap lint` / `--lint`):** Detecta reglas `OZ001`–`OZ008` en LAD y SCL con salida en texto, JSON y **SARIF 2.1.0** para GitHub Code Scanning.
 - **Paquete de Migración Omron Sysmac Studio (`open-zap sysmac` / `--sysmac`):** Genera `sysmac_program.st`, `local_variables.csv`, `global_variables.csv`, `sysmac_ladder_guide.md` y `migration_checklist.md`.
 - **Dossier HTML Interactivo ISA-101 (`--html`) e Interfaz Local (`open-zap ui`):** Visor HTML autónomo de un solo archivo (sin URLs externas) con pestañas de Escalera, Bloques SCL, Referencias Cruzadas, Lint, Hardware y TOs, Migración Sysmac y PLCopen XML, además de un servidor local `127.0.0.1` con arrastrar y soltar.
 - **Inventario de Hardware, Technology Objects y HMI:** Extrae números de pedido MLFB, tipos/instancias TO (`PositioningAxis`, `PID_Compact`, etc.), direcciones de tablas de observación y pantallas/widgets WinCC HMI.
@@ -95,7 +95,7 @@ open-zap sysmac project.zap18 --output ./sysmac_migration
 open-zap ui project.zap18 --port 8765
 ```
 
-### Reglas del Linter Estático PLC (`OZ001`–`OZ005`)
+### Reglas del Linter Estático PLC (`OZ001`–`OZ008`)
 
 | Regla | Severidad | Descripción |
 | --- | --- | --- |
@@ -104,6 +104,9 @@ open-zap ui project.zap18 --port 8765
 | `OZ003` | `WARNING` | Comando de movimiento sin protección (`MC_MOVE*`, `MC_HOME`) con entrada `Execute` faltante o constante `TRUE`/`1`. |
 | `OZ004` | `WARNING` | DB de instancia FB duplicado reutilizado en 2 o más llamadas FB. |
 | `OZ005` | `INFO` | Referencia simbólica sin resolver (`Ref#...`) en algún contacto, bobina o pin. |
+| `OZ006` | `WARNING` | Sentencia SCL `CASE ... OF` sin rama `ELSE`. |
+| `OZ007` | `WARNING` | Bucle SCL no acotado (`WHILE TRUE DO` / `REPEAT ... UNTIL FALSE`) sin `EXIT` ni `RETURN`. |
+| `OZ008` | `INFO` | Rama SCL `IF` / `ELSIF` / `ELSE` vacía con solo espacios o comentarios. |
 
 ### GitHub Actions Code Scanning (SARIF 2.1.0)
 
