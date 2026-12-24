@@ -399,3 +399,24 @@ def test_unconditional_powerrail_trcoil_resolves_to_true() -> None:
     expr, _ops = synthesize_flgnet_condition(nw)
     assert expr == "TRUE"
 
+
+def test_graph_svg_css_variables_match_dossier_tokens() -> None:
+    raw_xml = """<GraphStructure>
+  <Sequence>
+    <Steps><Step Number="1" Init="true" /></Steps>
+    <Transitions><Transition Number="1" /></Transitions>
+    <Branches />
+    <Structure>
+      <Connection><Step No="1" Out="S" /><Transition No="1" In="T" /></Connection>
+    </Structure>
+  </Sequence>
+</GraphStructure>"""
+    seq = parse_graph_structure_xml(raw_xml, name="ThemeTokenSeq")
+    assert seq is not None
+    svg = seq.to_svg()
+
+    for token in ("--bg-surface", "--bg-elevated", "--bg-canvas", "--border", "--accent-warn"):
+        assert token in svg
+    for stale in ("--bg-panel", "--bg-card", "--border-strong", "--border-subtle"):
+        assert stale not in svg
+

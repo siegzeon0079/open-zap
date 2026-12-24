@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **GRAPH SFC SVG Dark-Mode CSS Tokens (`Z6.7.3`):** Aligned `.oz-g-*` CSS custom properties in `graph.py` (`to_svg()`) with `html_dossier.py` ISA-101 tokens (`--bg-surface`, `--bg-elevated`, `--bg-canvas`, `--border`, `--ink-secondary`, `--accent-warn`), removing stale `--bg-panel`, `--bg-card`, `--border-strong`, and `--border-subtle` references.
+
 ## [0.6.3] - 2026-12-24
 
 ### Added
