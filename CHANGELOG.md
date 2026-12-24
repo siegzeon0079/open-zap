@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- **Theme Persistence & Pages Demo Cache-Busting (`Z6.7.4`):** Persisted `open_zap_theme` in `localStorage` across both `scripts/build_pages.py` and standalone `html_dossier.py`, and added `?v=<hash>` cache-busting query parameters to instant demo iframe URLs.
 - **GRAPH SFC SVG Dark-Mode CSS Tokens (`Z6.7.3`):** Aligned `.oz-g-*` CSS custom properties in `graph.py` (`to_svg()`) with `html_dossier.py` ISA-101 tokens (`--bg-surface`, `--bg-elevated`, `--bg-canvas`, `--border`, `--ink-secondary`, `--accent-warn`), removing stale `--bg-panel`, `--bg-card`, `--border-strong`, and `--border-subtle` references.
 
 ## [0.6.3] - 2026-12-24

@@ -52,9 +52,11 @@ def test_build_pages_bundle_and_contents(tmp_path: Path) -> None:
     assert 'cache: "no-store"' in idx_txt
     import re
     assert re.search(r"\./open_zap\.zip\?v=[0-9a-f]{8}", idx_txt)
-    assert "./demos/servo_station.html" in idx_txt
-    assert "./demos/conveyor_scl_lad.html" in idx_txt
-    assert "./demos/graph_sfc_demo.html" in idx_txt
+    assert "./demos/servo_station.html?v=" in idx_txt
+    assert "./demos/conveyor_scl_lad.html?v=" in idx_txt
+    assert "./demos/graph_sfc_demo.html?v=" in idx_txt
+    assert 'localStorage.getItem("open_zap_theme")' in idx_txt
+    assert 'localStorage.setItem("open_zap_theme"' in idx_txt
     assert "pyodide" in idx_txt.lower()
     assert "C:\\" not in idx_txt
     assert "/Users/" not in idx_txt

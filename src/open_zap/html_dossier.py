@@ -1015,6 +1015,15 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
   let currentLang = (INITIAL_LANG === 'es') ? 'es' : ((() => {{ try {{ return localStorage.getItem('open_zap_lang'); }} catch (e) {{ return null; }} }})() || INITIAL_LANG);
   let activeSymbol = null;
 
+  if ('{initial_theme}' === 'light') {{
+    try {{
+      const savedTheme = localStorage.getItem('open_zap_theme');
+      if (savedTheme === 'dark' || savedTheme === 'light') {{
+        document.documentElement.dataset.theme = savedTheme;
+      }}
+    }} catch (e) {{}}
+  }}
+
   function applyLang(lang, persist) {{
     currentLang = (lang === 'es') ? 'es' : 'en';
     document.documentElement.lang = currentLang;
@@ -1090,7 +1099,9 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
 
   document.getElementById('theme-toggle').addEventListener('click', () => {{
     const root = document.documentElement;
-    root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
+    const nextTheme = root.dataset.theme === 'dark' ? 'light' : 'dark';
+    root.dataset.theme = nextTheme;
+    try {{ localStorage.setItem('open_zap_theme', nextTheme); }} catch (e) {{}}
   }});
 
   function applyFilters() {{

@@ -586,9 +586,9 @@ def _index_html() -> str:
 <div class="subbar">
   <div class="demo-group">
     <span data-i18n="instant_demos">Instant Demos:</span>
-    <button type="button" class="btn active" id="demo-servo" data-src="./demos/servo_station.html" data-i18n="demo_servo">Servo Station (LAD)</button>
-    <button type="button" class="btn" id="demo-conveyor" data-src="./demos/conveyor_scl_lad.html" data-i18n="demo_conveyor">Conveyor (LAD + SCL)</button>
-    <button type="button" class="btn" id="demo-graph" data-src="./demos/graph_sfc_demo.html" data-i18n="demo_graph">Packaging (GRAPH SFC)</button>
+    <button type="button" class="btn active" id="demo-servo" data-src="./demos/servo_station.html?v=__OPEN_AWL_ZAP_HASH__" data-i18n="demo_servo">Servo Station (LAD)</button>
+    <button type="button" class="btn" id="demo-conveyor" data-src="./demos/conveyor_scl_lad.html?v=__OPEN_AWL_ZAP_HASH__" data-i18n="demo_conveyor">Conveyor (LAD + SCL)</button>
+    <button type="button" class="btn" id="demo-graph" data-src="./demos/graph_sfc_demo.html?v=__OPEN_AWL_ZAP_HASH__" data-i18n="demo_graph">Packaging (GRAPH SFC)</button>
   </div>
   <div class="drop-zone" id="drop-zone">
     <span data-i18n="drop_prompt">Drop .zap*, .zip, or SimaticML .xml here:</span>
@@ -620,7 +620,7 @@ def _index_html() -> str:
   <pre class="diff-out" id="diff-output" data-i18n="diff_placeholder">Select two archives or SimaticML XML files and click Run Diff.</pre>
 </section>
 
-<iframe id="dossier-frame" src="./demos/servo_station.html" title="open-zap ISA-101 Dossier"></iframe>
+<iframe id="dossier-frame" src="./demos/servo_station.html?v=__OPEN_AWL_ZAP_HASH__" title="open-zap ISA-101 Dossier"></iframe>
 
 <script>
 (function() {
@@ -698,6 +698,10 @@ def _index_html() -> str:
 
   let currentLang = (() => { try { return localStorage.getItem("open_zap_lang"); } catch (e) { return null; } })() || "en";
   if (currentLang !== "es") currentLang = "en";
+
+  let currentTheme = (() => { try { return localStorage.getItem("open_zap_theme"); } catch (e) { return null; } })() || "light";
+  if (currentTheme !== "dark") currentTheme = "light";
+  document.documentElement.dataset.theme = currentTheme;
 
   function t(key) { return (I18N[currentLang] && I18N[currentLang][key]) || I18N.en[key] || key; }
 
@@ -879,7 +883,9 @@ with zipfile.ZipFile(_buf, "w", compression=zipfile.ZIP_DEFLATED) as _zf:
 
   document.getElementById("btn-theme").addEventListener("click", () => {
     const root = document.documentElement;
-    root.dataset.theme = root.dataset.theme === "dark" ? "light" : "dark";
+    const nextTheme = root.dataset.theme === "dark" ? "light" : "dark";
+    root.dataset.theme = nextTheme;
+    try { localStorage.setItem("open_zap_theme", nextTheme); } catch (e) {}
     syncIframeState();
   });
 

@@ -370,3 +370,16 @@ def test_dossier_global_bulk_view_switcher_and_empty_omission() -> None:
     doc_scl = render_html_dossier(proj_scl_only)
     assert "bulk-view-toggle" not in doc_scl
 
+
+def test_dossier_persists_theme_in_localstorage() -> None:
+    proj = {
+        "project_name": "ThemePersistCell",
+        "metadata": {"tia_version": "V21"},
+        "networks": [],
+        "scl_blocks": [],
+        "graph_blocks": [],
+    }
+    doc = render_html_dossier(proj)
+    assert "localStorage.getItem('open_zap_theme')" in doc
+    assert "localStorage.setItem('open_zap_theme', nextTheme)" in doc
+
