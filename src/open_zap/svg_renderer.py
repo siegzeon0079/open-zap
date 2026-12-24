@@ -1209,34 +1209,105 @@ def render_fbd_network_svg(
                 in_set.add("in1")
         in_pins_by_uid[uid] = sorted(in_set, key=_fbd_pin_sort_key)
 
-    col_pitch = 260.0
-    box_w = 108.0
     hdr_h = 24.0
     pin_step = 24.0
-    left_pad = 150.0
-    right_pad = 150.0
     top_pad = float(_HEADER_H + 38.0)
+
+    # Compute per-element box widths and per-column label/wire clearances
+    el_box_w: dict[str, float] = {}
+    col_box_w: dict[int, float] = {}
+    col_left_lbl_w: dict[int, float] = {}
+    col_right_lbl_w: dict[int, float] = {}
+    col_wired_lbl_pad: dict[int, float] = {}
+
+    for c, uids in by_col.items():
+        max_bw = 108.0
+        max_left = 0.0
+        max_right = 0.0
+        for uid in uids:
+            el = el_by_uid[uid]
+            hdr_txt = _fbd_header_for_element(el)
+            inst_txt = str(el.get("instance") or "")
+            ipins = in_pins_by_uid[uid]
+            max_pin_chars = max((len(p) for p in ipins), default=3)
+            bw = max(
+                108.0,
+                len(hdr_txt) * 7.6 + 24.0,
+                (len(inst_txt) * 7.0 + 20.0) if inst_txt else 0.0,
+                max_pin_chars * 7.0 + 36.0,
+            )
+            el_box_w[uid] = bw
+            max_bw = max(max_bw, bw)
+
+            pins = el.get("pins") or {}
+            wired_dst = {dp for _su, _sp, dp in in_links.get(uid, [])}
+            for pname in ipins:
+                if pname not in wired_dst:
+                    val = str(pins.get(pname) or "")
+                    if val:
+                        # 8 (neg dot) + 24 (stub) + 4 (gap) + text width + 16 (pad)
+                        max_left = max(max_left, len(val) * 7.2 + 52.0)
+
+            out_lbl = out_lbl_by_uid.get(uid, "")
+            low = str(el.get("name") or "").strip().lower()
+            if out_lbl:
+                if low in ("coil", "scoil", "rcoil", "setcoil", "resetcoil"):
+                    # Centered above the coil box: half overhang past right/left edge
+                    half_overhang = max(0.0, (len(out_lbl) * 7.2 - bw) * 0.5 + 16.0)
+                    max_right = max(max_right, half_overhang)
+                    max_left = max(max_left, half_overhang)
+                elif uid not in out_links:
+                    max_right = max(max_right, len(out_lbl) * 7.2 + 44.0)
+
+        col_box_w[c] = max_bw
+        col_left_lbl_w[c] = max_left
+        col_right_lbl_w[c] = max_right
+        col_wired_lbl_pad[c] = max_left
+
+    max_col = max(by_col.keys(), default=0)
+    left_pad = max(140.0, col_left_lbl_w.get(0, 0.0) + 12.0)
+    right_pad = max(140.0, col_right_lbl_w.get(max_col, 0.0) + 24.0)
+
+    # Count inter-column edges leaving each column for staggered routing channel width
+    col_edge_counts: dict[int, int] = {}
+    for su, outs in out_links.items():
+        sc = col_map.get(su, 0)
+        col_edge_counts[sc] = col_edge_counts.get(sc, 0) + len(outs)
+
+    col_x: dict[int, float] = {}
+    cur_x = left_pad
+    sorted_cols = sorted(by_col.keys())
+    for idx_c, c in enumerate(sorted_cols):
+        col_x[c] = cur_x
+        if idx_c < len(sorted_cols) - 1:
+            next_c = sorted_cols[idx_c + 1]
+            n_edges = col_edge_counts.get(c, 0)
+            channel_w = max(56.0, 28.0 + n_edges * 12.0)
+            gap = max(120.0, col_wired_lbl_pad.get(next_c, 0.0) + channel_w)
+            cur_x += col_box_w[c] + gap
 
     # Compute box positions
     box_geom: dict[str, tuple[float, float, float, float]] = {}  # uid -> (x, y, w, h)
     pin_pos: dict[tuple[str, str], tuple[float, float]] = {}
     max_y = top_pad + 100.0
-    max_col = max(by_col.keys(), default=0)
 
-    for c in sorted(by_col):
+    for c in sorted_cols:
         y_cur = top_pad
-        x = left_pad + c * col_pitch
+        cell_x = col_x[c]
+        cell_w = col_box_w[c]
         for uid in by_col[c]:
             ipins = in_pins_by_uid[uid]
+            bw = el_box_w[uid]
+            bx = cell_x + (cell_w - bw) * 0.5
             bh = max(50.0, hdr_h + len(ipins) * pin_step + 10.0)
-            box_geom[uid] = (x, y_cur, box_w, bh)
+            box_geom[uid] = (bx, y_cur, bw, bh)
             for idx_p, pname in enumerate(ipins):
                 py = y_cur + hdr_h + 14.0 + idx_p * pin_step
-                pin_pos[(uid, pname)] = (x, py)
+                pin_pos[(uid, pname)] = (bx, py)
             y_cur += bh + 34.0
             max_y = max(max_y, y_cur)
 
-    svg_w = max(520.0, left_pad + (max_col + 1) * col_pitch - (col_pitch - box_w) + right_pad)
+    svg_w = max(520.0, col_x[max_col] + col_box_w[max_col] + right_pad)
     svg_h = max(180.0, max_y + 18.0)
 
     parts: list[str] = [
@@ -1251,22 +1322,42 @@ def render_fbd_network_svg(
         f'<text class="hdr-meta" x="{_MARGIN_X}" y="42">{_esc("  |  ".join(meta_parts))}</text>',
     ]
 
-    # Orthogonal wires between columns
+    # Orthogonal wires between columns with staggered vertical channels
+    routed_edges: list[tuple[int, float, str, str, str]] = []
     for su, outs in out_links.items():
         if su not in box_geom:
             continue
-        sx, sy, sw, sh = box_geom[su]
-        out_x = sx + sw
+        sc = col_map[su]
+        _, sy, _, sh = box_geom[su]
         out_y = sy + hdr_h + (sh - hdr_h) / 2.0
         for _sp, du, dp in outs:
-            target = pin_pos.get((du, dp))
-            if not target:
-                continue
-            dx, dy = target
+            if (du, dp) in pin_pos:
+                routed_edges.append((sc, out_y, su, du, dp))
+
+    edges_by_src_col: dict[int, list[tuple[float, str, str, str]]] = {}
+    for sc, out_y, su, du, dp in routed_edges:
+        edges_by_src_col.setdefault(sc, []).append((out_y, su, du, dp))
+
+    for sc, grp in edges_by_src_col.items():
+        # Sort by source Y for tidy parallel vertical trunks
+        grp.sort(key=lambda item: (item[0], pin_pos[(item[2], item[3])][1]))
+        total_e = len(grp)
+        for e_idx, (out_y, su, du, dp) in enumerate(grp):
+            sx, _sy, sw, _sh = box_geom[su]
+            out_x = sx + sw
+            dx, dy = pin_pos[(du, dp)]
             du_el = el_by_uid[du]
             du_neg = {str(p).strip().lower() for p in (du_el.get("negated_pins") or [])}
             end_x = dx - 8.0 if dp.strip().lower() in du_neg else dx
-            mid_x = (out_x + end_x) / 2.0
+            # Keep vertical trunk inside clear routing zone after source box and before dest pin labels
+            next_lbl_clear = col_wired_lbl_pad.get(col_map[du], 0.0)
+            ch_left = out_x + 18.0
+            ch_right = max(ch_left + 12.0, end_x - max(18.0, next_lbl_clear))
+            if total_e == 1:
+                mid_x = (ch_left + ch_right) * 0.5
+            else:
+                frac = e_idx / float(total_e - 1)
+                mid_x = ch_left + frac * (ch_right - ch_left)
             parts.append(
                 f'  <polyline class="wire" fill="none" '
                 f'points="{out_x:.1f},{out_y:.1f} {mid_x:.1f},{out_y:.1f} {mid_x:.1f},{dy:.1f} {end_x:.1f},{dy:.1f}" />'
@@ -1276,11 +1367,16 @@ def render_fbd_network_svg(
     for uid, el in el_by_uid.items():
         bx, by, bw, bh = box_geom[uid]
         hdr_txt = _fbd_header_for_element(el)
+        inst_txt = str(el.get("instance") or "")
         pins = el.get("pins") or {}
         low = str(el.get("name") or "").strip().lower()
         neg_pins = {str(p).strip().lower() for p in (el.get("negated_pins") or [])}
         wired_dst_pins = {dp for _su, _sp, dp in in_links.get(uid, [])}
 
+        if inst_txt:
+            parts.append(
+                f'  <text class="fb-inst" x="{bx + bw / 2.0:.1f}" y="{by - 6.0:.1f}" text-anchor="middle">{_esc(inst_txt)}</text>'
+            )
         parts.append(f'  <rect class="fn-box" x="{bx:.1f}" y="{by:.1f}" width="{bw:.1f}" height="{bh:.1f}" rx="2" />')
         parts.append(f'  <rect class="fn-hdr" x="{bx:.1f}" y="{by:.1f}" width="{bw:.1f}" height="{hdr_h:.1f}" rx="2" />')
         parts.append(

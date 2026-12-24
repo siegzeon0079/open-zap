@@ -166,3 +166,57 @@ def test_fbd_sysmac_st_plcopen_and_dossier() -> None:
     assert "Ladder (0)" in doc
     assert "copy-svg-btn" in doc
     assert "dl-btn" in doc
+
+
+def test_fbd_dynamic_left_margin_and_multibranch_routing() -> None:
+    long_tag = "DB_SortationController.BranchAConveyorInterlockCmd"
+    assert len(long_tag) > 40
+
+    nw = {
+        "index": 5,
+        "nid": "50",
+        "language": "FBD_CLASSIC",
+        "elements": [
+            {"uid": "1", "kind": "Part", "name": "Gt", "pins": {"in1": long_tag, "in2": "10.0"}, "negated_pins": []},
+            {"uid": "2", "kind": "Part", "name": "Lt", "pins": {"in1": "SensorB", "in2": "50.0"}, "negated_pins": []},
+            {"uid": "3", "kind": "Part", "name": "A", "pins": {}, "negated_pins": []},
+            {"uid": "4", "kind": "Part", "name": "SCoil", "pins": {"operand": "BranchA_Latch"}, "negated_pins": []},
+            {"uid": "5", "kind": "Part", "name": "Eq", "pins": {"in1": "ResetMode", "in2": "1"}, "negated_pins": []},
+            {"uid": "6", "kind": "Part", "name": "O", "pins": {"in2": "EStopActive"}, "negated_pins": ["in2"]},
+            {"uid": "7", "kind": "Part", "name": "RCoil", "pins": {"operand": "BranchA_Latch"}, "negated_pins": []},
+        ],
+        "wires": [
+            {
+                "powerrail": False,
+                "pcon_links": [
+                    {"from_uid": "1", "from_pin": "out", "to_uid": "3", "to_pin": "in1"},
+                    {"from_uid": "2", "from_pin": "out", "to_uid": "3", "to_pin": "in2"},
+                    {"from_uid": "3", "from_pin": "out", "to_uid": "4", "to_pin": "in"},
+                    {"from_uid": "5", "from_pin": "out", "to_uid": "6", "to_pin": "in1"},
+                    {"from_uid": "6", "from_pin": "out", "to_uid": "7", "to_pin": "in"},
+                ],
+            }
+        ],
+    }
+
+    svg = render_fbd_network_svg(nw)
+    root = ET.fromstring(svg)
+    assert root.tag.endswith("svg")
+    svg_w = float(root.attrib["width"])
+    # Dynamic left margin for 50-char tag pushes canvas width well past the old fixed layout
+    assert svg_w > 950.0
+    assert long_tag in svg
+
+    # Confirm no negative text x coordinates
+    for el in root.iter():
+        if el.tag.endswith("}text") and "x" in el.attrib:
+            assert float(el.attrib["x"]) >= 0.0
+
+    # Confirm multiple polylines between column 0 and column 1 get staggered mid_x coordinates
+    mid_xs: set[float] = set()
+    for el in root.iter():
+        if el.tag.endswith("}polyline"):
+            pts = [tuple(float(v) for v in p.split(",")) for p in el.attrib["points"].split()]
+            assert len(pts) == 4
+            mid_xs.add(round(pts[1][0], 1))
+    assert len(mid_xs) >= 2
