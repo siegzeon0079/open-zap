@@ -166,6 +166,8 @@ def _classify(el: dict[str, Any]) -> str:
     if name in _NOT_NAMES:
         return "not"
     if name in _OR_NAMES:
+        if any(str(v).strip() for v in (el.get("pins") or {}).values()):
+            return "block"
         return "or"
     return "block"
 
@@ -1641,14 +1643,30 @@ def render_network_svg(
     *,
     theme: str = "light",
     title: str | None = None,
+    force_mode: str | None = None,
 ) -> str:
-    """Render a single extracted LAD or FBD network to a standalone SVG string."""
-    if is_fbd_network(network):
+    """Render a single extracted LAD or FBD network to a standalone SVG string.
+
+    Args:
+        network: Extracted network dict.
+        theme: ``"light"`` or ``"dark"``.
+        title: Optional header title override.
+        force_mode: ``None`` for auto-dispatch, ``"fbd"`` to force FBD rendering,
+            or ``"lad"`` to force LAD rendering.
+    """
+    mode = force_mode.strip().lower() if isinstance(force_mode, str) and force_mode.strip() else None
+    if mode not in (None, "lad", "fbd"):
+        raise ValueError(f"Unsupported force_mode: {force_mode!r} (expected None, 'lad', or 'fbd')")
+
+    use_fbd = (mode == "fbd") if mode is not None else is_fbd_network(network)
+    if use_fbd:
         return render_fbd_network_svg(network, theme=theme, title=title)
+
     idx = int(network.get("index", 1))
     nid = network.get("nid")
     hdr_title = title or f"Network {idx:02d}"
-    meta_parts = [f"Lang: {network.get('language', 'LAD')}"]
+    lang_label = "LAD" if mode == "lad" else str(network.get("language", "LAD"))
+    meta_parts = [f"Lang: {lang_label}"]
     if nid:
         meta_parts.append(f"NID: {nid}")
     meta_parts.append(f"Theme: {theme}")

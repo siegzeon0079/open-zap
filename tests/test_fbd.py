@@ -372,3 +372,98 @@ def test_fbd_concentric_fanin_and_straight_one_to_one_wire() -> None:
     for el in root.iter():
         if el.tag.endswith("}text") and "x" in el.attrib:
             assert float(el.attrib["x"]) >= 0.0
+
+
+def _assert_valid_svg_with_numeric_dims(svg_text: str) -> ET.Element:
+    root = ET.fromstring(svg_text)
+    assert root.tag.endswith("svg")
+    w = int(float(root.attrib["width"]))
+    h = int(float(root.attrib["height"]))
+    vb = root.attrib["viewBox"].split()
+    assert len(vb) == 4
+    assert int(float(vb[2])) == w
+    assert int(float(vb[3])) == h
+    for el in root.iter():
+        if el.tag.endswith("}text") and "x" in el.attrib:
+            assert float(el.attrib["x"]) >= 0.0
+    return root
+
+
+def test_render_network_svg_force_mode_cross_rendering_and_themes() -> None:
+    lad_nw = {
+        "index": 1,
+        "nid": "10",
+        "language": "LAD",
+        "elements": [
+            {"uid": "1", "kind": "Part", "name": "Contact", "pins": {"operand": "StartBtn"}, "negated_pins": []},
+            {"uid": "2", "kind": "Part", "name": "Not", "pins": {}, "negated_pins": []},
+            {"uid": "3", "kind": "Call", "name": "TON", "instance": "DelayT_DB", "pins": {"PT": "T#2s", "Q": "TimerDone"}},
+            {"uid": "4", "kind": "Part", "name": "Coil", "pins": {"operand": "MotorRun"}, "negated_pins": []},
+        ],
+        "wires": [
+            {"powerrail": True, "powerrail_links": [{"to_uid": "1", "to_pin": "in"}], "pcon_links": []},
+            {
+                "powerrail": False,
+                "powerrail_links": [],
+                "pcon_links": [
+                    {"from_uid": "1", "from_pin": "out", "to_uid": "2", "to_pin": "in"},
+                    {"from_uid": "2", "from_pin": "out", "to_uid": "3", "to_pin": "IN"},
+                    {"from_uid": "3", "from_pin": "Q", "to_uid": "4", "to_pin": "in"},
+                ],
+            },
+        ],
+    }
+    fbd_nw = {
+        "index": 2,
+        "nid": "20",
+        "language": "FBD_CLASSIC",
+        "elements": [
+            {"uid": "1", "kind": "Part", "name": "A", "pins": {"in1": "PermA", "in2": "PermB"}, "negated_pins": []},
+            {"uid": "2", "kind": "Part", "name": "O", "pins": {"in2": "ManualReq"}, "negated_pins": []},
+            {"uid": "3", "kind": "Part", "name": "Coil", "pins": {"operand": "ValveOut"}, "negated_pins": []},
+        ],
+        "wires": [
+            {
+                "powerrail": False,
+                "pcon_links": [
+                    {"from_uid": "1", "from_pin": "out", "to_uid": "2", "to_pin": "in1"},
+                    {"from_uid": "2", "from_pin": "out", "to_uid": "3", "to_pin": "in"},
+                ],
+            }
+        ],
+    }
+
+    for theme in ("light", "dark"):
+        # Auto-dispatch preserves backward compatibility
+        auto_lad = render_network_svg(lad_nw, theme=theme)
+        assert 'class="rail"' in auto_lad
+        _assert_valid_svg_with_numeric_dims(auto_lad)
+
+        auto_fbd = render_network_svg(fbd_nw, theme=theme)
+        assert 'class="rail"' not in auto_fbd
+        _assert_valid_svg_with_numeric_dims(auto_fbd)
+
+        # LAD -> FBD forced
+        forced_fbd = render_network_svg(lad_nw, theme=theme, force_mode="fbd")
+        _assert_valid_svg_with_numeric_dims(forced_fbd)
+        assert 'class="rail"' not in forced_fbd
+        assert "Contact" in forced_fbd
+        assert "DelayT_DB" in forced_fbd
+        assert "MotorRun" in forced_fbd
+
+        # FBD -> LAD forced (rail-less FBD with A + O + Coil)
+        forced_lad = render_network_svg(fbd_nw, theme=theme, force_mode="lad")
+        _assert_valid_svg_with_numeric_dims(forced_lad)
+        assert 'class="rail"' in forced_lad
+        assert "Lang: LAD" in forced_lad
+        assert "PermA" in forced_lad
+        assert "ManualReq" in forced_lad
+        assert "ValveOut" in forced_lad
+
+    # Invalid force_mode raises ValueError
+    try:
+        render_network_svg(lad_nw, force_mode="invalid")
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("Expected ValueError for invalid force_mode")

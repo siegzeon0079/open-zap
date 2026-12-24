@@ -413,4 +413,44 @@ def test_sysmac_excludes_graph_internals_inlines_comparators_and_emits_case_sfc(
     assert "**Networks:** 1" in guide
 
 
+def test_render_network_st_lad_fbd_and_empty() -> None:
+    from open_zap import render_network_st
+
+    lad_nw = {
+        "index": 1,
+        "nid": "10",
+        "language": "LAD",
+        "elements": [
+            {"uid": "1", "kind": "Part", "name": "Contact", "pins": {"operand": "StartBtn"}, "negated_pins": []},
+            {"uid": "2", "kind": "Part", "name": "Coil", "pins": {"operand": "MotorOut"}, "negated_pins": []},
+        ],
+        "wires": [
+            {"powerrail": True, "powerrail_links": [{"to_uid": "1", "to_pin": "in"}], "pcon_links": []},
+            {"powerrail": False, "powerrail_links": [], "pcon_links": [{"from_uid": "1", "from_pin": "out", "to_uid": "2", "to_pin": "in"}]},
+        ],
+    }
+    fbd_nw = {
+        "index": 2,
+        "nid": "20",
+        "language": "FBD_CLASSIC",
+        "elements": [
+            {"uid": "1", "kind": "Part", "name": "A", "pins": {"in1": "PermA", "in2": "PermB"}, "negated_pins": ["in2"]},
+            {"uid": "2", "kind": "Part", "name": "Coil", "pins": {"operand": "ValveCmd"}, "negated_pins": []},
+        ],
+        "wires": [
+            {"powerrail": False, "pcon_links": [{"from_uid": "1", "from_pin": "out", "to_uid": "2", "to_pin": "in"}]},
+        ],
+    }
+    empty_fbd = {"index": 3, "language": "FBD_CLASSIC", "elements": [], "wires": []}
+
+    lad_st = render_network_st(lad_nw)
+    assert "MotorOut := StartBtn;" in lad_st
+
+    fbd_st = render_network_st(fbd_nw)
+    assert "ValveCmd := PermA AND NOT (PermB);" in fbd_st
+
+    empty_st = render_network_st(empty_fbd)
+    assert "(* Empty network *)" in empty_st
+
+
 

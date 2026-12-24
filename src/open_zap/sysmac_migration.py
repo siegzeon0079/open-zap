@@ -973,6 +973,33 @@ def generate_sysmac_migration(project: dict[str, Any]) -> dict[str, str]:
     }
 
 
+def render_network_st(network: dict[str, Any]) -> str:
+    """Translate a single LAD or FBD network dict into standalone IEC 61131-3 ST."""
+    var_registry: dict[str, tuple[str, str]] = {}
+    if is_fbd_network(network):
+        st_lines, _ld_lines = _translate_fbd_network(network, var_registry)
+    else:
+        fb_instances: dict[str, str] = {}
+        known_fb_instances: dict[str, str] = {}
+        for el in network.get("elements") or []:
+            raw_inst = el.get("instance")
+            if raw_inst:
+                inst_ident = _sanitize_ident(str(raw_inst))
+                known_fb_instances.setdefault(inst_ident.lower(), inst_ident)
+        todo_items: list[str] = []
+        st_lines, _ld_lines = _translate_network(
+            network,
+            var_registry,
+            fb_instances,
+            known_fb_instances,
+            todo_items,
+        )
+    text = "\n".join(st_lines).strip()
+    if not text:
+        return "(* Empty network *)\n"
+    return text + "\n"
+
+
 def write_sysmac_migration(project: dict[str, Any], out_dir: Path) -> dict[str, Path]:
     """Write all Sysmac Studio migration pack artifacts into `out_dir`."""
     out_dir.mkdir(parents=True, exist_ok=True)

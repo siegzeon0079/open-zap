@@ -13,7 +13,7 @@ from .plcopen import export_plcopen_xml, write_plcopen_xml
 from .scl import decode_scl_source, parse_scl_sources
 from .simaticml import is_simaticml_xml, load_simaticml_project
 from .svg_renderer import render_network_svg, render_project_svg, write_project_svgs
-from .sysmac_migration import generate_sysmac_migration, write_sysmac_migration
+from .sysmac_migration import generate_sysmac_migration, render_network_st, write_sysmac_migration
 from .xref import build_xref, format_xref_markdown
 
 __version__ = "0.6.1"
@@ -39,6 +39,7 @@ __all__ = [
     "process_loaded_project",
     "process_project",
     "render_html_dossier",
+    "render_network_st",
     "render_network_svg",
     "render_project_svg",
     "write_html_dossier",
