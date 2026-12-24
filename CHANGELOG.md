@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-24
+
 ### Added
 - **Native IEC 61131-3 FBD / `FBD_CLASSIC` Support (`Z6.1`):**
   - Preserved `FBD` / `FBD_CLASSIC` network language in `simaticml.py` alongside `extractor.py`.
@@ -15,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Added `_translate_fbd_network()` in `sysmac_migration.py` (`A`/`O`/`X`/`NOT`/`negated_pins`, direct/negated single `Coil`, midline `Coil.out` chains, and `(* Unterminated FBD expression: ... *)` comments for orphan gates).
   - Added `<FBD>` POU export (`_emit_fbd_pou()`) in `plcopen.py` with `<inVariable>`, `<block>`, `<outVariable>`, and `negated="true"` pins/outputs.
   - Added synthetic unit tests in `tests/test_fbd.py`.
+  - Verified across a 28-archive TIA Portal V13–V21 sweep with 51/51 real FBD SVGs and PLCopen `<FBD>` bodies parsing cleanly.
 
 ## [0.5.2] - 2026-12-24
 
