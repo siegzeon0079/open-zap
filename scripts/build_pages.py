@@ -535,10 +535,12 @@ def _index_html() -> str:
 
   function t(key) { return (I18N[currentLang] && I18N[currentLang][key]) || I18N.en[key] || key; }
 
-  function syncIframeLang() {
+  function syncIframeState() {
+    const theme = document.documentElement.dataset.theme || "light";
     try {
       if (frame.contentWindow) {
         frame.contentWindow.postMessage({ type: "open-zap-lang", lang: currentLang }, "*");
+        frame.contentWindow.postMessage({ type: "open-zap-theme", theme }, "*");
       }
     } catch (e) {}
   }
@@ -563,13 +565,18 @@ def _index_html() -> str:
     if (persist) {
       try { localStorage.setItem("open_zap_lang", currentLang); } catch (e) {}
     }
-    syncIframeLang();
+    syncIframeState();
   }
 
   document.getElementById("btn-lang").addEventListener("click", () => {
     applyLang(currentLang === "en" ? "es" : "en", true);
   });
-  frame.addEventListener("load", syncIframeLang);
+  window.addEventListener("message", (ev) => {
+    if (ev && ev.data && ev.data.type === "open-zap-ready") {
+      syncIframeState();
+    }
+  });
+  frame.addEventListener("load", syncIframeState);
   applyLang(currentLang, false);
 
   function setStatus(msg) { statusEl.textContent = msg; }
@@ -699,11 +706,7 @@ with zipfile.ZipFile(_buf, "w", compression=zipfile.ZIP_DEFLATED) as _zf:
   document.getElementById("btn-theme").addEventListener("click", () => {
     const root = document.documentElement;
     root.dataset.theme = root.dataset.theme === "dark" ? "light" : "dark";
-    try {
-      if (frame.contentDocument && frame.contentDocument.documentElement) {
-        frame.contentDocument.documentElement.dataset.theme = root.dataset.theme;
-      }
-    } catch (e) {}
+    syncIframeState();
   });
 
   document.querySelectorAll(".demo-group .btn").forEach(btn => {

@@ -539,6 +539,7 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
     line-height: 1.45;
   }}
   .hidden {{ display: none !important; }}
+  html.embedded #lang-toggle, html.embedded #theme-toggle {{ display: none; }}
   .svg-slot text {{ cursor: pointer; }}
 </style>
 </head>
@@ -657,6 +658,9 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
 
 <script>
 (function() {{
+  if (window.self !== window.top) {{
+    document.documentElement.classList.add('embedded');
+  }}
   const KNOWN_SYMBOLS = new Set({known_symbols_json});
   const INITIAL_LANG = '{initial_lang}';
   const I18N = {{
@@ -805,10 +809,17 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
   }});
 
   window.addEventListener('message', (ev) => {{
-    if (ev && ev.data && ev.data.type === 'open-zap-lang' && (ev.data.lang === 'en' || ev.data.lang === 'es')) {{
+    if (!ev || !ev.data) return;
+    if (ev.data.type === 'open-zap-lang' && (ev.data.lang === 'en' || ev.data.lang === 'es')) {{
       applyLang(ev.data.lang, true);
+    }} else if (ev.data.type === 'open-zap-theme' && (ev.data.theme === 'light' || ev.data.theme === 'dark')) {{
+      document.documentElement.dataset.theme = ev.data.theme;
     }}
   }});
+
+  if (window.self !== window.top) {{
+    try {{ window.parent.postMessage({{ type: 'open-zap-ready' }}, '*'); }} catch (e) {{}}
+  }}
 
   applyLang(currentLang, false);
 

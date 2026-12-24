@@ -134,6 +134,9 @@ def test_html_dossier_bilingual_en_es_support() -> None:
     assert "const I18N =" in doc_es
     assert "data-i18n=" in doc_es
     assert "open-zap-lang" in doc_es
+    assert "open-zap-theme" in doc_es
+    assert "open-zap-ready" in doc_es
+    assert "html.embedded #lang-toggle" in doc_es
     assert "Escalera" in doc_es
     assert "Referencias Cruzadas" in doc_es
 
@@ -170,6 +173,8 @@ def test_web_ui_server_inspect_and_download(tmp_path: Path) -> None:
             assert 'id="btn-lang"' in html_shell
             assert "Interfaz Local open-zap" in html_shell
             assert "open-zap-lang" in html_shell
+            assert "open-zap-theme" in html_shell
+            assert "open-zap-ready" in html_shell
 
         # POST /api/inspect with raw archive bytes + X-Filename
         req = urllib.request.Request(

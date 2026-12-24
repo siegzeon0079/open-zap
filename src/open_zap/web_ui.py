@@ -190,6 +190,7 @@ def _build_shell_html(initial_summary: dict[str, Any] | None) -> str:
   </div>
   <div class="toolbar">
     <button type="button" class="btn" id="btn-lang">EN / ES</button>
+    <button type="button" class="btn" id="btn-theme" data-i18n="toggle_theme">Toggle Theme</button>
     <a class="btn" id="dl-html" href="/api/download/dossier.html"{dl_disabled} data-i18n="dl_html">Download HTML</a>
     <a class="btn" id="dl-plcopen" href="/api/download/plcopen.xml"{dl_disabled}>PLCopen XML</a>
     <a class="btn" id="dl-svg" href="/api/download/ladder_all.svg"{dl_disabled} data-i18n="dl_svg">Ladder SVG</a>
@@ -226,7 +227,8 @@ def _build_shell_html(initial_summary: dict[str, Any] | None) -> str:
       inspecting: 'Inspecting ',
       loaded: 'Loaded ',
       networks: 'networks',
-      symbols: 'symbols'
+      symbols: 'symbols',
+      toggle_theme: 'Toggle Theme'
     }},
     es: {{
       title: 'Interfaz Local open-zap',
@@ -240,17 +242,20 @@ def _build_shell_html(initial_summary: dict[str, Any] | None) -> str:
       inspecting: 'Inspeccionando ',
       loaded: 'Cargado ',
       networks: 'redes',
-      symbols: 'etiquetas'
+      symbols: 'etiquetas',
+      toggle_theme: 'Cambiar Tema'
     }}
   }};
 
   let currentLang = (() => {{ try {{ return localStorage.getItem('open_zap_lang'); }} catch (e) {{ return null; }} }})() || 'en';
   if (currentLang !== 'es') currentLang = 'en';
 
-  function syncIframeLang() {{
+  function syncIframeState() {{
+    const theme = document.documentElement.dataset.theme || 'light';
     try {{
       if (frame.contentWindow) {{
         frame.contentWindow.postMessage({{ type: 'open-zap-lang', lang: currentLang }}, '*');
+        frame.contentWindow.postMessage({{ type: 'open-zap-theme', theme }}, '*');
       }}
     }} catch (e) {{}}
   }}
@@ -271,13 +276,23 @@ def _build_shell_html(initial_summary: dict[str, Any] | None) -> str:
     if (persist) {{
       try {{ localStorage.setItem('open_zap_lang', currentLang); }} catch (e) {{}}
     }}
-    syncIframeLang();
+    syncIframeState();
   }}
 
   document.getElementById('btn-lang').addEventListener('click', () => {{
     applyLang(currentLang === 'en' ? 'es' : 'en', true);
   }});
-  frame.addEventListener('load', syncIframeLang);
+  document.getElementById('btn-theme').addEventListener('click', () => {{
+    const root = document.documentElement;
+    root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
+    syncIframeState();
+  }});
+  window.addEventListener('message', (ev) => {{
+    if (ev && ev.data && ev.data.type === 'open-zap-ready') {{
+      syncIframeState();
+    }}
+  }});
+  frame.addEventListener('load', syncIframeState);
   applyLang(currentLang, false);
 
   async function uploadFile(file) {{
