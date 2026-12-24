@@ -17,7 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Added `_translate_fbd_network()` in `sysmac_migration.py` (`A`/`O`/`X`/`NOT`/`negated_pins`, direct/negated single `Coil`, midline `Coil.out` chains, and `(* Unterminated FBD expression: ... *)` comments for orphan gates).
   - Added `<FBD>` POU export (`_emit_fbd_pou()`) in `plcopen.py` with `<inVariable>`, `<block>`, `<outVariable>`, and `negated="true"` pins/outputs.
   - Added synthetic unit tests in `tests/test_fbd.py`.
-  - Verified across a 28-archive TIA Portal V13–V21 sweep with 51/51 real FBD SVGs and PLCopen `<FBD>` bodies parsing cleanly.
+  - Verified full-pipeline execution across 28 real TIA Portal V13 SP1–V21 archives (51/51 FBD SVGs, 51 PLCopen `<FBD>` bodies, 17 GRAPH SFCs, 26 SCL blocks, 279 pure LAD networks, zero regressions) and synced bilingual documentation (`Z6.2`).
 
 ## [0.5.2] - 2026-12-24
 

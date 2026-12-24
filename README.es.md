@@ -40,8 +40,8 @@ Inspector offline de proyectos Siemens TIA Portal y SimaticML sin dependencias e
   - Archivos directos `System/PEData.plf`
   - Archivos y carpetas **SimaticML / TIA Openness / VCI `.xml`** (tanto LAD `<FlgNet>` como SCL `<StructuredText>`)
 - **Alcance:**
-  - Estrictamente **Siemens TIA Portal** (lógica LAD `<FlgNet>` y SCL `<SCLSource>`: **V14–V21**; referencias de hardware MLFB: **V10.5–V21**).
-  - Los archivos heredados S7-200 STEP 7-Micro/WIN `.mwp` están **fuera de alcance**.
+  - Estrictamente **Siemens TIA Portal** (lógica LAD `<FlgNet>`, FBD `<FlgNet Lang="FBD_CLASSIC">`, SCL `<SCLSource>` y GRAPH SFC: verificada offline en **V13 SP1–V21**; referencias de hardware MLFB: **V10.5–V21**).
+  - TIA STL, Safety (`F_LAD` / `F_FBD`), Cause & Effect Matrix (`CEM`) y los archivos heredados S7-200 STEP 7-Micro/WIN `.mwp` están **fuera de alcance** (planificados solo si se añaden fixtures de muestra verificados).
 
 ---
 
@@ -49,13 +49,13 @@ Inspector offline de proyectos Siemens TIA Portal y SimaticML sin dependencias e
 
 - **Extracción 100% Offline de LAD (`<FlgNet>`) y SCL (`<SCLSource>`):** Reconstruye redes LAD preservando la topología completa `<Wire>` y la resolución de operandos `(RID, UID, NID)`, además de bloques SCL textuales (`scl/block_XX.scl`) con comentarios, sangría, operadores, palabras clave, símbolos y llamadas.
 - **Ingesta SimaticML / VCI XML:** Carga archivos `.xml` individuales o carpetas completas exportadas desde TIA Openness / VCI con el mismo flujo de trabajo.
-- **Renderizador SVG IEC Nativo de Escalera y GRAPH (`--svg`):** Paletas clara y oscura con salidas separadas: escalera pura (`svg/network_XX.svg` + `svg/ladder_all.svg`), GRAPH SFC (`svg/graph/graph_<slug>.svg` + `svg/graph/graph_all.svg`) y escalones de transición `TrCoil` `---( # )---` (`svg/graph_transitions/transition_XX.svg`).
-- **Exportación PLCopen TC6 XML 2.01 (`--plcopen`):** Salida IEC 61131-10 (`plcopen.xml`) que incluye POUs LAD, POUs SCL `<ST>` y POUs functionBlock GRAPH `<SFC>` (`<step>`, `<actionBlock>`, `<transition>`, `<selectionDivergence>`/`<simultaneousDivergence>`, `<jumpStep>`).
+- **Renderizador SVG IEC Nativo de Escalera, FBD y GRAPH (`--svg`):** Paletas clara y oscura con salidas separadas: escalera pura (`svg/network_XX.svg` + `svg/ladder_all.svg`), FBD IEC 61131-3 nativo (`svg/fbd/fbd_XX.svg`), GRAPH SFC (`svg/graph/graph_<slug>.svg` + `svg/graph/graph_all.svg`) y escalones de transición `TrCoil` `---( # )---` (`svg/graph_transitions/transition_XX.svg`).
+- **Exportación PLCopen TC6 XML 2.01 (`--plcopen`):** Salida IEC 61131-10 (`plcopen.xml`) que incluye POUs `<LD>` (LAD), `<FBD>` (FBD), `<ST>` (SCL) y `<SFC>` (GRAPH).
 - **Referencias Cruzadas de Etiquetas (`xref` / `--xref`):** Rastreo unificado de Lecturas/Escrituras entre redes LAD (contactos, bobinas, `Move`, `SEL`, pines FB/FC) y bloques SCL (asignaciones, bucles `FOR`, llamadas FB/FC, expresiones); clasifica `internal`, `write_only` (salidas / bobinas sin lectura) y `read_only` (entradas / HMI / DB).
 - **Comparación Semántica (`open-zap diff`):** Compara MLFBs de hardware, Technology Objects, pantallas HMI, redes LAD (cambios de negación, pines, instancias) y bloques SCL (diff unificado).
 - **Linter Estático PLC (`open-zap lint` / `--lint`):** Detecta reglas `OZ001`–`OZ008` en LAD y SCL con salida en texto, JSON y **SARIF 2.1.0** para GitHub Code Scanning.
 - **Paquete de Migración Omron Sysmac Studio (`open-zap sysmac` / `--sysmac`):** Genera `sysmac_program.st`, `local_variables.csv`, `global_variables.csv`, `sysmac_ladder_guide.md` y `migration_checklist.md`.
-- **Dossier HTML Interactivo ISA-101 (`--html`) e Interfaz Local (`open-zap ui`):** Visor HTML autónomo de un solo archivo (sin URLs externas) con pestañas de Escalera pura, Bloques SCL (Copiar/Descargar `.scl`), GRAPH SFC (Copiar/Descargar `.svg`), Referencias Cruzadas, Lint, Hardware y TOs, Migración Sysmac y PLCopen XML, además de un servidor local `127.0.0.1` con arrastrar y soltar, inspector de rutas locales, Diff Semántico (2 archivos) y descargas `HTML` / `PLCopen XML` / `Ladder SVG` / `GRAPH SVG` / `SARIF` / `Sysmac ZIP`.
+- **Dossier HTML Interactivo ISA-101 (`--html`) e Interfaz Local (`open-zap ui`):** Visor HTML autónomo de un solo archivo (sin URLs externas) con pestañas de Escalera pura, FBD (Copiar/Descargar `.svg`), Bloques SCL (Copiar/Descargar `.scl`), GRAPH SFC (Copiar/Descargar `.svg`), Referencias Cruzadas, Lint, Hardware y TOs, Migración Sysmac y PLCopen XML, además de un servidor local `127.0.0.1` con arrastrar y soltar, inspector de rutas locales, Diff Semántico (2 archivos) y descargas `HTML` / `PLCopen XML` / `Ladder SVG` / `GRAPH SVG` / `SARIF` / `Sysmac ZIP`.
 - **Inventario de Hardware, Technology Objects y HMI:** Extrae números de pedido MLFB, tipos/instancias TO (`PositioningAxis`, `PID_Compact`, etc.), direcciones de tablas de observación y pantallas/widgets WinCC HMI.
 
 ---

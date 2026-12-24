@@ -1,6 +1,8 @@
 # open-zap Architecture
 
-`open-zap` is a clean-room, zero-dependency Python 3.10+ (CI-verified on Python 3.11+) toolkit for offline inspection and documentation of Siemens TIA Portal archives (`.zap*`, `.ap*`, `.zip`, `PEData.plf`) and SimaticML `.xml` exports. It extracts LAD (`<FlgNet>`), SCL (`<StructuredText>` / `<SCLSource>`), and GRAPH SFC (`<GraphStructure>`) logic into IEC 61131-3 SVGs, PLCopen TC6 XML 2.01, static lint reports (`OZ001`–`OZ008` + SARIF 2.1.0), tag cross-references, semantic diffs, Omron Sysmac Studio migration artifacts, and standalone interactive ISA-101 HTML dossiers.
+`open-zap` is a clean-room, zero-dependency Python 3.10+ (CI-verified on Python 3.11+) toolkit for offline inspection and documentation of Siemens TIA Portal archives (`.zap*`, `.ap*`, `.zip`, `PEData.plf`) and SimaticML `.xml` exports. It extracts LAD (`<FlgNet>`), FBD (`<FlgNet Lang="FBD_CLASSIC">`), SCL (`<StructuredText>` / `<SCLSource>`), and GRAPH SFC (`<GraphStructure>`) logic into IEC 61131-3 SVGs, PLCopen TC6 XML 2.01, static lint reports (`OZ001`–`OZ008` + SARIF 2.1.0), tag cross-references, semantic diffs, Omron Sysmac Studio migration artifacts, and standalone interactive ISA-101 HTML dossiers.
+
+> **Supported Languages Scope:** LAD, FBD (`FBD_CLASSIC`), SCL, and GRAPH SFC are implemented and verified offline across TIA Portal **V13 SP1–V21**. TIA STL, Safety (`F_LAD` / `F_FBD`), and Cause & Effect Matrix (`CEM`) are currently out of scope / deferred pending verified sample fixtures.
 
 ## High-Level Pipeline
 
@@ -28,13 +30,13 @@ flowchart LR
 | `simaticml.py` | Zero-dependency SimaticML / TIA Openness / VCI `.xml` loader supporting `SW.Blocks.OB`/`FB`/`FC`/`GlobalDB`/`InstanceDB`, `<FlgNet>`, `<StructuredText>`, and `<Graph>` exports. |
 | `scl.py` | Parses and summarizes Structured Control Language (SCL) source blocks extracted from `<SCLSource>` or `<StructuredText>`. |
 | `graph.py` | Clean-room TIA Portal GRAPH (SFC) parser and ISA-101 SVG/Markdown renderer. Handles both offline `PEData.plf` `<GraphStructure>` XML blobs (BOM + `\x00`-padded) and SimaticML `<Graph>` XML exports, linking `G7_StepPlus` steps/actions and `TrCoil` (`---( # )---`) transition networks. |
-| `svg_renderer.py` | Renders IEC 61131-3 schematic ladder SVGs (`svg/network_XX.svg`, `svg/ladder_all.svg`) and `TrCoil` transition rung SVGs (`svg/graph_transitions/transition_XX.svg`). |
-| `plcopen.py` | Exports extracted logic to PLCopen TC6 XML 2.01 (IEC 61131-10) covering `LAD`, `ST`, and `<SFC>` representations. |
+| `svg_renderer.py` | Renders IEC 61131-3 schematic ladder SVGs (`svg/network_XX.svg`, `svg/ladder_all.svg`), rail-free FBD SVGs (`svg/fbd/fbd_XX.svg`), and `TrCoil` transition rung SVGs (`svg/graph_transitions/transition_XX.svg`). |
+| `plcopen.py` | Exports extracted logic to PLCopen TC6 XML 2.01 (IEC 61131-10) covering `<LD>`, `<FBD>`, `<ST>`, and `<SFC>` representations. |
 | `xref.py` | Builds tag cross-reference tables (reads/writes across LAD, SCL, and GRAPH SFC) in Markdown and JSON. |
 | `diff.py` | Computes semantic diffs between two extracted projects or dossiers. |
 | `linter.py` | Runs static PLC analysis rules (`OZ001`–`OZ008`) with Markdown, JSON, and SARIF 2.1.0 output. |
 | `sysmac_migration.py` | Generates Omron Sysmac Studio migration artifacts (ST/CSV/ladder guides). |
-| `html_dossier.py` | Builds the standalone, offline, ISA-101 interactive HTML dossier with embedded SVGs, search, SCL, GRAPH SFC, xref, and lint views. |
+| `html_dossier.py` | Builds the standalone, offline, ISA-101 interactive HTML dossier with embedded SVGs, search, Ladder, FBD, SCL, GRAPH SFC, xref, and lint views. |
 | `web_ui.py` | Zero-dependency localhost HTTP inspector server (`open-zap ui`). |
 | `cli.py` / `__main__.py` | CLI entrypoint for inspection, extraction, linting, diffing, cross-referencing, PLCopen/Sysmac export, HTML dossier generation, and `open-zap ui`. |
 
@@ -53,7 +55,7 @@ To keep ladder, sequence, and transition views cleanly separated:
 - **FBD / `FBD_CLASSIC` diagrams:** `svg/fbd/fbd_XX.svg` (rail-free IEC 61131-3 gate/coil networks with inversion bubbles and topological routing).
 - **GRAPH SFC diagrams:** `svg/graph/graph_*.svg` (per-sequence SFC) and `svg/graph/graph_all.svg` (combined SFC sheet).
 - **GRAPH `TrCoil` transition rungs:** `svg/graph_transitions/transition_XX.svg`.
-- **PLCopen TC6 XML 2.01 (`plcopen.py`):** Emits standards-aligned `tc6_0201` XML containing `LAD` networks, `ST` bodies for SCL, and `<SFC>` structures for GRAPH sequences.
+- **PLCopen TC6 XML 2.01 (`plcopen.py`):** Emits standards-aligned `tc6_0201` XML containing `<LD>` networks, `<FBD>` diagrams, `<ST>` bodies for SCL, and `<SFC>` structures for GRAPH sequences.
 
 ## Styling & Runtime Constraints
 
