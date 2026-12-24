@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-24
+
+### Fixed
+- **`<CRef>` User FB/FC Call Extraction (`Z6.1c.1`):** Parsed `<CRef>` (`<CodeBlock>` + optional `<Instance>`) inside `<FlgNet>` in `extractor.py` alongside `<LRef>` so user FB/FC block calls render cleanly across LAD/FBD SVGs, Sysmac ST, and PLCopen XML.
+- **FBD SVG Dynamic Margins & Staggered Routing (`Z6.1c.2`):** Added dynamic left/right label clearances, per-element box widths, `fb-inst` instance headers, and staggered orthogonal `mid_x` wire channels in `render_fbd_network_svg()`.
+- **FBD Connected-Component Banding & `ENO`/`out` Separation (`Z6.1c.3`):** Partitioned independent FBD chains into horizontal bands with dashed separators and separated `eno` wires from bound `out` operand labels.
+- **FBD Schematic Polish (`Z6.1c.4`):** Added concentric fan-in `mid_x` nesting, pin-exact 1-to-1 straight wire alignment, and top/bottom skip-column (`dst_col > src_col + 1`) detour corridors.
+- **Standalone GRAPH SVG Dimensions (`Z6.1c.5`):** Emitted explicit numeric `width` and `height` attributes alongside `style="max-width:100%;height:auto"` on GRAPH SVGs in `graph.py` so downloaded `.svg` files open at full native resolution instead of the `300x150` fallback.
+
 ## [0.6.0] - 2026-12-24
 
 ### Added
