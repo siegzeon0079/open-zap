@@ -1,6 +1,6 @@
 # open-zap
 
-[English](README.md) | **Español**
+[English](README.md) | **Español** · [Historial de cambios](CHANGELOG.md)
 
 [![CI](https://github.com/siegzeon0079/open-zap/actions/workflows/ci.yml/badge.svg)](https://github.com/siegzeon0079/open-zap/actions/workflows/ci.yml)
 [![Pages](https://github.com/siegzeon0079/open-zap/actions/workflows/pages.yml/badge.svg)](https://github.com/siegzeon0079/open-zap/actions/workflows/pages.yml)

@@ -1,0 +1,52 @@
+# Changelog
+
+All notable changes to `open-zap` are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [0.4.0] - 2026-12-23
+
+### Added
+- **Unified LAD + SCL Tag Cross-Reference (`xref.py`):** Comment- and string-safe SCL scanner (`//`, `(*...*)`, `/*...*/`, `'...'`), quoted identifier normalization (`"DB_Conv".Speed` → `DB_Conv.Speed`), Read/Write/Call-site tracking across assignments, `FOR` loops, expressions, and FB/FC `OutParam => target` bindings, plus `SCL:<block>:L<line>` formatting.
+- **Static SCL Lint Rules (`OZ006`–`OZ008`):**
+  - `OZ006` (`WARNING`, `SclCaseMissingElse`): `CASE ... OF` missing an `ELSE` branch.
+  - `OZ007` (`WARNING`, `SclUnboundedLoop`): `WHILE TRUE DO` / `REPEAT ... UNTIL FALSE` without `EXIT` or `RETURN`.
+  - `OZ008` (`INFO`, `SclEmptyControlBlock`): Empty `IF` / `ELSIF` / `ELSE` branch.
+  - Full SARIF 2.1.0 rule registration (`OZ001`–`OZ008`) with accurate `startLine` and SCL jump links in the HTML dossier.
+- **Native IEC SVG Symbols (`svg_renderer.py`):** Added inline `---|NOT|---` and terminal coil symbols `---(RT)---` (`ResetIECTimerCoil`), `---(JMP)---` (`Jump`), `---(JMPN)---` (`JumpN`), and `---(RET)---` (`Return`).
+
+### Fixed
+- **Exact Box Output-Pin Routing (`out_pin_y`):** Wired box outputs (such as `TONR.Q`) now route from the exact rendered `from_pin` y-coordinate instead of `ENO`, and unused synthetic `EN`/`ENO` rows are omitted on standard IEC timers/counters (`TON`, `TOF`, `TP`, `TONR`, `CTU`, `CTD`, `CTUD`).
+- **ISA-101 HTML Dossier Inline SVG Scoping (`html_dossier.py`):** Scoped Light/Dark inline `<style>` rules (`.svg-light` / `.svg-dark`) so dark SVG stylesheets no longer override Light theme ladder cards.
+
+## [0.3.0] - 2026-12-23
+
+### Added
+- **Offline Siemens SCL Extraction (`scl.py`):** Pure-stdlib `<SCLSource>` XML token-tree decoder extracting verbatim `.scl` blocks from `PEData.plf` into `project["scl_blocks"]`, `plcopen.xml` (`<ST>`), `diff`, and the HTML dossier.
+- **SimaticML / TIA Openness / VCI `.xml` Input (`simaticml.py`):** Native ingestion of single `.xml` files and export directories for both LAD (`<FlgNet>`) and SCL (`<StructuredText>`).
+- **Offline Tag Cross-Reference (`open-zap xref` / `--xref`):** Read/Write tracking across LAD networks and dead-coil (`write_only`) / external-input (`read_only`) classification.
+- **ISA-101 Interactive HTML Dossier (`--html`) & Localhost Browser UI (`open-zap ui`):** Self-contained single-file HTML viewer (zero external URLs) with Light/Dark ISA-101 themes, click-a-tag cross-highlighting, and a `127.0.0.1` drag-and-drop web shell.
+- **SARIF 2.1.0 Lint Output (`open-zap lint --format sarif`):** GitHub Code Scanning integration with deterministic `partialFingerprints`.
+- **100% Client-Side GitHub Pages Web App (`scripts/build_pages.py`):** Static site generator and Pyodide WebAssembly inspector with instant LAD & SCL demos and 2-file semantic diffing.
+- **Documentation & Disclaimers:** Upgraded bilingual `README.md` + `README.es.md` with screenshots, scope notes, and trademark/industrial-safety disclaimers.
+
+## [0.2.0] - 2026-12-23
+
+### Added
+- **Semantic Project Diff (`open-zap diff`):** Network- and hardware-level comparison across MLFBs, Technology Objects, HMI screens, LAD negation flips, pin values, and FB instances.
+- **Static PLC Ladder Linter (`open-zap lint` / `--lint`):** Rules `OZ001`–`OZ005` (`DuplicateCoilWrite`, `SetResetImbalance`, `UnguardedMotionCommand`, `DuplicateFbInstanceDb`, `UnresolvedSymbolicReference`).
+- **Omron Sysmac Studio Migration Pack (`open-zap sysmac` / `--sysmac`):** Generates `sysmac_program.st`, `local_variables.csv`, `global_variables.csv`, `sysmac_ladder_guide.md`, and `migration_checklist.md`.
+
+## [0.1.0] - 2026-12-23
+
+### Added
+- **Zero-Dependency Offline Extractor:** Reads Siemens TIA Portal `.zap*`, `.ap*`, `.zip`, unzipped project folders, and `PEData.plf` archives (LEB128 + zlib page chains) with `RID`/`UID`/`NID` symbol resolution.
+- **PLCopen TC6 XML 2.01 Exporter (`--plcopen`):** IEC 61131-10 export preserving LAD wire topology and negation flags.
+- **Standalone IEC SVG Ladder Renderer (`--svg`):** Light and Dark palettes (`network_XX.svg` and `ladder_all.svg`) with parallel `OR` branches, NC contacts/negated pins, and wired non-`EN` FB inputs.
+- **Examples, Windows Helper & CI:** Curated `examples/1_servo` and `examples/3_servos`, read-only Windows TIA V18 Openness USB exporter, and GitHub Actions CI.
+
+[0.4.0]: https://github.com/siegzeon0079/open-zap/compare/v0.3.0...v0.4.0
+[0.3.0]: https://github.com/siegzeon0079/open-zap/compare/v0.2.0...v0.3.0
+[0.2.0]: https://github.com/siegzeon0079/open-zap/compare/v0.1.0...v0.2.0
+[0.1.0]: https://github.com/siegzeon0079/open-zap/releases/tag/v0.1.0
