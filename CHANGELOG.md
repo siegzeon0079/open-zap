@@ -7,9 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.3] - 2026-12-24
+
 ### Added
 - **Global `Default | All LAD | All FBD | All ST` Toolbar Switcher (`Z6.7.1`):** Added a segmented bulk view switcher in the `html_dossier.py` header controls (visible when LAD or FBD networks exist) with `data-default-view` restoration, independent per-card override clearing, and bilingual EN/ES labels/tooltips.
 - **Native IEC ST for Real-Corpus LAD & FBD Blocks (`Z6.6.2`):** Extended `sysmac_migration.py` to translate LAD `Add`/`Sub`/`Mul`/`Div`/`Mod`, `Convert`, `LIMIT` (plus `MIN`/`MAX`/`SEL`/`MUX` standard IEC exemptions), `PBox`/`NBox` (`R_TRIG`/`F_TRIG`), `ResetIECTimerCoil`, and inline `Not` natively, and upgraded `_translate_fbd_network()` to emit `Math`, `Move`, `Convert`, `LIMIT`, standard IEC timer/counter/edge/latch FBs, and `Call` blocks cleanly with `<inst>.Q` downstream references instead of spurious `Unterminated FBD expression` comments.
+
+### Changed
+- **Clean-Room Screenshot & Bilingual Docs Sync (`Z6.7.2`):** Refreshed `docs/assets/isa101_web_ui.png` from the clean-room `ServoStation_Demo` dossier showing the global `Default | All LAD | All FBD | All ST` toolbar switcher and per-card `LAD | FBD | ST` controls, and synced `README.md`, `README.es.md`, and `docs/ARCHITECTURE.md`.
 
 ## [0.6.2] - 2026-12-24
 

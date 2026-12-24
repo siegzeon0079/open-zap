@@ -35,8 +35,8 @@ flowchart LR
 | `xref.py` | Builds tag cross-reference tables (reads/writes across LAD, SCL, and GRAPH SFC) in Markdown and JSON. |
 | `diff.py` | Computes semantic diffs between two extracted projects or dossiers. |
 | `linter.py` | Runs static PLC analysis rules (`OZ001`–`OZ008`) with Markdown, JSON, and SARIF 2.1.0 output. |
-| `sysmac_migration.py` | Generates Omron Sysmac Studio migration artifacts (ST/CSV/ladder guides) and exposes `render_network_st()` for single-network IEC 61131-3 ST translation. |
-| `html_dossier.py` | Builds the standalone, offline, ISA-101 interactive HTML dossier with embedded SVGs, per-network `LAD | FBD | ST` view switchers (dynamic Copy/Download), search, Ladder, FBD, SCL, GRAPH SFC, xref, and lint views. |
+| `sysmac_migration.py` | Generates Omron Sysmac Studio migration artifacts (ST/CSV/ladder guides) and exposes `render_network_st()` for single-network IEC 61131-3 ST translation covering LAD/FBD math (`Add`/`Sub`/`Mul`/`Div`/`Mod`), `PBox`/`NBox`, `Convert`, `LIMIT`, `ResetIECTimerCoil`, inline `Not`, and FBD timer/counter/`Call` blocks. |
+| `html_dossier.py` | Builds the standalone, offline, ISA-101 interactive HTML dossier with embedded SVGs, global `Default | All LAD | All FBD | All ST` toolbar switcher, per-network `LAD | FBD | ST` view switchers (dynamic Copy/Download), search, Ladder, FBD, SCL, GRAPH SFC, xref, and lint views. |
 | `web_ui.py` | Zero-dependency localhost HTTP inspector server (`open-zap ui`). |
 | `cli.py` / `__main__.py` | CLI entrypoint for inspection, extraction, linting, diffing, cross-referencing, PLCopen/Sysmac export, HTML dossier generation, and `open-zap ui`. |
 
