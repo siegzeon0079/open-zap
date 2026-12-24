@@ -21,6 +21,10 @@ Zero-dependency, offline Siemens TIA Portal & SimaticML project inspector, LAD/S
 | --- | --- |
 | ![ISA-101 LAD Dossier](docs/assets/isa101_web_ui.png) | ![ISA-101 Mixed LAD and SCL Dossier](docs/assets/isa101_scl_dossier.png) |
 
+**ISA-101 TIA Portal GRAPH SFC Dossier (`graph_sfc_demo.html`):**
+
+![ISA-101 GRAPH SFC Dossier](docs/assets/isa101_graph_sfc.png)
+
 **Standalone IEC SVG Ladder Rendering (`examples/3_servos/ladder_all.svg`):**
 
 ![3-Servo Ladder SVG Example](examples/3_servos/ladder_all.svg)
@@ -46,7 +50,7 @@ Zero-dependency, offline Siemens TIA Portal & SimaticML project inspector, LAD/S
 - **100% Offline LAD (`<FlgNet>`) & SCL (`<SCLSource>`) Extraction:** Reconstructs LAD networks with full `<Wire>` topology and `(RID, UID, NID)` operand resolution, plus verbatim SCL source blocks (`scl/block_XX.scl`) with comments, indentation, operators, keywords, symbols, and call sites.
 - **SimaticML / VCI XML Ingestion:** Load single `.xml` block exports or entire directories of TIA Openness / VCI exports through the exact same pipeline.
 - **Native IEC SVG Ladder Renderer (`--svg`):** Crisp light and dark palettes (`svg/network_XX.svg` and combined `svg/ladder_all.svg`).
-- **PLCopen TC6 XML 2.01 Export (`--plcopen`):** IEC 61131-10 export (`plcopen.xml`) including both LAD POUs and SCL `<ST>` POUs.
+- **PLCopen TC6 XML 2.01 Export (`--plcopen`):** IEC 61131-10 export (`plcopen.xml`) including LAD POUs, SCL `<ST>` POUs, and GRAPH `<SFC>` functionBlock POUs (`<step>`, `<actionBlock>`, `<transition>`, `<selectionDivergence>`/`<simultaneousDivergence>`, `<jumpStep>`).
 - **Tag Cross-Reference (`xref` / `--xref`):** Unified Read/Write tracking across LAD networks (contacts, coils, `Move`, `SEL`, FB/FC pins) and SCL blocks (assignments, `FOR` loops, FB/FC calls, expressions); classifies `internal`, `write_only` (outputs / dead coils), and `read_only` (inputs / HMI / DB).
 - **Semantic Diff (`open-zap diff`):** Compares hardware MLFBs, Technology Objects, HMI screens, LAD networks (negation flips, pin changes, instance changes), and SCL blocks (unified diff).
 - **Static PLC Linter (`open-zap lint` / `--lint`):** Detects `OZ001`–`OZ008` across both LAD and SCL with text, JSON, and **SARIF 2.1.0** output for GitHub Code Scanning.

@@ -138,7 +138,7 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
             f'<span class="small muted">{len(seq.steps)} <span data-i18n="graph_steps">Steps</span> · '
             f'{len(seq.transitions)} <span data-i18n="graph_transitions">Transitions</span> · '
             f'{len(seq.branches)} <span data-i18n="graph_branches">Branches</span></span></div>'
-            f'<div class="nw-svg" style="overflow-x:auto">{scoped_g_svg}</div>'
+            f'<div class="nw-svg" style="overflow-x:auto;text-align:center">{scoped_g_svg.replace("width=\"100%\"", "style=\"max-height:460px;width:auto;max-width:100%\"")}</div>'
             f'<details open style="margin-top:10px">'
             f'<summary class="small" style="cursor:pointer;font-weight:600">'
             f'<span data-i18n="graph_steps">Steps</span> &amp; <span data-i18n="graph_transitions">Transitions</span></summary>'
@@ -147,14 +147,17 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
             f'<table><thead><tr><th data-i18n="th_transition">Transition</th><th>Name</th><th data-i18n="th_condition">Condition</th><th data-i18n="th_operands">Operands</th></tr></thead><tbody>{trans_rows}</tbody></table>'
             f'</div></details></div>'
         )
+    default_tab = "tab-graph" if (not networks and not scl_blocks and graph_blocks) else "tab-ladder"
+    lad_active = " active" if default_tab == "tab-ladder" else ""
+    graph_active = " active" if default_tab == "tab-graph" else ""
     graph_tab_btn = (
-        f'<button type="button" class="tab-btn" data-tab="tab-graph" data-i18n="tab_graph" '
+        f'<button type="button" class="tab-btn{graph_active}" data-tab="tab-graph" data-i18n="tab_graph" '
         f'data-parens-count="{len(graph_blocks)}">GRAPH SFC ({len(graph_blocks)})</button>'
         if graph_blocks
         else ""
     )
     graph_tab_section = (
-        f'<section id="tab-graph" class="tab-panel">{"".join(graph_panels)}</section>'
+        f'<section id="tab-graph" class="tab-panel{graph_active}">{"".join(graph_panels)}</section>'
         if graph_blocks
         else ""
     )
@@ -611,7 +614,7 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
 </header>
 
 <nav class="tabs" role="tablist">
-  <button type="button" class="tab-btn active" data-tab="tab-ladder" data-i18n="tab_ladder" data-parens-count="{len(networks)}">Ladder ({len(networks)})</button>
+  <button type="button" class="tab-btn{lad_active}" data-tab="tab-ladder" data-i18n="tab_ladder" data-parens-count="{len(networks)}">Ladder ({len(networks)})</button>
   <button type="button" class="tab-btn" data-tab="tab-scl" data-i18n="tab_scl" data-parens-count="{len(scl_blocks)}">SCL Blocks ({len(scl_blocks)})</button>
   {graph_tab_btn}
   <button type="button" class="tab-btn" data-tab="tab-xref" data-i18n="tab_xref" data-parens-count="{xref.get("total_symbols", 0)}">Cross-Reference ({xref.get("total_symbols", 0)})</button>
@@ -627,7 +630,7 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
     <button type="button" id="clear-highlight" class="btn" data-i18n="clear_filter">Clear filter</button>
   </div>
 
-  <section id="tab-ladder" class="tab-panel active">
+  <section id="tab-ladder" class="tab-panel{lad_active}">
     {"".join(ladder_cards)}
   </section>
 

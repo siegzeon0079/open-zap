@@ -5,13 +5,16 @@ All notable changes to `open-zap` are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.5.0] - 2026-12-23
 
 ### Added
 - **Clean-Room TIA Portal GRAPH (SFC) Reconstructor (`graph.py`, `open-zap graph`):**
   - Extracts offline `PEData.plf` `<GraphStructure>` XML blobs (handling UTF-8 BOM + `\x00` padding), resolves step/transition names via `IdentXmlPart`, and links `<FlgNet RefId="...">` (`TrCoil`) transition conditions into readable boolean expressions.
   - Supports SimaticML `<ProgrammingLanguage>GRAPH</ProgrammingLanguage>` / `<Graph>` `.xml` exports including step `<Actions>`.
   - Emits JSON, Markdown (with Mermaid `flowchart TD`), and zero-CDN ISA-101 SVG SFC diagrams (`Init` double borders, `AltBegin`/`AltEnd`, `SimBegin`/`SimEnd`, and dashed `Jump` loop-backs), plus an embedded **GRAPH SFC / Secuencias GRAPH** tab in `html_dossier.py`.
+- **PLCopen TC6 XML 2.01 `<SFC>` Export (`plcopen.py`):** Emits decoded `graph_blocks` as `<pou pouType="functionBlock">` with `<body><SFC>` (`<step>`, `<actionBlock>`, `<transition>`, `<selectionDivergence>`/`<selectionConvergence>`, `<simultaneousDivergence>`/`<simultaneousConvergence>`, and `<jumpStep>`).
+- **GitHub Pages GRAPH SFC Demo (`scripts/build_pages.py`):** Added synthetic clean-room `demos/graph_sfc_demo.html` (`Packaging_Sequencer`, 5S / 6T, `AltBegin`/`AltEnd`, loop-back jump) with bilingual `EN | ES` button and `open_zap/graph.py` bundled in `open_zap.zip`.
+- **Clean-Room `1440×900` SFC Screenshot:** Added `docs/assets/isa101_graph_sfc.png` embedded in bilingual `README.md` and `README.es.md`.
 
 ## [0.4.0] - 2026-12-23
 

@@ -21,6 +21,10 @@ Inspector offline de proyectos Siemens TIA Portal y SimaticML sin dependencias e
 | --- | --- |
 | ![Dossier ISA-101 LAD](docs/assets/isa101_web_ui.png) | ![Dossier ISA-101 Mixto LAD y SCL](docs/assets/isa101_scl_dossier.png) |
 
+**Dossier ISA-101 TIA Portal GRAPH SFC (`graph_sfc_demo.html`):**
+
+![Dossier ISA-101 GRAPH SFC](docs/assets/isa101_graph_sfc.png)
+
 **Renderizado SVG IEC Independiente (`examples/3_servos/ladder_all.svg`):**
 
 ![Ejemplo SVG de Diagrama Escalera 3 Servos](examples/3_servos/ladder_all.svg)
@@ -46,7 +50,7 @@ Inspector offline de proyectos Siemens TIA Portal y SimaticML sin dependencias e
 - **Extracción 100% Offline de LAD (`<FlgNet>`) y SCL (`<SCLSource>`):** Reconstruye redes LAD preservando la topología completa `<Wire>` y la resolución de operandos `(RID, UID, NID)`, además de bloques SCL textuales (`scl/block_XX.scl`) con comentarios, sangría, operadores, palabras clave, símbolos y llamadas.
 - **Ingesta SimaticML / VCI XML:** Carga archivos `.xml` individuales o carpetas completas exportadas desde TIA Openness / VCI con el mismo flujo de trabajo.
 - **Renderizador SVG IEC Nativo (`--svg`):** Paletas clara y oscura (`svg/network_XX.svg` y `svg/ladder_all.svg`).
-- **Exportación PLCopen TC6 XML 2.01 (`--plcopen`):** Salida IEC 61131-10 (`plcopen.xml`) que incluye POUs LAD y POUs SCL `<ST>`.
+- **Exportación PLCopen TC6 XML 2.01 (`--plcopen`):** Salida IEC 61131-10 (`plcopen.xml`) que incluye POUs LAD, POUs SCL `<ST>` y POUs functionBlock GRAPH `<SFC>` (`<step>`, `<actionBlock>`, `<transition>`, `<selectionDivergence>`/`<simultaneousDivergence>`, `<jumpStep>`).
 - **Referencias Cruzadas de Etiquetas (`xref` / `--xref`):** Rastreo unificado de Lecturas/Escrituras entre redes LAD (contactos, bobinas, `Move`, `SEL`, pines FB/FC) y bloques SCL (asignaciones, bucles `FOR`, llamadas FB/FC, expresiones); clasifica `internal`, `write_only` (salidas / bobinas sin lectura) y `read_only` (entradas / HMI / DB).
 - **Comparación Semántica (`open-zap diff`):** Compara MLFBs de hardware, Technology Objects, pantallas HMI, redes LAD (cambios de negación, pines, instancias) y bloques SCL (diff unificado).
 - **Linter Estático PLC (`open-zap lint` / `--lint`):** Detecta reglas `OZ001`–`OZ008` en LAD y SCL con salida en texto, JSON y **SARIF 2.1.0** para GitHub Code Scanning.

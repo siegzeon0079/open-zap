@@ -259,6 +259,167 @@ def _demo_conveyor_scl_lad() -> dict[str, Any]:
     }
 
 
+def _demo_graph_sfc() -> dict[str, Any]:
+    """Synthetic clean-room TIA Portal GRAPH SFC sequencer demo (zero real archives)."""
+    graph_block = {
+        "name": "Packaging_Sequencer",
+        "block_id": "FB_PackSeq",
+        "source": "demo/graph_sfc",
+        "step_count": 5,
+        "transition_count": 6,
+        "branch_count": 2,
+        "jump_count": 1,
+        "linked_conditions": 6,
+        "steps": [
+            {
+                "number": 1,
+                "uid": "100001",
+                "ref_id": "1",
+                "name": "Idle_Home",
+                "init": True,
+                "actions": [{"qualifier": "N", "target": "ReadyLamp", "event": "", "raw": ""}],
+            },
+            {
+                "number": 2,
+                "uid": "100002",
+                "ref_id": "11",
+                "name": "Clamp_Part",
+                "init": False,
+                "actions": [{"qualifier": "S", "target": "ClampValve", "event": "", "raw": ""}],
+            },
+            {
+                "number": 3,
+                "uid": "100003",
+                "ref_id": "13",
+                "name": "Seal_Standard",
+                "init": False,
+                "actions": [{"qualifier": "N", "target": "HeaterStd", "event": "", "raw": ""}],
+            },
+            {
+                "number": 4,
+                "uid": "100004",
+                "ref_id": "15",
+                "name": "Seal_Heavy",
+                "init": False,
+                "actions": [{"qualifier": "N", "target": "HeaterHigh", "event": "", "raw": ""}],
+            },
+            {
+                "number": 5,
+                "uid": "100005",
+                "ref_id": "17",
+                "name": "Eject_Release",
+                "init": False,
+                "actions": [
+                    {"qualifier": "R", "target": "ClampValve", "event": "", "raw": ""},
+                    {"qualifier": "N", "target": "EjectPusher", "event": "", "raw": ""},
+                ],
+            },
+        ],
+        "transitions": [
+            {
+                "number": 1,
+                "uid": "200001",
+                "ref_id": "2",
+                "name": "StartCond",
+                "condition": "AutoMode AND PartPresent AND NOT EStop",
+                "operands": ["AutoMode", "PartPresent", "EStop"],
+                "network_index": 1,
+            },
+            {
+                "number": 2,
+                "uid": "200002",
+                "ref_id": "12",
+                "name": "StdSelected",
+                "condition": "ClampClosed AND NOT HeavyMode",
+                "operands": ["ClampClosed", "HeavyMode"],
+                "network_index": 2,
+            },
+            {
+                "number": 3,
+                "uid": "200003",
+                "ref_id": "14",
+                "name": "HeavySelected",
+                "condition": "ClampClosed AND HeavyMode",
+                "operands": ["ClampClosed", "HeavyMode"],
+                "network_index": 3,
+            },
+            {
+                "number": 4,
+                "uid": "200004",
+                "ref_id": "16",
+                "name": "StdDone",
+                "condition": "SealTimerStd.Q",
+                "operands": ["SealTimerStd.Q"],
+                "network_index": 4,
+            },
+            {
+                "number": 5,
+                "uid": "200005",
+                "ref_id": "18",
+                "name": "HeavyDone",
+                "condition": "SealTimerHeavy.Q",
+                "operands": ["SealTimerHeavy.Q"],
+                "network_index": 5,
+            },
+            {
+                "number": 6,
+                "uid": "200006",
+                "ref_id": "20",
+                "name": "CycleClear",
+                "condition": "EjectRetracted AND NOT PartPresent",
+                "operands": ["EjectRetracted", "PartPresent"],
+                "network_index": 6,
+            },
+        ],
+        "branches": [
+            {"number": 1, "type": "AltBegin", "cardinality": 2},
+            {"number": 2, "type": "AltEnd", "cardinality": 2},
+        ],
+        "connections": [
+            {"from_kind": "Step", "from_no": 1, "from_port": "", "to_kind": "Transition", "to_no": 1, "to_port": "", "link_type": ""},
+            {"from_kind": "Transition", "from_no": 1, "from_port": "", "to_kind": "Step", "to_no": 2, "to_port": "", "link_type": ""},
+            {"from_kind": "Step", "from_no": 2, "from_port": "", "to_kind": "Branch", "to_no": 1, "to_port": "", "link_type": ""},
+            {"from_kind": "Branch", "from_no": 1, "from_port": "1", "to_kind": "Transition", "to_no": 2, "to_port": "", "link_type": ""},
+            {"from_kind": "Branch", "from_no": 1, "from_port": "2", "to_kind": "Transition", "to_no": 3, "to_port": "", "link_type": ""},
+            {"from_kind": "Transition", "from_no": 2, "from_port": "", "to_kind": "Step", "to_no": 3, "to_port": "", "link_type": ""},
+            {"from_kind": "Transition", "from_no": 3, "from_port": "", "to_kind": "Step", "to_no": 4, "to_port": "", "link_type": ""},
+            {"from_kind": "Step", "from_no": 3, "from_port": "", "to_kind": "Transition", "to_no": 4, "to_port": "", "link_type": ""},
+            {"from_kind": "Step", "from_no": 4, "from_port": "", "to_kind": "Transition", "to_no": 5, "to_port": "", "link_type": ""},
+            {"from_kind": "Transition", "from_no": 4, "from_port": "", "to_kind": "Branch", "to_no": 2, "to_port": "1", "link_type": ""},
+            {"from_kind": "Transition", "from_no": 5, "from_port": "", "to_kind": "Branch", "to_no": 2, "to_port": "2", "link_type": ""},
+            {"from_kind": "Branch", "from_no": 2, "from_port": "", "to_kind": "Step", "to_no": 5, "to_port": "", "link_type": ""},
+            {"from_kind": "Step", "from_no": 5, "from_port": "", "to_kind": "Transition", "to_no": 6, "to_port": "", "link_type": ""},
+            {"from_kind": "Transition", "from_no": 6, "from_port": "", "to_kind": "Step", "to_no": 1, "to_port": "", "link_type": "Jump"},
+        ],
+        "chains": [
+            {"chain_index": 1, "initial_step": 1, "steps": [1, 2, 3, 4, 5], "transitions": [1, 2, 3, 4, 5, 6]},
+        ],
+    }
+    return {
+        "project_name": "Packaging_GRAPH_SFC_Demo",
+        "source": "demo/graph_sfc",
+        "out_slug": "graph_sfc_demo",
+        "metadata": {"ap_file": "PackagingCell.ap18", "tia_version": "V18", "products": ["TIA Portal V18"]},
+        "plf_stats": {
+            "plf_bytes": 0,
+            "zlib_chunks": 0,
+            "chained_blobs": 0,
+            "ident_xml_parts": 1,
+            "unique_rids": 11,
+            "resolved_refs": 11,
+            "total_refs": 11,
+            "resolution_pct": 100.0,
+        },
+        "hardware_mlfbs": ["6ES7 515-2AM02-0AB0", "6ES7 131-6BF01-0BA0", "6ES7 132-6BF01-0BA0"],
+        "technology_objects": {"types": [], "instances": []},
+        "hmi_inventory": {"has_hmi_runtime_file": False, "screens": ["SequencerOverview"], "widgets": []},
+        "tag_addresses": [],
+        "networks": [],
+        "scl_blocks": [],
+        "graph_blocks": [graph_block],
+    }
+
+
 def _index_html() -> str:
     return """<!DOCTYPE html>
 <html lang="en" data-theme="light">
@@ -426,6 +587,7 @@ def _index_html() -> str:
     <span data-i18n="instant_demos">Instant Demos:</span>
     <button type="button" class="btn active" id="demo-servo" data-src="./demos/servo_station.html" data-i18n="demo_servo">Servo Station (LAD)</button>
     <button type="button" class="btn" id="demo-conveyor" data-src="./demos/conveyor_scl_lad.html" data-i18n="demo_conveyor">Conveyor (LAD + SCL)</button>
+    <button type="button" class="btn" id="demo-graph" data-src="./demos/graph_sfc_demo.html" data-i18n="demo_graph">Packaging (GRAPH SFC)</button>
   </div>
   <div class="drop-zone" id="drop-zone">
     <span data-i18n="drop_prompt">Drop .zap*, .zip, or SimaticML .xml here:</span>
@@ -479,6 +641,7 @@ def _index_html() -> str:
       instant_demos: "Instant Demos:",
       demo_servo: "Servo Station (LAD)",
       demo_conveyor: "Conveyor (LAD + SCL)",
+      demo_graph: "Packaging (GRAPH SFC)",
       drop_prompt: "Drop .zap*, .zip, or SimaticML .xml here:",
       diff_old: "Old:",
       diff_new: "New:",
@@ -508,6 +671,7 @@ def _index_html() -> str:
       instant_demos: "Demos Instantáneos:",
       demo_servo: "Estación Servo (LAD)",
       demo_conveyor: "Transportador (LAD + SCL)",
+      demo_graph: "Empaque (GRAPH SFC)",
       drop_prompt: "Arrastra .zap*, .zip o SimaticML .xml aquí:",
       diff_old: "Anterior:",
       diff_new: "Nuevo:",
@@ -809,6 +973,9 @@ def build_pages(out_dir: Path) -> dict[str, Path]:
     conveyor_path = demos_dir / "conveyor_scl_lad.html"
     conveyor_path.write_text(render_html_dossier(_demo_conveyor_scl_lad(), theme="light"), encoding="utf-8")
 
+    graph_path = demos_dir / "graph_sfc_demo.html"
+    graph_path.write_text(render_html_dossier(_demo_graph_sfc(), theme="light"), encoding="utf-8")
+
     # Main ISA-101 app shell
     index_path = out_dir / "index.html"
     index_path.write_text(_index_html(), encoding="utf-8")
@@ -818,6 +985,7 @@ def build_pages(out_dir: Path) -> dict[str, Path]:
         "zip": zip_path,
         "servo_demo": servo_path,
         "conveyor_demo": conveyor_path,
+        "graph_demo": graph_path,
         "index": index_path,
     }
 

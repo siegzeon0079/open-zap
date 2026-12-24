@@ -552,12 +552,161 @@ def build_plcopen_tree(
         p_el = ET.SubElement(st_el, f"{{{XHTML_NS}}}p")
         p_el.text = str(blk.get("code") or "")
 
+    # Emit one PLCopen SFC functionBlock POU per decoded TIA Portal GRAPH block.
+    for i, gblk in enumerate(data.get("graph_blocks") or [], start=1):
+        _emit_sfc_pou(pous_el, gblk, index=i)
+
     instances_el = ET.SubElement(root, _tag("instances"))
     ET.SubElement(instances_el, _tag("configurations"))
 
     tree = ET.ElementTree(root)
     ET.indent(tree, space="  ")
     return tree
+
+
+_BRANCH_TYPE_TAGS: dict[str, str] = {
+    "AltBegin": "selectionDivergence",
+    "AltEnd": "selectionConvergence",
+    "SimBegin": "simultaneousDivergence",
+    "SimEnd": "simultaneousConvergence",
+}
+
+
+def _emit_sfc_pou(pous_el: ET.Element, gblk: dict[str, Any], *, index: int) -> None:
+    """Emit a PLCopen TC6 XML 2.01 <pou pouType='functionBlock'> containing <SFC>."""
+    pou_name = str(gblk.get("name") or gblk.get("block_id") or f"GRAPH_Block_{index:02d}")
+    pou_el = ET.SubElement(pous_el, _tag("pou"), {"name": pou_name, "pouType": "functionBlock"})
+    ET.SubElement(pou_el, _tag("interface"))
+    body_el = ET.SubElement(pou_el, _tag("body"))
+    sfc_el = ET.SubElement(body_el, _tag("SFC"))
+
+    steps: list[dict[str, Any]] = list(gblk.get("steps") or [])
+    transitions: list[dict[str, Any]] = list(gblk.get("transitions") or [])
+    branches: list[dict[str, Any]] = list(gblk.get("branches") or [])
+    connections: list[dict[str, Any]] = list(gblk.get("connections") or [])
+
+    next_id = 1
+
+    def alloc_id() -> str:
+        nonlocal next_id
+        val = str(next_id)
+        next_id += 1
+        return val
+
+    node_lid: dict[tuple[str, int], str] = {}
+    step_name_by_no: dict[int, str] = {}
+
+    for s in steps:
+        no = int(s.get("number") or 0)
+        node_lid[("Step", no)] = alloc_id()
+        step_name_by_no[no] = str(s.get("name") or f"S{no}")
+    for t in transitions:
+        no = int(t.get("number") or 0)
+        node_lid[("Transition", no)] = alloc_id()
+    for b in branches:
+        no = int(b.get("number") or 0)
+        node_lid[("Branch", no)] = alloc_id()
+
+    incoming: dict[tuple[str, int], list[tuple[str, int]]] = {}
+    jump_conns: list[dict[str, Any]] = []
+    for c in connections:
+        fk = str(c.get("from_kind") or "Step")
+        fno = int(c.get("from_no") or 0)
+        tk = str(c.get("to_kind") or "Transition")
+        tno = int(c.get("to_no") or 0)
+        ltype = str(c.get("link_type") or "")
+        if ltype.lower() == "jump":
+            jump_conns.append(c)
+        elif (fk, fno) in node_lid and (tk, tno) in node_lid:
+            incoming.setdefault((tk, tno), []).append((fk, fno))
+
+    y_pos = 40
+    for s in steps:
+        no = int(s.get("number") or 0)
+        lid = node_lid[("Step", no)]
+        sname = step_name_by_no[no]
+        is_init = "true" if s.get("init") else "false"
+        step_el = ET.SubElement(
+            sfc_el,
+            _tag("step"),
+            {"localId": lid, "name": sname, "initialStep": is_init},
+        )
+        _append_position(step_el, 120, y_pos)
+        preds = [(node_lid[p], None) for p in incoming.get(("Step", no), []) if p in node_lid]
+        if preds:
+            _append_connection_point_in(step_el, preds)
+        else:
+            ET.SubElement(step_el, _tag("connectionPointIn"))
+        ET.SubElement(step_el, _tag("connectionPointOut"))
+
+        actions = list(s.get("actions") or [])
+        if actions:
+            ab_el = ET.SubElement(sfc_el, _tag("actionBlock"), {"localId": alloc_id()})
+            _append_position(ab_el, 240, y_pos)
+            _append_connection_point_in(ab_el, [(lid, None)])
+            for act in actions:
+                qual = str(act.get("qualifier") or "N")
+                tgt = str(act.get("target") or act.get("raw") or "")
+                a_el = ET.SubElement(ab_el, _tag("action"), {"localId": alloc_id(), "qualifier": qual})
+                if tgt:
+                    inl = ET.SubElement(a_el, _tag("inline"))
+                    st = ET.SubElement(inl, _tag("ST"))
+                    p = ET.SubElement(st, f"{{{XHTML_NS}}}p")
+                    p.text = f"{tgt}"
+        y_pos += 80
+
+    for t in transitions:
+        no = int(t.get("number") or 0)
+        lid = node_lid[("Transition", no)]
+        tr_el = ET.SubElement(sfc_el, _tag("transition"), {"localId": lid, "priority": "0"})
+        _append_position(tr_el, 120, y_pos)
+        preds = [(node_lid[p], None) for p in incoming.get(("Transition", no), []) if p in node_lid]
+        if preds:
+            _append_connection_point_in(tr_el, preds)
+        else:
+            ET.SubElement(tr_el, _tag("connectionPointIn"))
+        ET.SubElement(tr_el, _tag("connectionPointOut"))
+
+        cond = str(t.get("condition") or "").strip()
+        cond_el = ET.SubElement(tr_el, _tag("condition"))
+        inl = ET.SubElement(cond_el, _tag("inline"))
+        st = ET.SubElement(inl, _tag("ST"))
+        p = ET.SubElement(st, f"{{{XHTML_NS}}}p")
+        p.text = cond or "TRUE"
+        y_pos += 60
+
+    for b in branches:
+        no = int(b.get("number") or 0)
+        btype = str(b.get("type") or "AltBegin")
+        tag_name = _BRANCH_TYPE_TAGS.get(btype, "selectionDivergence")
+        lid = node_lid[("Branch", no)]
+        br_el = ET.SubElement(sfc_el, _tag(tag_name), {"localId": lid})
+        _append_position(br_el, 120, y_pos)
+        preds = [(node_lid[p], None) for p in incoming.get(("Branch", no), []) if p in node_lid]
+        if preds:
+            _append_connection_point_in(br_el, preds)
+        else:
+            ET.SubElement(br_el, _tag("connectionPointIn"))
+        ET.SubElement(br_el, _tag("connectionPointOut"))
+        y_pos += 40
+
+    for jc in jump_conns:
+        fk = str(jc.get("from_kind") or "Transition")
+        fno = int(jc.get("from_no") or 0)
+        tno = int(jc.get("to_no") or 0)
+        target_name = step_name_by_no.get(tno, f"S{tno}")
+        j_el = ET.SubElement(
+            sfc_el,
+            _tag("jumpStep"),
+            {"localId": alloc_id(), "targetName": target_name},
+        )
+        _append_position(j_el, 240, y_pos)
+        src_lid = node_lid.get((fk, fno))
+        if src_lid:
+            _append_connection_point_in(j_el, [(src_lid, None)])
+        else:
+            ET.SubElement(j_el, _tag("connectionPointIn"))
+        y_pos += 40
 
 
 def export_plcopen_xml(

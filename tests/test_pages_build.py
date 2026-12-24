@@ -26,9 +26,10 @@ def test_build_pages_bundle_and_contents(tmp_path: Path) -> None:
     zip_path = tmp_path / "open_zap.zip"
     servo_demo = tmp_path / "demos" / "servo_station.html"
     conveyor_demo = tmp_path / "demos" / "conveyor_scl_lad.html"
+    graph_demo = tmp_path / "demos" / "graph_sfc_demo.html"
 
     assert nojekyll.is_file()
-    for f in (index_html, zip_path, servo_demo, conveyor_demo):
+    for f in (index_html, zip_path, servo_demo, conveyor_demo, graph_demo):
         assert f.is_file() and f.stat().st_size > 0
 
     # Verify open_zap.zip contents
@@ -41,6 +42,7 @@ def test_build_pages_bundle_and_contents(tmp_path: Path) -> None:
         "open_zap/html_dossier.py",
         "open_zap/simaticml.py",
         "open_zap/scl.py",
+        "open_zap/graph.py",
     ):
         assert required in names
 
@@ -49,6 +51,7 @@ def test_build_pages_bundle_and_contents(tmp_path: Path) -> None:
     assert "./open_zap.zip" in idx_txt
     assert "./demos/servo_station.html" in idx_txt
     assert "./demos/conveyor_scl_lad.html" in idx_txt
+    assert "./demos/graph_sfc_demo.html" in idx_txt
     assert "pyodide" in idx_txt.lower()
     assert "C:\\" not in idx_txt
     assert "/Users/" not in idx_txt
@@ -72,3 +75,8 @@ def test_build_pages_bundle_and_contents(tmp_path: Path) -> None:
     conveyor_txt = conveyor_demo.read_text(encoding="utf-8")
     assert "Conveyor_StateMachine" in conveyor_txt
     assert "tab-scl" in conveyor_txt
+
+    graph_txt = graph_demo.read_text(encoding="utf-8")
+    assert "Packaging_Sequencer" in graph_txt
+    assert "tab-graph" in graph_txt
+    assert "<svg" in graph_txt

@@ -465,12 +465,12 @@ class GraphSequence:
         max_cols = max((len(v) for v in by_level.values()), default=1)
         max_lvl = max(by_level.keys(), default=0)
 
-        col_w = 240
-        row_h = 84
+        col_w = 340
+        row_h = 74
         pad_x = 60
-        pad_y = 48
-        jump_gutter = 34 * max(1, len(jump_edges)) + 40
-        width = max(560, pad_x * 2 + max_cols * col_w + jump_gutter)
+        pad_y = 44
+        jump_gutter = 34 * max(1, len(jump_edges)) + 80
+        width = max(680, pad_x * 2 + max_cols * col_w + jump_gutter)
         height = max(260, pad_y * 2 + (max_lvl + 1) * row_h)
 
         pos: dict[str, tuple[float, float]] = {}
@@ -537,8 +537,8 @@ class GraphSequence:
                     f'class="oz-g-edge" marker-end="url(#oz-arr)" />'
                 )
 
-        # Draw staggered jump loop-back edges on the right gutter
-        right_base = pad_x + max_cols * col_w - 20
+        # Draw staggered jump loop-back edges on the right gutter (clear of transition labels)
+        right_base = pad_x + max_cols * col_w + 40
         for ji, (u, v, _) in enumerate(jump_edges):
             x1, y1 = pos[u]
             x2, y2 = pos[v]

@@ -250,3 +250,74 @@ def test_simaticml_graph_xml_and_cli_and_dossier(tmp_path: Path, capsys) -> None
     assert "Secuencias GRAPH" in html_str
     assert "ReadyLamp" in html_str
     assert "PhotoEye" in html_str
+
+
+def test_plcopen_sfc_export_for_graph_blocks() -> None:
+    import xml.etree.ElementTree as ET
+    from open_zap.plcopen import export_plcopen_xml
+
+    project = {
+        "project_name": "SfcExportDemo",
+        "networks": [],
+        "scl_blocks": [],
+        "graph_blocks": [
+            {
+                "name": "PackSeq_FB",
+                "block_id": "FB1",
+                "steps": [
+                    {
+                        "number": 1,
+                        "name": "Idle",
+                        "init": True,
+                        "actions": [{"qualifier": "N", "target": "ReadyLamp", "event": "", "raw": ""}],
+                    },
+                    {"number": 2, "name": "RunA", "init": False, "actions": []},
+                    {"number": 3, "name": "RunB", "init": False, "actions": []},
+                ],
+                "transitions": [
+                    {"number": 1, "name": "T1", "condition": "Start AND Ok", "operands": ["Start", "Ok"]},
+                    {"number": 2, "name": "T2", "condition": "ModeB", "operands": ["ModeB"]},
+                    {"number": 3, "name": "T3", "condition": "Done", "operands": ["Done"]},
+                ],
+                "branches": [
+                    {"number": 1, "type": "AltBegin", "cardinality": 2},
+                    {"number": 2, "type": "SimBegin", "cardinality": 2},
+                ],
+                "connections": [
+                    {"from_kind": "Step", "from_no": 1, "to_kind": "Branch", "to_no": 1, "link_type": ""},
+                    {"from_kind": "Branch", "from_no": 1, "to_kind": "Transition", "to_no": 1, "link_type": ""},
+                    {"from_kind": "Branch", "from_no": 1, "to_kind": "Transition", "to_no": 2, "link_type": ""},
+                    {"from_kind": "Transition", "from_no": 1, "to_kind": "Step", "to_no": 2, "link_type": ""},
+                    {"from_kind": "Transition", "from_no": 2, "to_kind": "Step", "to_no": 3, "link_type": ""},
+                    {"from_kind": "Step", "from_no": 2, "to_kind": "Transition", "to_no": 3, "link_type": ""},
+                    {"from_kind": "Transition", "from_no": 3, "to_kind": "Step", "to_no": 1, "link_type": "Jump"},
+                ],
+            }
+        ],
+    }
+
+    xml_text = export_plcopen_xml(project, product_version="0.5.0")
+    root = ET.fromstring(xml_text)
+
+    def local(t: str) -> str:
+        return t.split("}")[-1] if "}" in t else t
+
+    tags = [local(el.tag) for el in root.iter()]
+    assert "SFC" in tags
+    assert "step" in tags
+    assert "actionBlock" in tags
+    assert "transition" in tags
+    assert "selectionDivergence" in tags
+    assert "simultaneousDivergence" in tags
+    assert "jumpStep" in tags
+
+    sfc_pou = next(
+        el for el in root.iter()
+        if local(el.tag) == "pou" and el.attrib.get("name") == "PackSeq_FB"
+    )
+    assert sfc_pou.attrib.get("pouType") == "functionBlock"
+
+    jump_el = next(el for el in sfc_pou.iter() if local(el.tag) == "jumpStep")
+    assert jump_el.attrib.get("targetName") == "Idle"
+    assert "Start AND Ok" in xml_text
+    assert "ReadyLamp" in xml_text
