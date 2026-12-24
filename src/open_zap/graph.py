@@ -474,7 +474,7 @@ class GraphSequence:
         pad_y = 44
         jump_gutter = 34 * max(1, len(jump_edges)) + 80
         width = max(680, pad_x * 2 + max_cols * col_w + jump_gutter)
-        height = max(260, pad_y * 2 + (max_lvl + 1) * row_h)
+        height = max(260, pad_y * 2 + (max_lvl + 1) * row_h + (24 if jump_edges else 0))
 
         pos: dict[str, tuple[float, float]] = {}
         for lvl, nodes in sorted(by_level.items()):
@@ -547,11 +547,26 @@ class GraphSequence:
             x1, y1 = pos[u]
             x2, y2 = pos[v]
             rail_x = right_base + ji * 26
-            parts.append(
-                f'<path d="M {x1 + 24:.1f} {y1:.1f} L {rail_x:.1f} {y1:.1f} '
-                f'L {rail_x:.1f} {y2:.1f} L {x2 + 80:.1f} {y2:.1f}" '
-                f'class="oz-g-jump" marker-end="url(#oz-arr-jump)" />'
-            )
+            if u.startswith("T"):
+                exit_y = y1 + 20.0 + ji * 6.0
+                parts.append(
+                    f'<path d="M {x1:.1f} {y1 + 4:.1f} L {x1:.1f} {exit_y:.1f} '
+                    f'L {rail_x:.1f} {exit_y:.1f} L {rail_x:.1f} {y2:.1f} L {x2 + 80:.1f} {y2:.1f}" '
+                    f'class="oz-g-jump" marker-end="url(#oz-arr-jump)" />'
+                )
+            elif u.startswith("S"):
+                parts.append(
+                    f'<path d="M {x1 + 78:.1f} {y1:.1f} L {rail_x:.1f} {y1:.1f} '
+                    f'L {rail_x:.1f} {y2:.1f} L {x2 + 80:.1f} {y2:.1f}" '
+                    f'class="oz-g-jump" marker-end="url(#oz-arr-jump)" />'
+                )
+            else:
+                exit_y = y1 + 20.0 + ji * 6.0
+                parts.append(
+                    f'<path d="M {x1:.1f} {y1:.1f} L {x1:.1f} {exit_y:.1f} '
+                    f'L {rail_x:.1f} {exit_y:.1f} L {rail_x:.1f} {y2:.1f} L {x2 + 80:.1f} {y2:.1f}" '
+                    f'class="oz-g-jump" marker-end="url(#oz-arr-jump)" />'
+                )
 
         # Draw nodes
         for nid in all_nodes:

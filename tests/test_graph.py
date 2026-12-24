@@ -420,3 +420,54 @@ def test_graph_svg_css_variables_match_dossier_tokens() -> None:
     for stale in ("--bg-panel", "--bg-card", "--border-strong", "--border-subtle"):
         assert stale not in svg
 
+
+def test_graph_jump_edge_routes_below_transition_label() -> None:
+    import re
+    import xml.etree.ElementTree as ET
+
+    raw_xml = """<GraphStructure>
+  <Sequence>
+    <Steps>
+      <Step Number="1" Name="Idle" Init="true" />
+      <Step Number="2" Name="Run" />
+    </Steps>
+    <Transitions>
+      <Transition Number="1" Name="Start" />
+      <Transition Number="6" Name="CycleClear" />
+    </Transitions>
+    <Branches />
+    <Structure>
+      <Connection><Step No="1" Out="S" /><Transition No="1" In="T" /></Connection>
+      <Connection><Transition No="1" Out="T" /><Step No="2" In="S" /></Connection>
+      <Connection><Step No="2" Out="S" /><Transition No="6" In="T" /></Connection>
+      <Connection><Transition No="6" Out="T" /><Step No="1" In="S" LinkType="Jump" /></Connection>
+    </Structure>
+  </Sequence>
+</GraphStructure>"""
+    seq = parse_graph_structure_xml(raw_xml, name="JumpRouteSeq")
+    assert seq is not None
+    svg = seq.to_svg()
+    root = ET.fromstring(svg)
+    svg_h = float(root.attrib["height"])
+
+    # Locate T6 transition label y and jump path d
+    t6_lbl = next(
+        el for el in root.iter()
+        if el.tag.endswith("}text") and el.attrib.get("class") == "oz-g-trans-lbl" and "T6" in (el.text or "")
+    )
+    lbl_y = float(t6_lbl.attrib["y"])  # y1 + 4
+
+    jump_path = next(
+        el for el in root.iter()
+        if el.tag.endswith("}path") and el.attrib.get("class") == "oz-g-jump"
+    )
+    coords = [float(v) for v in re.findall(r"-?\d+(?:\.\d+)?", jump_path.attrib["d"])]
+    # M x1, (y1+4) L x1, (y1+20) L rail_x, (y1+20) L rail_x, y2 L (x2+80), y2
+    assert len(coords) == 10
+    start_x, start_y, drop_x, drop_y, _rail_x, horiz_y = coords[:6]
+    assert abs(start_x - drop_x) < 1e-6
+    assert abs(start_y - lbl_y) < 1e-6
+    assert abs(drop_y - horiz_y) < 1e-6
+    assert drop_y >= lbl_y + 15.0
+    assert drop_y < svg_h
+
