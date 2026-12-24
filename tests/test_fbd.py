@@ -212,14 +212,16 @@ def test_fbd_dynamic_left_margin_and_multibranch_routing() -> None:
         if el.tag.endswith("}text") and "x" in el.attrib:
             assert float(el.attrib["x"]) >= 0.0
 
-    # Confirm multiple polylines between column 0 and column 1 get staggered mid_x coordinates
+    # Confirm routed 4-point polylines stay cleanly inside the inter-column channel
+    # (straight 1-to-1 wires emit 2-point horizontal polylines; symmetric 2-input fan-in shares channel center)
     mid_xs: set[float] = set()
     for el in root.iter():
         if el.tag.endswith("}polyline"):
             pts = [tuple(float(v) for v in p.split(",")) for p in el.attrib["points"].split()]
-            assert len(pts) == 4
-            mid_xs.add(round(pts[1][0], 1))
-    assert len(mid_xs) >= 2
+            assert len(pts) in (2, 4)
+            if len(pts) == 4:
+                mid_xs.add(round(pts[1][0], 1))
+    assert len(mid_xs) >= 1
 
 
 def test_fbd_connected_component_banding_and_skip_column_routing() -> None:
@@ -293,6 +295,78 @@ def test_fbd_connected_component_banding_and_skip_column_routing() -> None:
     ]
     assert len(add_eno_wire_ys) == 1
     assert abs(add_eno_wire_ys[0] - (text_y["Sum_Val"] - 4.0)) >= 20.0
+
+    # No negative text coordinates
+    for el in root.iter():
+        if el.tag.endswith("}text") and "x" in el.attrib:
+            assert float(el.attrib["x"]) >= 0.0
+
+
+def test_fbd_concentric_fanin_and_straight_one_to_one_wire() -> None:
+    nw = {
+        "index": 7,
+        "nid": "70",
+        "language": "FBD_CLASSIC",
+        "elements": [
+            {"uid": "1", "kind": "Part", "name": "Eq", "pins": {"in1": "A1", "in2": "1"}, "negated_pins": []},
+            {"uid": "2", "kind": "Part", "name": "Eq", "pins": {"in1": "A2", "in2": "2"}, "negated_pins": []},
+            {"uid": "3", "kind": "Part", "name": "Eq", "pins": {"in1": "A3", "in2": "3"}, "negated_pins": []},
+            {"uid": "4", "kind": "Part", "name": "Eq", "pins": {"in1": "A4", "in2": "4"}, "negated_pins": []},
+            {"uid": "5", "kind": "Part", "name": "Eq", "pins": {"in1": "A5", "in2": "5"}, "negated_pins": []},
+            {"uid": "6", "kind": "Part", "name": "A", "pins": {}, "negated_pins": []},
+            {"uid": "7", "kind": "Part", "name": "SCoil", "pins": {"operand": "FanIn_Set"}, "negated_pins": []},
+        ],
+        "wires": [
+            {
+                "powerrail": False,
+                "pcon_links": [
+                    {"from_uid": "1", "from_pin": "out", "to_uid": "6", "to_pin": "in1"},
+                    {"from_uid": "2", "from_pin": "out", "to_uid": "6", "to_pin": "in2"},
+                    {"from_uid": "3", "from_pin": "out", "to_uid": "6", "to_pin": "in3"},
+                    {"from_uid": "4", "from_pin": "out", "to_uid": "6", "to_pin": "in4"},
+                    {"from_uid": "5", "from_pin": "out", "to_uid": "6", "to_pin": "in5"},
+                    {"from_uid": "6", "from_pin": "out", "to_uid": "7", "to_pin": "in"},
+                ],
+            }
+        ],
+    }
+
+    svg = render_fbd_network_svg(nw)
+    root = ET.fromstring(svg)
+    assert root.tag.endswith("svg")
+
+    # Collect polylines as list of (x, y) tuples
+    polys: list[list[tuple[float, float]]] = []
+    for el in root.iter():
+        if el.tag.endswith("}polyline"):
+            pts = [tuple(float(v) for v in p.split(",")) for p in el.attrib["points"].split()]
+            polys.append(pts)
+
+    # 5 fan-in edges + 1 gate->coil edge
+    assert len(polys) == 6
+
+    # Separate fan-in (left column) vs gate->coil (right column)
+    max_start_x = max(p[0][0] for p in polys)
+    fanin_polys = [p for p in polys if p[0][0] < max_start_x - 10.0]
+    coil_polys = [p for p in polys if p[0][0] >= max_start_x - 10.0]
+    assert len(fanin_polys) == 5
+    assert len(coil_polys) == 1
+
+    # 1-to-1 gate->coil connection is dead-straight horizontally
+    coil_pts = coil_polys[0]
+    assert abs(coil_pts[0][1] - coil_pts[-1][1]) < 1e-6
+
+    # Sort fan-in edges by destination pin Y (in1..in5)
+    fanin_polys.sort(key=lambda p: p[-1][1])
+    in1, in2, in3, in4, in5 = fanin_polys
+
+    # Middle wire (in3) is straight horizontal
+    assert abs(in3[0][1] - in3[-1][1]) < 1e-6
+
+    # Concentric nesting: outer sources have strictly larger mid_x than inner sources
+    assert len(in1) == 4 and len(in2) == 4 and len(in4) == 4 and len(in5) == 4
+    assert in1[1][0] > in2[1][0]
+    assert in5[1][0] > in4[1][0]
 
     # No negative text coordinates
     for el in root.iter():

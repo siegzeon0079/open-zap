@@ -1322,11 +1322,19 @@ def render_fbd_network_svg(
             gap = max(120.0, col_right_lbl_w.get(c, 0.0) + col_wired_lbl_pad.get(next_c, 0.0) + channel_w)
             cur_x += col_box_w[c] + gap
 
-    # Compute per-band box positions with vertical alignment to upstream midpoint
+    # Compute per-band box positions with Col 0 ordering and pin-exact vertical alignment
     box_geom: dict[str, tuple[float, float, float, float]] = {}  # uid -> (x, y, w, h)
     pin_pos: dict[tuple[str, str], tuple[float, float]] = {}
     band_sep_ys: list[float] = []
     skip_detour_y: dict[tuple[str, str, str, str], float] = {}
+
+    def _pin_offset_y(dst_uid: str, dst_pin: str) -> float:
+        ipins = in_pins_by_uid[dst_uid]
+        try:
+            idx_p = ipins.index(dst_pin)
+        except ValueError:
+            idx_p = 0
+        return hdr_h + 14.0 + idx_p * pin_step
 
     band_y = top_pad
     for b_idx, comp_uids in enumerate(components):
@@ -1335,46 +1343,97 @@ def render_fbd_network_svg(
             band_by_col.setdefault(col_map[uid], []).append(uid)
 
         rel_y: dict[str, float] = {}
+
+        def _rel_out_y(src_uid: str, src_pin: str) -> float:
+            if split_eno_out.get(src_uid) and src_pin.strip().lower() == "eno":
+                return rel_y[src_uid] + hdr_h + 14.0
+            return rel_y[src_uid] + hdr_h + (el_box_h[src_uid] - hdr_h) / 2.0
+
         band_cols = sorted(band_by_col.keys())
-        for c in band_cols:
+        for c_i, c in enumerate(band_cols):
             c_uids = band_by_col[c]
-            desired: list[tuple[float, int, str]] = []
+            if c_i == 0:
+                def _col0_sort_key(uid: str) -> tuple[int, int, int, int]:
+                    outs = out_links.get(uid, [])
+                    if not outs:
+                        return (0, 999, 999, order_idx[uid])
+                    tier = 0
+                    min_dcol = 999
+                    min_pidx = 999
+                    for _sp, du, dp in outs:
+                        dcol = col_map.get(du, c)
+                        ipins = in_pins_by_uid.get(du, [])
+                        pidx = ipins.index(dp) if dp in ipins else 0
+                        min_dcol = min(min_dcol, dcol)
+                        min_pidx = min(min_pidx, pidx)
+                        if dcol > c + 1:
+                            if pidx < len(ipins) / 2.0:
+                                tier = -1
+                            elif tier == 0:
+                                tier = 1
+                    return (tier, min_dcol, min_pidx, order_idx[uid])
+
+                ordered_c0 = sorted(c_uids, key=_col0_sort_key)
+                cursor_y = 0.0
+                for uid in ordered_c0:
+                    bh = el_box_h[uid]
+                    rel_y[uid] = cursor_y
+                    cursor_y += bh + 34.0
+                continue
+
+            desired: list[tuple[float, int, str, float | None]] = []
             for uid in c_uids:
-                preds = [su for su, _sp, _dp in in_links.get(uid, []) if su in rel_y]
-                if preds:
-                    mid_cy = sum(rel_y[p] + el_box_h[p] * 0.5 for p in preds) / float(len(preds))
-                    desired.append((mid_cy, order_idx[uid], uid))
+                preds = [(su, sp, dp) for su, sp, dp in in_links.get(uid, []) if su in rel_y]
+                bh = el_box_h[uid]
+                if len(preds) == 1:
+                    su, sp, dp = preds[0]
+                    target_top = _rel_out_y(su, sp) - _pin_offset_y(uid, dp)
+                    desired.append((target_top + bh * 0.5, order_idx[uid], uid, target_top))
+                elif preds:
+                    avg_src_y = sum(_rel_out_y(su, sp) for su, sp, _dp in preds) / float(len(preds))
+                    avg_pin_off = sum(_pin_offset_y(uid, dp) for _su, _sp, dp in preds) / float(len(preds))
+                    target_top = avg_src_y - avg_pin_off
+                    desired.append((target_top + bh * 0.5, order_idx[uid], uid, target_top))
                 else:
-                    desired.append((1e9, order_idx[uid], uid))
+                    desired.append((1e9, order_idx[uid], uid, None))
             desired.sort()
 
-            cursor_y = 0.0
-            for mid_cy, _oi, uid in desired:
+            cursor_y = -1e9
+            for _cy, _oi, uid, target_top in desired:
                 bh = el_box_h[uid]
-                if mid_cy < 1e8:
-                    target_y = max(cursor_y, mid_cy - bh * 0.5)
+                if target_top is not None:
+                    actual_y = target_top if cursor_y < -1e8 else max(cursor_y, target_top)
                 else:
-                    target_y = cursor_y
-                rel_y[uid] = target_y
-                cursor_y = target_y + bh + 34.0
+                    actual_y = 0.0 if cursor_y < -1e8 else cursor_y
+                rel_y[uid] = actual_y
+                cursor_y = actual_y + bh + 34.0
 
         band_min_y = min(rel_y.values(), default=0.0)
         band_max_y = max((rel_y[u] + el_box_h[u] for u in comp_uids), default=50.0)
 
-        # Reserve bottom detour corridor for any skip-column edges inside this band
-        band_skip_edges: list[tuple[str, str, str, str]] = []
+        # Partition skip-column edges into top vs bottom detour corridors
+        top_skips: list[tuple[str, str, str, str]] = []
+        bot_skips: list[tuple[str, str, str, str]] = []
         for su in comp_uids:
             sc = col_map[su]
             for sp, du, dp in out_links.get(su, []):
                 if du in rel_y and col_map[du] > sc + 1:
-                    band_skip_edges.append((su, sp, du, dp))
+                    ipins = in_pins_by_uid.get(du, [])
+                    pidx = ipins.index(dp) if dp in ipins else 0
+                    if pidx < len(ipins) / 2.0:
+                        top_skips.append((su, sp, du, dp))
+                    else:
+                        bot_skips.append((su, sp, du, dp))
 
-        detour_offset = 0.0
-        if band_skip_edges:
-            base_detour = band_max_y + 18.0
-            for k, edge_key in enumerate(band_skip_edges):
-                skip_detour_y[edge_key] = band_y + (base_detour - band_min_y) + k * 14.0
-            detour_offset = 18.0 + len(band_skip_edges) * 14.0
+        top_detour_offset = (18.0 + len(top_skips) * 14.0) if top_skips else 0.0
+        bot_detour_offset = (18.0 + len(bot_skips) * 14.0) if bot_skips else 0.0
+
+        for k, edge_key in enumerate(top_skips):
+            skip_detour_y[edge_key] = band_y + 10.0 + k * 14.0
+        if bot_skips:
+            base_bot = band_y + top_detour_offset + (band_max_y - band_min_y) + 18.0
+            for k, edge_key in enumerate(bot_skips):
+                skip_detour_y[edge_key] = base_bot + k * 14.0
 
         for uid in comp_uids:
             c = col_map[uid]
@@ -1383,13 +1442,13 @@ def render_fbd_network_svg(
             bw = el_box_w[uid]
             bh = el_box_h[uid]
             bx = cell_x + (cell_w - bw) * 0.5
-            by = band_y + (rel_y[uid] - band_min_y)
+            by = band_y + top_detour_offset + (rel_y[uid] - band_min_y)
             box_geom[uid] = (bx, by, bw, bh)
             for idx_p, pname in enumerate(in_pins_by_uid[uid]):
                 py = by + hdr_h + 14.0 + idx_p * pin_step
                 pin_pos[(uid, pname)] = (bx, py)
 
-        band_h = (band_max_y - band_min_y) + detour_offset
+        band_h = top_detour_offset + (band_max_y - band_min_y) + bot_detour_offset
         if b_idx < len(components) - 1:
             band_sep_ys.append(band_y + band_h + 14.0)
         band_y += band_h + 28.0
@@ -1456,30 +1515,66 @@ def render_fbd_network_svg(
         edges_by_src_col.setdefault(sc, []).append((out_y, su, sp, du, dp))
 
     for sc, grp in edges_by_src_col.items():
-        # Sort by source Y for tidy parallel vertical trunks
-        grp.sort(key=lambda item: (item[0], pin_pos[(item[3], item[4])][1]))
-        total_e = len(grp)
-        for e_idx, (out_y, su, _sp, du, dp) in enumerate(grp):
+        # Concentric fan-in nesting: downward edges sorted src_y asc, upward src_y desc,
+        # both assigned strictly decreasing mid_x so outer sources take rightmost channels.
+        down_edges: list[tuple[float, float, str, str, str, str]] = []
+        flat_edges: list[tuple[float, float, str, str, str, str]] = []
+        up_edges: list[tuple[float, float, str, str, str, str]] = []
+        for out_y, su, sp, du, dp in grp:
+            dy = pin_pos[(du, dp)][1]
+            if out_y < dy - 0.5:
+                down_edges.append((out_y, dy, su, sp, du, dp))
+            elif out_y > dy + 0.5:
+                up_edges.append((out_y, dy, su, sp, du, dp))
+            else:
+                flat_edges.append((out_y, dy, su, sp, du, dp))
+
+        down_edges.sort(key=lambda item: (item[0], item[1]))
+        up_edges.sort(key=lambda item: (-item[0], -item[1]))
+
+        def _emit_edge(out_y: float, dy: float, su: str, du: str, dp: str, mid_x: float | None) -> None:
             sx, _sy, sw, _sh = box_geom[su]
             out_x = sx + sw
-            dx, dy = pin_pos[(du, dp)]
+            dx = pin_pos[(du, dp)][0]
             du_el = el_by_uid[du]
             du_neg = {str(p).strip().lower() for p in (du_el.get("negated_pins") or [])}
             end_x = dx - 8.0 if dp.strip().lower() in du_neg else dx
-            # Keep vertical trunk inside clear routing zone after source box and before dest pin labels
-            next_lbl_clear = col_wired_lbl_pad.get(col_map[du], 0.0)
-            src_lbl_clear = col_right_lbl_w.get(sc, 0.0) if split_eno_out.get(su) else 0.0
-            ch_left = out_x + max(18.0, src_lbl_clear)
-            ch_right = max(ch_left + 12.0, end_x - max(18.0, next_lbl_clear))
-            if total_e == 1:
-                mid_x = (ch_left + ch_right) * 0.5
+            if mid_x is None:
+                parts.append(
+                    f'  <polyline class="wire" fill="none" '
+                    f'points="{out_x:.1f},{out_y:.1f} {end_x:.1f},{dy:.1f}" />'
+                )
             else:
-                frac = e_idx / float(total_e - 1)
-                mid_x = ch_left + frac * (ch_right - ch_left)
-            parts.append(
-                f'  <polyline class="wire" fill="none" '
-                f'points="{out_x:.1f},{out_y:.1f} {mid_x:.1f},{out_y:.1f} {mid_x:.1f},{dy:.1f} {end_x:.1f},{dy:.1f}" />'
-            )
+                parts.append(
+                    f'  <polyline class="wire" fill="none" '
+                    f'points="{out_x:.1f},{out_y:.1f} {mid_x:.1f},{out_y:.1f} {mid_x:.1f},{dy:.1f} {end_x:.1f},{dy:.1f}" />'
+                )
+
+        for out_y, dy, su, _sp, du, dp in flat_edges:
+            _emit_edge(out_y, dy, su, du, dp, None)
+
+        for half in (down_edges, up_edges):
+            if not half:
+                continue
+            total_h = len(half)
+            for e_idx, (out_y, dy, su, _sp, du, dp) in enumerate(half):
+                sx, _sy, sw, _sh = box_geom[su]
+                out_x = sx + sw
+                dx = pin_pos[(du, dp)][0]
+                du_el = el_by_uid[du]
+                du_neg = {str(p).strip().lower() for p in (du_el.get("negated_pins") or [])}
+                end_x = dx - 8.0 if dp.strip().lower() in du_neg else dx
+                next_lbl_clear = col_wired_lbl_pad.get(col_map[du], 0.0)
+                src_lbl_clear = col_right_lbl_w.get(sc, 0.0) if split_eno_out.get(su) else 0.0
+                ch_left = out_x + max(18.0, src_lbl_clear)
+                ch_right = max(ch_left + 12.0, end_x - max(18.0, next_lbl_clear))
+                if total_h == 1:
+                    mid_x = (ch_left + ch_right) * 0.5
+                else:
+                    # Strictly decreasing mid_x from rightmost (e_idx=0) to leftmost (e_idx=total_h-1)
+                    frac = e_idx / float(total_h - 1)
+                    mid_x = ch_right - frac * (ch_right - ch_left)
+                _emit_edge(out_y, dy, su, du, dp, mid_x)
 
     # Boxes, pins, inversion bubbles, and operand labels
     for uid, el in el_by_uid.items():
