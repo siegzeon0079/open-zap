@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **Python 3.11 f-string Compatibility & Pages Cache-Busting (`Z5.3.1`):**
+  - Hoisted f-string expressions in `html_dossier.py` into local variables for Python 3.11 compatibility.
+  - Added an 8-char SHA-256 `?v=<hash>` query parameter and `{ cache: "no-store" }` to `fetch("./open_zap.zip")` in `scripts/build_pages.py`.
+
 ### Added
 - **Separated LAD / GRAPH SFC / GRAPH Transition SVGs & `open-awl` GUI Parity (`Z5.3`):**
   - Tagged `<FlgNet>` networks containing `Gate="TrCoil"` with `"is_graph_transition": True` (kept in `data["networks"]` for full `xref.py` indexing).

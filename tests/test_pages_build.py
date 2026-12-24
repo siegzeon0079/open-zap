@@ -49,6 +49,9 @@ def test_build_pages_bundle_and_contents(tmp_path: Path) -> None:
     # Verify index.html references and hygiene
     idx_txt = index_html.read_text(encoding="utf-8")
     assert "./open_zap.zip" in idx_txt
+    assert 'cache: "no-store"' in idx_txt
+    import re
+    assert re.search(r"\./open_zap\.zip\?v=[0-9a-f]{8}", idx_txt)
     assert "./demos/servo_station.html" in idx_txt
     assert "./demos/conveyor_scl_lad.html" in idx_txt
     assert "./demos/graph_sfc_demo.html" in idx_txt

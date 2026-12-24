@@ -9,6 +9,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import hashlib
 import sys
 import zipfile
 from pathlib import Path
@@ -772,7 +773,7 @@ def _index_html() -> str:
       await loadScript(PYODIDE_URL);
       const py = await loadPyodide();
       setStatus(t("unpacking"));
-      const resp = await fetch("./open_zap.zip");
+      const resp = await fetch("./open_zap.zip?v=__OPEN_AWL_ZAP_HASH__", { cache: "no-store" });
       if (!resp.ok) throw new Error("Failed to fetch ./open_zap.zip (HTTP " + resp.status + ")");
       const zipBuf = await resp.arrayBuffer();
       py.unpackArchive(zipBuf, "zip");
@@ -975,6 +976,7 @@ def build_pages(out_dir: Path) -> dict[str, Path]:
     with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
         for py_file in sorted(PKG_DIR.glob("*.py")):
             zf.write(py_file, arcname=f"open_zap/{py_file.name}")
+    zip_hash = hashlib.sha256(zip_path.read_bytes()).hexdigest()[:8]
 
     # Generate instant synthetic demos
     servo_path = demos_dir / "servo_station.html"
@@ -988,7 +990,10 @@ def build_pages(out_dir: Path) -> dict[str, Path]:
 
     # Main ISA-101 app shell
     index_path = out_dir / "index.html"
-    index_path.write_text(_index_html(), encoding="utf-8")
+    index_path.write_text(
+        _index_html().replace("__OPEN_AWL_ZAP_HASH__", zip_hash),
+        encoding="utf-8",
+    )
 
     return {
         "nojekyll": nojekyll,
