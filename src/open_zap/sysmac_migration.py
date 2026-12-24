@@ -40,6 +40,19 @@ _STANDARD_IEC_FBS: set[str] = {
     "F_TRIG",
     "SR",
     "RS",
+    "LIMIT",
+    "MIN",
+    "MAX",
+    "SEL",
+    "MUX",
+}
+
+_MATH_OPS: dict[str, str] = {
+    "add": "+",
+    "sub": "-",
+    "mul": "*",
+    "div": "/",
+    "mod": "MOD",
 }
 
 _CONTACT_NAMES = {"contact", "pcontact", "ncontact", "nc_contact", "nocontact", "nccontact"}
@@ -273,8 +286,9 @@ def _translate_network(
             var_registry[ident] = (prev_dt, prev_cmt)
         return ident
 
-    # Pre-register R_TRIG / F_TRIG instances for edge contacts in this network
+    # Pre-register R_TRIG / F_TRIG instances for edge contacts and edge boxes in this network
     edge_map: dict[str, str] = {}
+    edge_box_uids: set[str] = set()
     edge_counter = 0
     has_ld_edge_note = False
     for el in elements:
@@ -292,6 +306,16 @@ def _translate_network(
             pin_dt = (el.get("pin_types") or {}).get("operand", "")
             ident = record_var(raw_op, _infer_var_type("operand", raw_op, pin_dt)) if raw_op else "TRUE"
             lines.append(f"{trig_inst}(Clk := {ident});")
+            has_ld_edge_note = True
+        elif nl in ("pbox", "nbox"):
+            edge_counter += 1
+            trig_type = "R_TRIG" if nl == "pbox" else "F_TRIG"
+            raw_mem = _primary_operand(el)
+            trig_inst = _sanitize_ident(raw_mem) if raw_mem else f"{trig_type}_NW{idx:02d}_{edge_counter}"
+            uid_str = str(el.get("uid", ""))
+            edge_map[uid_str] = trig_inst
+            edge_box_uids.add(uid_str)
+            fb_instances.setdefault(trig_inst, trig_type)
             has_ld_edge_note = True
 
     def expr_for(uid: str, visiting: set[str] | None = None) -> str:
@@ -344,6 +368,12 @@ def _translate_network(
             up_wrapped = f"({up})" if " OR " in up else up
             return f"{up_wrapped} AND {cmp_expr}"
 
+        if name_low == "not" and el.get("kind") != "Call":
+            return f"NOT ({up})"
+
+        if name_low in ("pbox", "nbox") and el.get("kind") != "Call" and uid in edge_map:
+            return f"{edge_map[uid]}.Q"
+
         if name_low in _CONTACT_NAMES and el.get("kind") != "Call":
             if uid in edge_map:
                 term = f"NOT {edge_map[uid]}.Q" if _is_negated(el) else f"{edge_map[uid]}.Q"
@@ -394,6 +424,12 @@ def _translate_network(
             if up == "PWR":
                 return sym
             return f"({up}) -- {sym}" if " OR " in up else f"{up} -- {sym}"
+
+        if name_low == "not" and el.get("kind") != "Call":
+            return f"NOT ({up})"
+
+        if name_low in ("pbox", "nbox") and el.get("kind") != "Call" and uid in edge_map:
+            return f"{edge_map[uid]}.Q"
 
         if name_low in _CONTACT_NAMES and el.get("kind") != "Call":
             raw_op = _primary_operand(el)
@@ -457,6 +493,109 @@ def _translate_network(
                 raw_op = _primary_operand(el)
                 if raw_op:
                     record_var(raw_op, _infer_var_type("operand", raw_op, pin_types.get("operand", "")))
+            continue
+
+        if kind != "Call" and name_low == "not":
+            continue
+
+        if kind != "Call" and name_low in ("pbox", "nbox") and uid in edge_box_uids:
+            en_expr = upstream_en(uid)
+            ld_en = upstream_ld(uid)
+            trig_inst = edge_map[uid]
+            lines.append(f"{trig_inst}(Clk := {en_expr});")
+            ld_lines.append(f"- `{ld_en} -- [{name.upper()}] {trig_inst}.Q`")
+            continue
+
+        if kind != "Call" and name_low == "resetiectimercoil":
+            raw_op = _primary_operand(el)
+            timer_inst = _sanitize_ident(raw_op) if raw_op else f"Timer_{uid}"
+            en_expr = upstream_en(uid)
+            ld_en = upstream_ld(uid)
+            if en_expr == "TRUE":
+                lines.append(f"{timer_inst}(IN := FALSE, PT := T#0s);")
+            else:
+                lines.append(f"IF {en_expr} THEN")
+                lines.append(f"    {timer_inst}(IN := FALSE, PT := T#0s);")
+                lines.append("END_IF;")
+            ld_lines.append(f"- `{ld_en} -- (RT) {timer_inst}`")
+            continue
+
+        if kind != "Call" and name_low in _MATH_OPS:
+            en_expr = upstream_en(uid)
+            ld_en = upstream_ld(uid)
+            math_op = _MATH_OPS[name_low]
+            in_keys = sorted(
+                [k for k in pins if k.strip().lower() not in ("en", "eno") and not _is_output_pin(k)],
+                key=lambda p: (0, int(p[2:])) if p.lower().startswith("in") and p[2:].isdigit() else (1, 0),
+            )
+            terms: list[str] = []
+            prop_dt = "DINT"
+            for pk in in_keys:
+                raw_v = str(pins[pk])
+                v_dt = _infer_var_type(pk, raw_v, pin_types.get(pk, ""))
+                if v_dt == "LREAL":
+                    prop_dt = "LREAL"
+                terms.append(record_var(raw_v, v_dt))
+            expr_txt = f" {math_op} ".join(terms) if terms else "0"
+            raw_out = str(pins.get("out") or pins.get("OUT") or pins.get("out1") or pins.get("OUT1") or "OUT")
+            explicit_out_dt = pin_types.get("out") or pin_types.get("OUT") or pin_types.get("out1") or pin_types.get("OUT1") or ""
+            out_dt = _infer_var_type("out", raw_out, explicit_out_dt) if explicit_out_dt else prop_dt
+            dst_expr = record_var(raw_out, out_dt)
+            stmt = f"{dst_expr} := ({expr_txt});"
+            if en_expr == "TRUE":
+                lines.append(stmt)
+            else:
+                lines.append(f"IF {en_expr} THEN")
+                lines.append(f"    {stmt}")
+                lines.append("END_IF;")
+            ld_lines.append(f"- `{ld_en} -- [{name.upper()}] {expr_txt} -> {dst_expr}`")
+            continue
+
+        if kind != "Call" and name_low == "convert":
+            en_expr = upstream_en(uid)
+            ld_en = upstream_ld(uid)
+            raw_in = str(pins.get("in") or pins.get("IN") or "0")
+            raw_out = str(pins.get("out") or pins.get("OUT") or pins.get("out1") or pins.get("OUT1") or "OUT")
+            src_dt = _infer_var_type("", raw_in, pin_types.get("in", pin_types.get("IN", "")))
+            explicit_out_dt = pin_types.get("out") or pin_types.get("OUT") or pin_types.get("out1") or pin_types.get("OUT1") or ""
+            out_dt = _infer_var_type("out", raw_out, explicit_out_dt) if explicit_out_dt else src_dt
+            src_expr = record_var(raw_in, src_dt)
+            dst_expr = record_var(raw_out, out_dt)
+            stmt = f"{dst_expr} := {src_expr}; (* Convert *)"
+            if en_expr == "TRUE":
+                lines.append(stmt)
+            else:
+                lines.append(f"IF {en_expr} THEN")
+                lines.append(f"    {stmt}")
+                lines.append("END_IF;")
+            ld_lines.append(f"- `{ld_en} -- [CONVERT] {src_expr} -> {dst_expr}`")
+            continue
+
+        if name_low == "limit":
+            en_expr = upstream_en(uid)
+            ld_en = upstream_ld(uid)
+            raw_mn = str(pins.get("MN") or pins.get("mn") or "0")
+            raw_in = str(pins.get("IN") or pins.get("in") or "0")
+            raw_mx = str(pins.get("MX") or pins.get("mx") or "0")
+            raw_out = str(pins.get("OUT") or pins.get("out") or pins.get("out1") or pins.get("OUT1") or "OUT")
+            mn_dt = _infer_var_type("MN", raw_mn, pin_types.get("MN", pin_types.get("mn", "")))
+            in_dt = _infer_var_type("", raw_in, pin_types.get("IN", pin_types.get("in", "")))
+            mx_dt = _infer_var_type("MX", raw_mx, pin_types.get("MX", pin_types.get("mx", "")))
+            prop_dt = "LREAL" if "LREAL" in (mn_dt, in_dt, mx_dt) else "DINT"
+            explicit_out_dt = pin_types.get("OUT") or pin_types.get("out") or pin_types.get("out1") or pin_types.get("OUT1") or ""
+            out_dt = _infer_var_type("OUT", raw_out, explicit_out_dt) if explicit_out_dt else prop_dt
+            mn_expr = record_var(raw_mn, mn_dt)
+            in_expr = record_var(raw_in, in_dt)
+            mx_expr = record_var(raw_mx, mx_dt)
+            out_expr = record_var(raw_out, out_dt)
+            stmt = f"{out_expr} := LIMIT(MN := {mn_expr}, IN := {in_expr}, MX := {mx_expr});"
+            if en_expr == "TRUE":
+                lines.append(stmt)
+            else:
+                lines.append(f"IF {en_expr} THEN")
+                lines.append(f"    {stmt}")
+                lines.append("END_IF;")
+            ld_lines.append(f"- `{ld_en} -- [LIMIT] MN={mn_expr}, IN={in_expr}, MX={mx_expr} -> {out_expr}`")
             continue
 
         if kind != "Call" and name_low in _COIL_NAMES:
@@ -647,6 +786,7 @@ def _translate_network(
 def _translate_fbd_network(
     nw: dict[str, Any],
     var_registry: dict[str, tuple[str, str]],
+    fb_instances: dict[str, str] | None = None,
 ) -> tuple[list[str], list[str]]:
     """Translate an FBD / FBD_CLASSIC network into clean Sysmac Studio ST."""
     idx = int(nw.get("index", 1))
@@ -665,28 +805,53 @@ def _translate_fbd_network(
 
     el_by_uid: dict[str, dict[str, Any]] = {str(e.get("uid", i)): e for i, e in enumerate(elements)}
     in_links: dict[str, dict[str, str]] = {}  # dst_uid -> {dst_pin: src_uid}
+    out_links_pin: dict[str, list[tuple[str, str, str]]] = {}  # src_uid -> [(src_pin, dst_uid, dst_pin)]
     has_outgoing: set[str] = set()
     for w in wires:
         for link in w.get("pcon_links") or []:
             su = str(link.get("from_uid") or "")
+            sp = str(link.get("from_pin") or "out")
             du = str(link.get("to_uid") or "")
             dp = str(link.get("to_pin") or "in")
             if su in el_by_uid and du in el_by_uid and su != du:
                 in_links.setdefault(du, {})[dp] = su
+                out_links_pin.setdefault(su, []).append((sp, du, dp))
                 has_outgoing.add(su)
 
     emitted_coils: dict[str, str] = {}
+    emitted_blocks: dict[str, str] = {}
     st_lines: list[str] = [f"(* Network {idx:02d} (FBD) *)"]
     ld_lines: list[str] = [f"## Network {idx:02d} (FBD)", ""]
+
+    def _is_modeled_fbd_block(el: dict[str, Any]) -> bool:
+        name = str(el.get("name") or "").strip()
+        low = name.lower()
+        return (
+            low in _MATH_OPS
+            or low in ("move", "convert", "limit")
+            or name.upper() in _STANDARD_IEC_FBS
+            or el.get("kind") == "Call"
+        )
+
+    def _emit_stmt_with_en(stmt: str, en_expr: str | None) -> None:
+        if en_expr and en_expr != "TRUE":
+            st_lines.append(f"IF {en_expr} THEN")
+            st_lines.append(f"    {stmt}")
+            st_lines.append("END_IF;")
+        else:
+            st_lines.append(stmt)
 
     def _eval(uid: str, visiting: set[str]) -> str:
         if uid in emitted_coils:
             return emitted_coils[uid]
+        if uid in emitted_blocks:
+            return emitted_blocks[uid]
         if uid in visiting or uid not in el_by_uid:
             return "TRUE"
         visiting.add(uid)
         el = el_by_uid[uid]
-        low = str(el.get("name") or "").strip().lower()
+        name = str(el.get("name") or "").strip()
+        low = name.lower()
         pins = el.get("pins") or {}
         neg_pins = {str(p).strip().lower() for p in (el.get("negated_pins") or [])}
         wired = in_links.get(uid, {})
@@ -699,6 +864,12 @@ def _translate_fbd_network(
             if pname.strip().lower() in neg_pins:
                 return f"NOT ({base})"
             return base
+
+        def _en_expr() -> str | None:
+            for k in ("en", "EN"):
+                if k in wired:
+                    return _eval(wired[k], set(visiting))
+            return None
 
         if low in ("a", "o", "x"):
             op = {"a": "AND", "o": "OR", "x": "XOR"}[low]
@@ -718,6 +889,89 @@ def _translate_fbd_network(
             lhs = _pin_expr("in1") if ("in1" in wired or "in1" in pins) else _pin_expr("IN1")
             rhs = _pin_expr("in2") if ("in2" in wired or "in2" in pins) else _pin_expr("IN2")
             return f"({lhs} {op} {rhs})"
+
+        if low in _MATH_OPS:
+            op = _MATH_OPS[low]
+            in_keys = sorted(
+                [
+                    k for k in (set(wired.keys()) | set(pins.keys()))
+                    if k.strip().lower() not in ("en", "eno") and not _is_output_pin(k)
+                ],
+                key=lambda p: (0, int(p[2:])) if p.lower().startswith("in") and p[2:].isdigit() else (1, 0),
+            )
+            terms = [_pin_expr(k) for k in in_keys] or ["0"]
+            math_expr = f"({f' {op} '.join(terms)})"
+            raw_out = str(pins.get("out") or pins.get("OUT") or pins.get("out1") or pins.get("OUT1") or "")
+            if raw_out:
+                tgt = _reg(raw_out)
+                _emit_stmt_with_en(f"{tgt} := {math_expr};", _en_expr())
+                emitted_blocks[uid] = tgt
+                ld_lines.append(f"- `{tgt} := {math_expr}`")
+                return tgt
+            return math_expr
+
+        if low in ("move", "convert"):
+            in_key = "in" if ("in" in wired or "in" in pins) else "IN"
+            src_val = _pin_expr(in_key) if (in_key in wired or in_key in pins) else "0"
+            raw_out = str(pins.get("out1") or pins.get("out") or pins.get("OUT") or pins.get("OUT1") or "")
+            if raw_out:
+                tgt = _reg(raw_out)
+                suffix = " (* Convert *)" if low == "convert" else ""
+                _emit_stmt_with_en(f"{tgt} := {src_val};{suffix}", _en_expr())
+                emitted_blocks[uid] = tgt
+                ld_lines.append(f"- `{tgt} := {src_val}`")
+                return tgt
+            return src_val
+
+        if low == "limit":
+            mn_e = _pin_expr("mn") if ("mn" in wired or "mn" in pins) else _pin_expr("MN")
+            in_e = _pin_expr("in") if ("in" in wired or "in" in pins) else _pin_expr("IN")
+            mx_e = _pin_expr("mx") if ("mx" in wired or "mx" in pins) else _pin_expr("MX")
+            call_expr = f"LIMIT(MN := {mn_e}, IN := {in_e}, MX := {mx_e})"
+            raw_out = str(pins.get("out") or pins.get("OUT") or pins.get("out1") or pins.get("OUT1") or "")
+            if raw_out:
+                tgt = _reg(raw_out)
+                _emit_stmt_with_en(f"{tgt} := {call_expr};", _en_expr())
+                emitted_blocks[uid] = tgt
+                ld_lines.append(f"- `{tgt} := {call_expr}`")
+                return tgt
+            return call_expr
+
+        if name.upper() in _STANDARD_IEC_FBS or el.get("kind") == "Call":
+            raw_inst = el.get("instance")
+            inst_ident = _sanitize_ident(str(raw_inst)) if raw_inst else f"{_sanitize_ident(name)}_Inst_{uid}"
+            if fb_instances is not None:
+                fb_instances.setdefault(inst_ident, name)
+            args: list[str] = []
+            handled_pins: set[str] = set()
+            for dp, su in wired.items():
+                if dp.strip().lower() in ("en", "eno"):
+                    continue
+                handled_pins.add(dp)
+                val_e = _eval(su, set(visiting))
+                if dp.strip().lower() in neg_pins:
+                    val_e = f"NOT ({val_e})"
+                args.append(f"{dp} := {val_e}")
+            for pk, pv in pins.items():
+                if pk.strip().lower() in ("en", "eno") or pk in handled_pins:
+                    continue
+                val_s = _reg(str(pv))
+                if _is_output_pin(pk):
+                    args.append(f"{pk} => {val_s}")
+                else:
+                    if pk.strip().lower() in neg_pins:
+                        val_s = f"NOT ({val_s})"
+                    args.append(f"{pk} := {val_s}")
+            _emit_stmt_with_en(f"{inst_ident}({', '.join(args)});", _en_expr())
+            ld_lines.append(f"- `{inst_ident}({', '.join(args)})`")
+            out_pin = "Q"
+            for sp, _du, _dp in out_links_pin.get(uid, []):
+                if sp.strip().lower() != "eno":
+                    out_pin = sp
+                    break
+            ref = f"{inst_ident}.{out_pin}"
+            emitted_blocks[uid] = ref
+            return ref
 
         if low in ("coil", "scoil", "rcoil", "setcoil", "resetcoil"):
             raw_tgt = str(pins.get("operand") or "Out")
@@ -744,7 +998,7 @@ def _translate_fbd_network(
             ld_lines.append(f"- `{tgt} := {rhs}`")
             return tgt
 
-        return _reg(str(el.get("name") or "Expr"))
+        return _reg(name or "Expr")
 
     # Emit coils first (in topological order so midline Coil.out is defined before downstream gates)
     coil_uids = [
@@ -755,10 +1009,22 @@ def _translate_fbd_network(
         if cuid not in emitted_coils:
             _eval(cuid, set())
 
-    # Report orphan/unterminated gates (no outgoing wire and not a coil)
+    # Emit standalone modeled blocks (math, Move, Convert, LIMIT, IEC timers/counters, Call)
+    for uid, el in el_by_uid.items():
+        if uid in emitted_blocks or uid in emitted_coils:
+            continue
+        if _is_modeled_fbd_block(el):
+            _eval(uid, set())
+
+    # Report truly orphan/unterminated gates (no outgoing wire, not a coil, not a modeled block)
     for uid, el in el_by_uid.items():
         low = str(el.get("name") or "").strip().lower()
-        if uid not in has_outgoing and low not in ("coil", "scoil", "rcoil", "setcoil", "resetcoil"):
+        if (
+            uid not in has_outgoing
+            and uid not in emitted_blocks
+            and uid not in emitted_coils
+            and low not in ("coil", "scoil", "rcoil", "setcoil", "resetcoil")
+        ):
             expr = _eval(uid, set())
             st_lines.append(f"(* Unterminated FBD expression: {expr} *)")
             ld_lines.append(f"- *Unterminated:* `{expr}`")
@@ -909,7 +1175,7 @@ def generate_sysmac_migration(project: dict[str, Any]) -> dict[str, str]:
         ld_guide_lines.append("")
 
     for nw in fbd_networks:
-        st_fbd, ld_fbd = _translate_fbd_network(nw, var_registry)
+        st_fbd, ld_fbd = _translate_fbd_network(nw, var_registry, fb_instances)
         body_blocks.extend(st_fbd)
         body_blocks.append("")
         ld_guide_lines.extend(ld_fbd)

@@ -543,4 +543,128 @@ def test_standard_iec_fbs_no_vendor_todo_and_ctu_output_arrows() -> None:
     assert "Map vendor FB 'MB_CLIENT'" in chk
 
 
+def test_lad_math_convert_pbox_reset_timer_not_and_limit() -> None:
+    proj = {
+        "project_name": "LadAuditUpgrades",
+        "metadata": {"tia_version": "V19"},
+        "hardware_mlfbs": [],
+        "technology_objects": {"types": [], "instances": []},
+        "hmi_inventory": {"has_hmi_runtime_file": False, "screens": [], "widgets": []},
+        "networks": [
+            {
+                "index": 1,
+                "nid": "10",
+                "language": "LAD",
+                "elements": [
+                    {"uid": "1", "kind": "Part", "name": "Contact", "pins": {"operand": "CalcEn"}},
+                    {"uid": "2", "kind": "Part", "name": "Mul", "pins": {"in1": "SpeedCmd", "in2": "GearRatio", "out": "AxisSpeed"}},
+                    {"uid": "3", "kind": "Part", "name": "Add", "pins": {"in1": "AxisSpeed", "in2": "OffsetVal", "out": "FinalSpeed"}},
+                    {"uid": "4", "kind": "Part", "name": "Convert", "pins": {"in": "FinalSpeed", "out": "FinalSpeedReal"}, "pin_types": {"out": "REAL"}},
+                    {"uid": "5", "kind": "Part", "name": "LIMIT", "pins": {"MN": "0.0", "IN": "FinalSpeedReal", "MX": "100.0", "OUT": "ClampedSpeed"}},
+                ],
+                "wires": [
+                    {"powerrail": True, "powerrail_links": [{"to_uid": "1", "to_pin": "in"}], "pcon_links": []},
+                    {
+                        "powerrail": False,
+                        "powerrail_links": [],
+                        "pcon_links": [
+                            {"from_uid": "1", "from_pin": "out", "to_uid": "2", "to_pin": "en"},
+                            {"from_uid": "1", "from_pin": "out", "to_uid": "3", "to_pin": "en"},
+                            {"from_uid": "1", "from_pin": "out", "to_uid": "4", "to_pin": "en"},
+                            {"from_uid": "1", "from_pin": "out", "to_uid": "5", "to_pin": "en"},
+                        ],
+                    },
+                ],
+            },
+            {
+                "index": 2,
+                "nid": "20",
+                "language": "LAD",
+                "elements": [
+                    {"uid": "10", "kind": "Part", "name": "Contact", "pins": {"operand": "StartSig"}},
+                    {"uid": "11", "kind": "Part", "name": "PBox", "pins": {"operand": "EdgeMem1"}},
+                    {"uid": "12", "kind": "Part", "name": "Not", "pins": {}},
+                    {"uid": "13", "kind": "Part", "name": "Coil", "pins": {"operand": "NegPulseOut"}},
+                    {"uid": "14", "kind": "Part", "name": "ResetIECTimerCoil", "pins": {"operand": "DelayT_DB"}},
+                ],
+                "wires": [
+                    {"powerrail": True, "powerrail_links": [{"to_uid": "10", "to_pin": "in"}], "pcon_links": []},
+                    {
+                        "powerrail": False,
+                        "powerrail_links": [],
+                        "pcon_links": [
+                            {"from_uid": "10", "from_pin": "out", "to_uid": "11", "to_pin": "in"},
+                            {"from_uid": "11", "from_pin": "out", "to_uid": "12", "to_pin": "in"},
+                            {"from_uid": "12", "from_pin": "out", "to_uid": "13", "to_pin": "in"},
+                            {"from_uid": "11", "from_pin": "out", "to_uid": "14", "to_pin": "in"},
+                        ],
+                    },
+                ],
+            },
+        ],
+    }
+
+    pack = generate_sysmac_migration(proj)
+    st = pack["sysmac_program.st"]
+
+    assert "AxisSpeed := (SpeedCmd * GearRatio);" in st
+    assert "FinalSpeed := (AxisSpeed + OffsetVal);" in st
+    assert "FinalSpeedReal := FinalSpeed; (* Convert *)" in st
+    assert "ClampedSpeed := LIMIT(MN := 0.0, IN := FinalSpeedReal, MX := 100.0);" in st
+    assert "EdgeMem1(Clk := StartSig);" in st
+    assert "NegPulseOut := NOT (EdgeMem1.Q);" in st
+    assert "DelayT_DB(IN := FALSE, PT := T#0s);" in st
+    assert "EdgeMem1 : R_TRIG;" in st
+
+    for forbidden in ("Mul_Inst_", "Add_Inst_", "Convert_Inst_", "PBox_Inst_", "Not_Inst_", "ResetIECTimerCoil_Inst_", "Map vendor FB 'LIMIT'"):
+        assert forbidden not in st
+
+
+def test_fbd_ton_math_and_move_translation() -> None:
+    proj = {
+        "project_name": "FbdAuditUpgrades",
+        "metadata": {"tia_version": "V21"},
+        "hardware_mlfbs": [],
+        "technology_objects": {"types": [], "instances": []},
+        "hmi_inventory": {"has_hmi_runtime_file": False, "screens": [], "widgets": []},
+        "networks": [
+            {
+                "index": 1,
+                "nid": "10",
+                "language": "FBD_CLASSIC",
+                "elements": [
+                    {"uid": "1", "kind": "Part", "name": "TON", "instance": "RunDelay_DB", "pins": {"IN": "MotorCmd", "PT": "T#3s"}},
+                    {"uid": "2", "kind": "Part", "name": "Coil", "pins": {"operand": "TimerOut1"}, "negated_pins": []},
+                    {"uid": "3", "kind": "Part", "name": "Coil", "pins": {"operand": "TimerOutInv"}, "negated_pins": ["in"]},
+                    {"uid": "4", "kind": "Part", "name": "Add", "pins": {"in1": "RpmBase", "in2": "RpmTrim", "out": "RpmSum"}},
+                    {"uid": "5", "kind": "Part", "name": "Sub", "pins": {"in1": "RpmSum", "in2": "100", "out": "RpmNet"}},
+                    {"uid": "6", "kind": "Part", "name": "Move", "pins": {"in": "RpmNet", "out1": "RpmTarget"}},
+                ],
+                "wires": [
+                    {
+                        "powerrail": False,
+                        "pcon_links": [
+                            {"from_uid": "1", "from_pin": "Q", "to_uid": "2", "to_pin": "in"},
+                            {"from_uid": "1", "from_pin": "Q", "to_uid": "3", "to_pin": "in"},
+                        ],
+                    }
+                ],
+            }
+        ],
+    }
+
+    pack = generate_sysmac_migration(proj)
+    st = pack["sysmac_program.st"]
+
+    assert "RunDelay_DB : TON;" in st
+    assert "RunDelay_DB(IN := MotorCmd, PT := T#3s);" in st
+    assert "TimerOut1 := RunDelay_DB.Q;" in st
+    assert "TimerOutInv := NOT (RunDelay_DB.Q);" in st
+    assert "RpmSum := (RpmBase + RpmTrim);" in st
+    assert "RpmNet := (RpmSum - 100);" in st
+    assert "RpmTarget := RpmNet;" in st
+    assert "Unterminated FBD expression" not in st
+    assert "TO := TON;" not in st
+
+
 

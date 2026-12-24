@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Native IEC ST for Real-Corpus LAD & FBD Blocks (`Z6.6.2`):** Extended `sysmac_migration.py` to translate LAD `Add`/`Sub`/`Mul`/`Div`/`Mod`, `Convert`, `LIMIT` (plus `MIN`/`MAX`/`SEL`/`MUX` standard IEC exemptions), `PBox`/`NBox` (`R_TRIG`/`F_TRIG`), `ResetIECTimerCoil`, and inline `Not` natively, and upgraded `_translate_fbd_network()` to emit `Math`, `Move`, `Convert`, `LIMIT`, standard IEC timer/counter/edge/latch FBs, and `Call` blocks cleanly with `<inst>.Q` downstream references instead of spurious `Unterminated FBD expression` comments.
+
 ## [0.6.2] - 2026-12-24
 
 ### Added
