@@ -52,6 +52,10 @@ def test_build_pages_bundle_and_contents(tmp_path: Path) -> None:
     assert "pyodide" in idx_txt.lower()
     assert "C:\\" not in idx_txt
     assert "/Users/" not in idx_txt
+    assert 'id="btn-lang"' in idx_txt
+    assert "Cargar Motor WASM" in idx_txt
+    assert "Tus archivos nunca salen de tu equipo" in idx_txt
+    assert "open-zap-lang" in idx_txt
 
     # Verify demo dossiers contain ISA-101 markers and inline SVGs
     for demo_file in (servo_demo, conveyor_demo):

@@ -185,19 +185,20 @@ def _build_shell_html(initial_summary: dict[str, Any] | None) -> str:
 <body>
 <header>
   <div>
-    <div class="title">open-zap Local UI</div>
-    <div class="sub" id="project-label">{proj_label}</div>
+    <div class="title" data-i18n="title">open-zap Local UI</div>
+    <div class="sub" id="project-label"{"" if has_proj else ' data-i18n="no_project"'}>{proj_label}</div>
   </div>
   <div class="toolbar">
-    <a class="btn" id="dl-html" href="/api/download/dossier.html"{dl_disabled}>Download HTML</a>
+    <button type="button" class="btn" id="btn-lang">EN / ES</button>
+    <a class="btn" id="dl-html" href="/api/download/dossier.html"{dl_disabled} data-i18n="dl_html">Download HTML</a>
     <a class="btn" id="dl-plcopen" href="/api/download/plcopen.xml"{dl_disabled}>PLCopen XML</a>
-    <a class="btn" id="dl-svg" href="/api/download/ladder_all.svg"{dl_disabled}>Ladder SVG</a>
-    <a class="btn" id="dl-sysmac" href="/api/download/sysmac_migration.zip"{dl_disabled}>Sysmac ZIP</a>
+    <a class="btn" id="dl-svg" href="/api/download/ladder_all.svg"{dl_disabled} data-i18n="dl_svg">Ladder SVG</a>
+    <a class="btn" id="dl-sysmac" href="/api/download/sysmac_migration.zip"{dl_disabled} data-i18n="dl_sysmac">Sysmac ZIP</a>
   </div>
 </header>
 <div class="drop-bar">
   <div class="drop-zone" id="drop-zone">
-    Drop a <code>.zap*</code>, <code>.zip</code>, or SimaticML <code>.xml</code> file here, or choose a file:
+    <span data-i18n="drop_prompt">Drop a .zap*, .zip, or SimaticML .xml file here, or choose a file:</span>
     <input type="file" id="file-input" accept=".zap15,.zap16,.zap17,.zap18,.zap19,.zap20,.zap21,.zip,.xml">
   </div>
   <span id="status">{'Loaded pre-selected archive.' if has_proj else 'Waiting for archive...'}</span>
@@ -210,11 +211,81 @@ def _build_shell_html(initial_summary: dict[str, Any] | None) -> str:
   const st = document.getElementById('status');
   const frame = document.getElementById('dossier-frame');
   const label = document.getElementById('project-label');
+  const hasInitial = {'true' if has_proj else 'false'};
+
+  const I18N = {{
+    en: {{
+      title: 'open-zap Local UI',
+      no_project: 'No project loaded',
+      dl_html: 'Download HTML',
+      dl_svg: 'Ladder SVG',
+      dl_sysmac: 'Sysmac ZIP',
+      drop_prompt: 'Drop a .zap*, .zip, or SimaticML .xml file here, or choose a file:',
+      waiting: 'Waiting for archive...',
+      preloaded: 'Loaded pre-selected archive.',
+      inspecting: 'Inspecting ',
+      loaded: 'Loaded ',
+      networks: 'networks',
+      symbols: 'symbols'
+    }},
+    es: {{
+      title: 'Interfaz Local open-zap',
+      no_project: 'Ningún proyecto cargado',
+      dl_html: 'Descargar HTML',
+      dl_svg: 'SVG Escalera',
+      dl_sysmac: 'ZIP Sysmac',
+      drop_prompt: 'Arrastra un archivo .zap*, .zip o SimaticML .xml aquí, o selecciona un archivo:',
+      waiting: 'Esperando archivo...',
+      preloaded: 'Archivo preseleccionado cargado.',
+      inspecting: 'Inspeccionando ',
+      loaded: 'Cargado ',
+      networks: 'redes',
+      symbols: 'etiquetas'
+    }}
+  }};
+
+  let currentLang = (() => {{ try {{ return localStorage.getItem('open_zap_lang'); }} catch (e) {{ return null; }} }})() || 'en';
+  if (currentLang !== 'es') currentLang = 'en';
+
+  function syncIframeLang() {{
+    try {{
+      if (frame.contentWindow) {{
+        frame.contentWindow.postMessage({{ type: 'open-zap-lang', lang: currentLang }}, '*');
+      }}
+    }} catch (e) {{}}
+  }}
+
+  function applyLang(lang, persist) {{
+    currentLang = (lang === 'es') ? 'es' : 'en';
+    document.documentElement.lang = currentLang;
+    const dict = I18N[currentLang];
+    document.querySelectorAll('[data-i18n]').forEach(el => {{
+      const k = el.dataset.i18n;
+      if (dict[k] !== undefined) el.textContent = dict[k];
+    }});
+    if (!st.dataset.custom) {{
+      st.textContent = hasInitial ? dict.preloaded : dict.waiting;
+    }}
+    const bl = document.getElementById('btn-lang');
+    if (bl) bl.textContent = currentLang === 'es' ? 'ES / EN' : 'EN / ES';
+    if (persist) {{
+      try {{ localStorage.setItem('open_zap_lang', currentLang); }} catch (e) {{}}
+    }}
+    syncIframeLang();
+  }}
+
+  document.getElementById('btn-lang').addEventListener('click', () => {{
+    applyLang(currentLang === 'en' ? 'es' : 'en', true);
+  }});
+  frame.addEventListener('load', syncIframeLang);
+  applyLang(currentLang, false);
 
   async function uploadFile(file) {{
     if (!file) return;
+    const dict = I18N[currentLang];
     st.className = '';
-    st.textContent = 'Inspecting ' + file.name + '...';
+    st.dataset.custom = '1';
+    st.textContent = dict.inspecting + file.name + '...';
     try {{
       const buf = await file.arrayBuffer();
       const resp = await fetch('/api/inspect', {{
@@ -224,9 +295,10 @@ def _build_shell_html(initial_summary: dict[str, Any] | None) -> str:
       }});
       const data = await resp.json();
       if (!resp.ok) throw new Error(data.error || ('HTTP ' + resp.status));
-      label.textContent = data.project_name + ' (TIA ' + data.tia_version + ') — ' + data.networks_count + ' networks, ' + data.symbols_count + ' symbols';
+      label.removeAttribute('data-i18n');
+      label.textContent = data.project_name + ' (TIA ' + data.tia_version + ') — ' + data.networks_count + ' ' + dict.networks + ', ' + data.symbols_count + ' ' + dict.symbols;
       frame.src = '/api/dossier?t=' + Date.now();
-      st.textContent = 'Loaded ' + file.name;
+      st.textContent = dict.loaded + file.name;
     }} catch (err) {{
       st.className = 'err';
       st.textContent = 'Error: ' + err.message;

@@ -121,6 +121,23 @@ def test_inline_svg_styles_are_scoped_per_theme() -> None:
     assert "<![CDATA[" not in doc
 
 
+def test_html_dossier_bilingual_en_es_support() -> None:
+    project = {
+        "project_name": "BilingualCell",
+        "metadata": {"tia_version": "V18"},
+        "networks": [],
+        "scl_blocks": [],
+    }
+    doc_es = render_html_dossier(project, lang="es")
+    assert '<html lang="es"' in doc_es
+    assert 'id="lang-toggle"' in doc_es
+    assert "const I18N =" in doc_es
+    assert "data-i18n=" in doc_es
+    assert "open-zap-lang" in doc_es
+    assert "Escalera" in doc_es
+    assert "Referencias Cruzadas" in doc_es
+
+
 def test_cli_html_flag_writes_dossier(tmp_path: Path) -> None:
     zap = tmp_path / "cell.zap18"
     _write_synthetic_zap(zap, _synthetic_plf())
@@ -150,6 +167,9 @@ def test_web_ui_server_inspect_and_download(tmp_path: Path) -> None:
             assert resp.status == 200
             html_shell = resp.read().decode("utf-8")
             assert "open-zap Local UI" in html_shell
+            assert 'id="btn-lang"' in html_shell
+            assert "Interfaz Local open-zap" in html_shell
+            assert "open-zap-lang" in html_shell
 
         # POST /api/inspect with raw archive bytes + X-Filename
         req = urllib.request.Request(

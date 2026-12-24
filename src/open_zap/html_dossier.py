@@ -82,12 +82,13 @@ def _severity_badge(severity: str) -> tuple[str, str, str]:
     return "sev-info", "◆", "INFO"
 
 
-def render_html_dossier(project: dict[str, Any], *, theme: str = "light") -> str:
+def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: str = "en") -> str:
     """
     Render a self-contained ISA-101 interactive HTML dossier for `project`.
     Contains zero external CDN, font, stylesheet, or script URLs.
     """
     initial_theme = "dark" if (theme or "light").strip().lower() == "dark" else "light"
+    initial_lang = "es" if (lang or "en").strip().lower() == "es" else "en"
     proj_name = str(project.get("project_name") or "ExtractedProject")
     tia_ver = str((project.get("metadata") or {}).get("tia_version") or "Unknown")
     networks: list[dict[str, Any]] = list(project.get("networks") or [])
@@ -157,7 +158,7 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light") -> str
         )
 
     if not ladder_cards:
-        ladder_cards.append('<div class="card empty">No LAD networks extracted.</div>')
+        ladder_cards.append('<div class="card empty" data-i18n="empty_lad">No LAD networks extracted.</div>')
 
     # Build XRef tab rows
     xref_rows: list[str] = []
@@ -172,12 +173,12 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light") -> str
             loc_parts.append(_format_xref_loc(w, "W"))
         loc_str = ", ".join(loc_parts) or "-"
         class_badge = (
-            f'<span class="badge sev-warn">▲ write_only</span>'
+            '<span class="badge sev-warn">▲ <span data-i18n="class_write_only">write_only</span></span>'
             if cls == "write_only"
             else (
-                f'<span class="badge sev-info">◆ read_only</span>'
+                '<span class="badge sev-info">◆ <span data-i18n="class_read_only">read_only</span></span>'
                 if cls == "read_only"
-                else '<span class="badge badge-neutral">internal</span>'
+                else '<span class="badge badge-neutral" data-i18n="class_internal">internal</span>'
             )
         )
         xref_rows.append(
@@ -192,7 +193,7 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light") -> str
         )
 
     if not xref_rows:
-        xref_rows.append('<tr><td colspan="5" class="empty">No non-literal symbols extracted.</td></tr>')
+        xref_rows.append('<tr><td colspan="5" class="empty" data-i18n="empty_xref">No non-literal symbols extracted.</td></tr>')
 
     # Build Lint tab rows
     lint_rows: list[str] = []
@@ -225,7 +226,7 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light") -> str
         )
 
     if not lint_rows:
-        lint_rows.append('<tr><td colspan="5" class="empty">0 lint findings.</td></tr>')
+        lint_rows.append('<tr><td colspan="5" class="empty" data-i18n="empty_lint">0 lint findings.</td></tr>')
 
     # Hardware & TOs
     hw_list = list(project.get("hardware_mlfbs") or [])
@@ -236,10 +237,10 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light") -> str
     hmi_screens = list(hmi_obj.get("screens") or [])
     hmi_widgets = list(hmi_obj.get("widgets") or [])
 
-    hw_html = "".join(f"<li><code>{_esc(m)}</code></li>" for m in hw_list) or '<li class="muted">None detected</li>'
-    to_inst_html = "".join(f"<li><code>{_esc(t)}</code></li>" for t in to_instances) or '<li class="muted">None detected</li>'
-    to_type_html = "".join(f"<li><code>{_esc(t)}</code></li>" for t in to_types) or '<li class="muted">None detected</li>'
-    hmi_html = "".join(f"<li><code>{_esc(s)}</code></li>" for s in hmi_screens) or '<li class="muted">None detected</li>'
+    hw_html = "".join(f"<li><code>{_esc(m)}</code></li>" for m in hw_list) or '<li class="muted" data-i18n="none_detected">None detected</li>'
+    to_inst_html = "".join(f"<li><code>{_esc(t)}</code></li>" for t in to_instances) or '<li class="muted" data-i18n="none_detected">None detected</li>'
+    to_type_html = "".join(f"<li><code>{_esc(t)}</code></li>" for t in to_types) or '<li class="muted" data-i18n="none_detected">None detected</li>'
+    hmi_html = "".join(f"<li><code>{_esc(s)}</code></li>" for s in hmi_screens) or '<li class="muted" data-i18n="none_detected">None detected</li>'
 
     # Sysmac Migration sub-tabs
     sysmac_order = [
@@ -263,7 +264,7 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light") -> str
             <div class="subtab-panel{active_cls}" id="{panel_id}">
               <div class="code-toolbar">
                 <span class="mono small">{_esc(label)}</span>
-                <button type="button" class="btn copy-btn" data-copy-target="{panel_id}-code">Copy</button>
+                <button type="button" class="btn copy-btn" data-copy-target="{panel_id}-code" data-i18n="copy">Copy</button>
               </div>
               <pre class="code-box" id="{panel_id}-code">{_esc(content)}</pre>
             </div>"""
@@ -282,16 +283,16 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light") -> str
             <article class="card" id="scl-block-{i}">
               <div class="code-toolbar">
                 <span class="mono small"><strong>{_esc(bname)}</strong> &middot; {_esc(blk.get("source") or "?")} &middot; {blk.get("line_count", 0)} lines</span>
-                <button type="button" class="btn copy-btn" data-copy-target="{code_id}">Copy</button>
+                <button type="button" class="btn copy-btn" data-copy-target="{code_id}" data-i18n="copy">Copy</button>
               </div>
               <pre class="code-box" id="{code_id}">{_esc(code)}</pre>
             </article>"""
         )
     if not scl_panels:
-        scl_panels.append('<div class="card empty">No SCL blocks extracted.</div>')
+        scl_panels.append('<div class="card empty" data-i18n="empty_scl">No SCL blocks extracted.</div>')
 
     return f"""<!DOCTYPE html>
-<html lang="en" data-theme="{initial_theme}">
+<html lang="{initial_lang}" data-theme="{initial_theme}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -545,36 +546,37 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light") -> str
 <header class="topbar">
   <div class="brand">
     <h1>{_esc(proj_name)}</h1>
-    <div class="meta">open-zap ISA-101 Dossier &middot; TIA {_esc(tia_ver)}</div>
+    <div class="meta"><span data-i18n="subtitle">open-zap ISA-101 Dossier</span> &middot; TIA {_esc(tia_ver)}</div>
   </div>
   <div class="kpis">
-    <span class="kpi">{len(networks)} Networks</span>
-    <span class="kpi">{len(scl_blocks)} SCL Blocks</span>
-    <span class="kpi">{xref.get("total_symbols", 0)} Symbols</span>
-    <span class="kpi sev-error">! {err_count} Errors</span>
-    <span class="kpi sev-warn">▲ {warn_count} Warnings</span>
-    <span class="kpi sev-info">◆ {info_count} Info</span>
+    <span class="kpi" data-i18n="kpi_networks" data-count="{len(networks)}">{len(networks)} Networks</span>
+    <span class="kpi" data-i18n="kpi_scl" data-count="{len(scl_blocks)}">{len(scl_blocks)} SCL Blocks</span>
+    <span class="kpi" data-i18n="kpi_symbols" data-count="{xref.get("total_symbols", 0)}">{xref.get("total_symbols", 0)} Symbols</span>
+    <span class="kpi sev-error" data-i18n="kpi_errors" data-prefix="!" data-count="{err_count}">! {err_count} Errors</span>
+    <span class="kpi sev-warn" data-i18n="kpi_warnings" data-prefix="▲" data-count="{warn_count}">▲ {warn_count} Warnings</span>
+    <span class="kpi sev-info" data-i18n="kpi_info" data-prefix="◆" data-count="{info_count}">◆ {info_count} Info</span>
   </div>
   <div class="controls">
-    <input type="search" id="global-search" class="search" placeholder="Filter networks, tags, rules...">
-    <button type="button" id="theme-toggle" class="btn">Toggle Theme</button>
+    <input type="search" id="global-search" class="search" placeholder="Filter networks, tags, rules..." data-i18n-placeholder="search_placeholder">
+    <button type="button" id="lang-toggle" class="btn">EN / ES</button>
+    <button type="button" id="theme-toggle" class="btn" data-i18n="toggle_theme">Toggle Theme</button>
   </div>
 </header>
 
 <nav class="tabs" role="tablist">
-  <button type="button" class="tab-btn active" data-tab="tab-ladder">Ladder ({len(networks)})</button>
-  <button type="button" class="tab-btn" data-tab="tab-scl">SCL Blocks ({len(scl_blocks)})</button>
-  <button type="button" class="tab-btn" data-tab="tab-xref">Cross-Reference ({xref.get("total_symbols", 0)})</button>
-  <button type="button" class="tab-btn" data-tab="tab-lint">Lint ({len(findings)})</button>
-  <button type="button" class="tab-btn" data-tab="tab-hw">Hardware &amp; TOs</button>
-  <button type="button" class="tab-btn" data-tab="tab-sysmac">Sysmac Migration</button>
-  <button type="button" class="tab-btn" data-tab="tab-plcopen">PLCopen XML</button>
+  <button type="button" class="tab-btn active" data-tab="tab-ladder" data-i18n="tab_ladder" data-parens-count="{len(networks)}">Ladder ({len(networks)})</button>
+  <button type="button" class="tab-btn" data-tab="tab-scl" data-i18n="tab_scl" data-parens-count="{len(scl_blocks)}">SCL Blocks ({len(scl_blocks)})</button>
+  <button type="button" class="tab-btn" data-tab="tab-xref" data-i18n="tab_xref" data-parens-count="{xref.get("total_symbols", 0)}">Cross-Reference ({xref.get("total_symbols", 0)})</button>
+  <button type="button" class="tab-btn" data-tab="tab-lint" data-i18n="tab_lint" data-parens-count="{len(findings)}">Lint ({len(findings)})</button>
+  <button type="button" class="tab-btn" data-tab="tab-hw" data-i18n="tab_hw">Hardware &amp; TOs</button>
+  <button type="button" class="tab-btn" data-tab="tab-sysmac" data-i18n="tab_sysmac">Sysmac Migration</button>
+  <button type="button" class="tab-btn" data-tab="tab-plcopen" data-i18n="tab_plcopen">PLCopen XML</button>
 </nav>
 
 <main>
   <div id="highlight-banner" class="highlight-banner">
     <span id="highlight-text"></span>
-    <button type="button" id="clear-highlight" class="btn">Clear filter</button>
+    <button type="button" id="clear-highlight" class="btn" data-i18n="clear_filter">Clear filter</button>
   </div>
 
   <section id="tab-ladder" class="tab-panel active">
@@ -589,20 +591,20 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light") -> str
     <div class="card">
       <div class="nw-head">
         <span class="small muted">
-          Internal: <strong>{xref.get("internal_count", 0)}</strong> &middot;
-          Write-only: <strong>{xref.get("write_only_count", 0)}</strong> &middot;
-          Read-only: <strong>{xref.get("read_only_count", 0)}</strong>
+          <span data-i18n="xref_internal">Internal</span>: <strong>{xref.get("internal_count", 0)}</strong> &middot;
+          <span data-i18n="xref_write_only">Write-only</span>: <strong>{xref.get("write_only_count", 0)}</strong> &middot;
+          <span data-i18n="xref_read_only">Read-only</span>: <strong>{xref.get("read_only_count", 0)}</strong>
         </span>
         <select id="xref-class-filter" class="btn" aria-label="Filter classification">
-          <option value="all">All classes</option>
-          <option value="internal">internal</option>
-          <option value="write_only">write_only</option>
-          <option value="read_only">read_only</option>
+          <option value="all" data-i18n="all_classes">All classes</option>
+          <option value="internal" data-i18n="class_internal">internal</option>
+          <option value="write_only" data-i18n="class_write_only">write_only</option>
+          <option value="read_only" data-i18n="class_read_only">read_only</option>
         </select>
       </div>
       <table>
         <thead>
-          <tr><th>Symbol</th><th>Class</th><th style="text-align:right">Reads</th><th style="text-align:right">Writes</th><th>Locations</th></tr>
+          <tr><th data-i18n="th_symbol">Symbol</th><th data-i18n="th_class">Class</th><th style="text-align:right" data-i18n="th_reads">Reads</th><th style="text-align:right" data-i18n="th_writes">Writes</th><th data-i18n="th_locations">Locations</th></tr>
         </thead>
         <tbody>{"".join(xref_rows)}</tbody>
       </table>
@@ -613,7 +615,7 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light") -> str
     <div class="card">
       <table>
         <thead>
-          <tr><th>Severity</th><th>Rule</th><th>Network</th><th>Symbol</th><th>Message</th></tr>
+          <tr><th data-i18n="th_severity">Severity</th><th data-i18n="th_rule">Rule</th><th data-i18n="th_network">Network</th><th data-i18n="th_symbol">Symbol</th><th data-i18n="th_message">Message</th></tr>
         </thead>
         <tbody>{"".join(lint_rows)}</tbody>
       </table>
@@ -623,17 +625,17 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light") -> str
   <section id="tab-hw" class="tab-panel">
     <div class="grid-2">
       <div class="card pad">
-        <h3>Hardware MLFBs ({len(hw_list)})</h3>
+        <h3><span data-i18n="hw_mlfbs">Hardware MLFBs</span> ({len(hw_list)})</h3>
         <ul>{hw_html}</ul>
       </div>
       <div class="card pad">
-        <h3>Technology Objects ({len(to_instances)})</h3>
+        <h3><span data-i18n="hw_tos">Technology Objects</span> ({len(to_instances)})</h3>
         <ul>{to_inst_html}</ul>
-        <h4>TO Types</h4>
+        <h4 data-i18n="hw_to_types">TO Types</h4>
         <ul>{to_type_html}</ul>
       </div>
       <div class="card pad">
-        <h3>HMI Inventory ({len(hmi_screens)} screens, {len(hmi_widgets)} widgets)</h3>
+        <h3><span data-i18n="hw_hmi">HMI Inventory</span> ({len(hmi_screens)} <span data-i18n="hw_screens">screens</span>, {len(hmi_widgets)} <span data-i18n="hw_widgets">widgets</span>)</h3>
         <ul>{hmi_html}</ul>
       </div>
     </div>
@@ -647,7 +649,7 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light") -> str
   <section id="tab-plcopen" class="tab-panel">
     <div class="code-toolbar">
       <span class="mono small">plcopen.xml</span>
-      <button type="button" class="btn copy-btn" data-copy-target="plcopen-code">Copy</button>
+      <button type="button" class="btn copy-btn" data-copy-target="plcopen-code" data-i18n="copy">Copy</button>
     </div>
     <pre class="code-box" id="plcopen-code">{_esc(plcopen_xml)}</pre>
   </section>
@@ -656,7 +658,159 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light") -> str
 <script>
 (function() {{
   const KNOWN_SYMBOLS = new Set({known_symbols_json});
+  const INITIAL_LANG = '{initial_lang}';
+  const I18N = {{
+    en: {{
+      subtitle: 'open-zap ISA-101 Dossier',
+      kpi_networks: 'Networks',
+      kpi_scl: 'SCL Blocks',
+      kpi_symbols: 'Symbols',
+      kpi_errors: 'Errors',
+      kpi_warnings: 'Warnings',
+      kpi_info: 'Info',
+      search_placeholder: 'Filter networks, tags, rules...',
+      toggle_theme: 'Toggle Theme',
+      tab_ladder: 'Ladder',
+      tab_scl: 'SCL Blocks',
+      tab_xref: 'Cross-Reference',
+      tab_lint: 'Lint',
+      tab_hw: 'Hardware & TOs',
+      tab_sysmac: 'Sysmac Migration',
+      tab_plcopen: 'PLCopen XML',
+      clear_filter: 'Clear filter',
+      xref_internal: 'Internal',
+      xref_write_only: 'Write-only',
+      xref_read_only: 'Read-only',
+      all_classes: 'All classes',
+      class_internal: 'internal',
+      class_write_only: 'write_only',
+      class_read_only: 'read_only',
+      th_symbol: 'Symbol',
+      th_class: 'Class',
+      th_reads: 'Reads',
+      th_writes: 'Writes',
+      th_locations: 'Locations',
+      th_severity: 'Severity',
+      th_rule: 'Rule',
+      th_network: 'Network',
+      th_message: 'Message',
+      hw_mlfbs: 'Hardware MLFBs',
+      hw_tos: 'Technology Objects',
+      hw_to_types: 'TO Types',
+      hw_hmi: 'HMI Inventory',
+      hw_screens: 'screens',
+      hw_widgets: 'widgets',
+      none_detected: 'None detected',
+      empty_lad: 'No LAD networks extracted.',
+      empty_scl: 'No SCL blocks extracted.',
+      empty_xref: 'No non-literal symbols extracted.',
+      empty_lint: '0 lint findings.',
+      copy: 'Copy',
+      copied: 'Copied',
+      highlighting_prefix: 'Highlighting tag "',
+      highlighting_mid: '" (',
+      highlighting_suffix: ' network(s))'
+    }},
+    es: {{
+      subtitle: 'Dossier ISA-101 open-zap',
+      kpi_networks: 'Redes',
+      kpi_scl: 'Bloques SCL',
+      kpi_symbols: 'Etiquetas',
+      kpi_errors: 'Errores',
+      kpi_warnings: 'Alertas',
+      kpi_info: 'Info',
+      search_placeholder: 'Filtrar redes, etiquetas, reglas...',
+      toggle_theme: 'Cambiar Tema',
+      tab_ladder: 'Escalera',
+      tab_scl: 'Bloques SCL',
+      tab_xref: 'Referencias Cruzadas',
+      tab_lint: 'Análisis Estático',
+      tab_hw: 'Hardware y TOs',
+      tab_sysmac: 'Migración Sysmac',
+      tab_plcopen: 'PLCopen XML',
+      clear_filter: 'Limpiar filtro',
+      xref_internal: 'Internas',
+      xref_write_only: 'Solo escritura',
+      xref_read_only: 'Solo lectura',
+      all_classes: 'Todas las clases',
+      class_internal: 'interna',
+      class_write_only: 'solo_escritura',
+      class_read_only: 'solo_lectura',
+      th_symbol: 'Etiqueta',
+      th_class: 'Clase',
+      th_reads: 'Lecturas',
+      th_writes: 'Escrituras',
+      th_locations: 'Ubicaciones',
+      th_severity: 'Severidad',
+      th_rule: 'Regla',
+      th_network: 'Red / Bloque',
+      th_message: 'Mensaje',
+      hw_mlfbs: 'MLFBs de Hardware',
+      hw_tos: 'Technology Objects',
+      hw_to_types: 'Tipos TO',
+      hw_hmi: 'Inventario HMI',
+      hw_screens: 'pantallas',
+      hw_widgets: 'widgets',
+      none_detected: 'Ninguno detectado',
+      empty_lad: 'No se extrajeron redes LAD.',
+      empty_scl: 'No se extrajeron bloques SCL.',
+      empty_xref: 'No se extrajeron etiquetas no literales.',
+      empty_lint: '0 hallazgos de lint.',
+      copy: 'Copiar',
+      copied: 'Copiado',
+      highlighting_prefix: 'Resaltando etiqueta "',
+      highlighting_mid: '" (',
+      highlighting_suffix: ' red(es))'
+    }}
+  }};
+
+  let currentLang = (INITIAL_LANG === 'es') ? 'es' : ((() => {{ try {{ return localStorage.getItem('open_zap_lang'); }} catch (e) {{ return null; }} }})() || INITIAL_LANG);
   let activeSymbol = null;
+
+  function applyLang(lang, persist) {{
+    currentLang = (lang === 'es') ? 'es' : 'en';
+    document.documentElement.lang = currentLang;
+    const dict = I18N[currentLang];
+    document.querySelectorAll('[data-i18n]').forEach(el => {{
+      const k = el.dataset.i18n;
+      if (dict[k] === undefined) return;
+      if (el.dataset.parensCount !== undefined) {{
+        el.textContent = dict[k] + ' (' + el.dataset.parensCount + ')';
+      }} else if (el.dataset.count !== undefined) {{
+        const pfx = el.dataset.prefix ? (el.dataset.prefix + ' ') : '';
+        el.textContent = pfx + el.dataset.count + ' ' + dict[k];
+      }} else {{
+        el.textContent = dict[k];
+      }}
+    }});
+    document.querySelectorAll('[data-i18n-placeholder]').forEach(el => {{
+      const k = el.dataset.i18nPlaceholder;
+      if (dict[k] !== undefined) el.placeholder = dict[k];
+    }});
+    const lt = document.getElementById('lang-toggle');
+    if (lt) lt.textContent = currentLang === 'es' ? 'ES / EN' : 'EN / ES';
+    if (activeSymbol) {{
+      const matches = Array.from(document.querySelectorAll('.nw-card')).filter(card => {{
+        try {{ return JSON.parse(card.dataset.symbols || '[]').includes(activeSymbol); }} catch (e) {{ return false; }}
+      }}).length;
+      document.getElementById('highlight-text').textContent = dict.highlighting_prefix + activeSymbol + dict.highlighting_mid + matches + dict.highlighting_suffix;
+    }}
+    if (persist) {{
+      try {{ localStorage.setItem('open_zap_lang', currentLang); }} catch (e) {{}}
+    }}
+  }}
+
+  document.getElementById('lang-toggle').addEventListener('click', () => {{
+    applyLang(currentLang === 'en' ? 'es' : 'en', true);
+  }});
+
+  window.addEventListener('message', (ev) => {{
+    if (ev && ev.data && ev.data.type === 'open-zap-lang' && (ev.data.lang === 'en' || ev.data.lang === 'es')) {{
+      applyLang(ev.data.lang, true);
+    }}
+  }});
+
+  applyLang(currentLang, false);
 
   function switchTab(tabId) {{
     document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tabId));
@@ -722,7 +876,8 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light") -> str
     const matches = Array.from(document.querySelectorAll('.nw-card')).filter(card => {{
       try {{ return JSON.parse(card.dataset.symbols || '[]').includes(sym); }} catch (e) {{ return false; }}
     }}).length;
-    document.getElementById('highlight-text').textContent = 'Highlighting tag "' + sym + '" (' + matches + ' network(s))';
+    const dict = I18N[currentLang] || I18N.en;
+    document.getElementById('highlight-text').textContent = dict.highlighting_prefix + sym + dict.highlighting_mid + matches + dict.highlighting_suffix;
     banner.classList.add('visible');
     switchTab('tab-ladder');
     applyFilters();
@@ -773,9 +928,9 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light") -> str
       if (!target) return;
       try {{
         await navigator.clipboard.writeText(target.textContent);
-        const orig = btn.textContent;
-        btn.textContent = 'Copied';
-        setTimeout(() => btn.textContent = orig, 1200);
+        const dict = I18N[currentLang] || I18N.en;
+        btn.textContent = dict.copied;
+        setTimeout(() => btn.textContent = (I18N[currentLang] || I18N.en).copy, 1200);
       }} catch (e) {{
         const range = document.createRange();
         range.selectNodeContents(target);
@@ -792,8 +947,8 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light") -> str
 """
 
 
-def write_html_dossier(project: dict[str, Any], out_path: Path, *, theme: str = "light") -> Path:
+def write_html_dossier(project: dict[str, Any], out_path: Path, *, theme: str = "light", lang: str = "en") -> Path:
     """Write the self-contained ISA-101 interactive HTML dossier to `out_path`."""
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    out_path.write_text(render_html_dossier(project, theme=theme), encoding="utf-8")
+    out_path.write_text(render_html_dossier(project, theme=theme, lang=lang), encoding="utf-8")
     return out_path

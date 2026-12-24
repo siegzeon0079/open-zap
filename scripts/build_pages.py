@@ -411,23 +411,24 @@ def _index_html() -> str:
   <div class="brand">
     <h1>open-zap</h1>
     <a href="https://github.com/siegzeon0079/open-zap" target="_blank" rel="noopener noreferrer">GitHub</a>
-    <span class="privacy-pill">100% Local in Your Browser (WebAssembly) — Files Never Leave Your Device</span>
+    <span class="privacy-pill" data-i18n="privacy_pill">100% Local in Your Browser (WebAssembly) — Files Never Leave Your Device</span>
   </div>
   <div class="toolbar">
-    <button type="button" class="btn" id="btn-load-wasm">Load WASM Engine</button>
-    <button type="button" class="btn" id="btn-toggle-diff">Semantic Diff (2 Files)</button>
-    <button type="button" class="btn" id="btn-theme">Toggle Theme</button>
+    <button type="button" class="btn" id="btn-load-wasm" data-i18n="load_wasm">Load WASM Engine</button>
+    <button type="button" class="btn" id="btn-toggle-diff" data-i18n="toggle_diff">Semantic Diff (2 Files)</button>
+    <button type="button" class="btn" id="btn-lang">EN / ES</button>
+    <button type="button" class="btn" id="btn-theme" data-i18n="toggle_theme">Toggle Theme</button>
   </div>
 </header>
 
 <div class="subbar">
   <div class="demo-group">
-    <span>Instant Demos:</span>
-    <button type="button" class="btn active" id="demo-servo" data-src="./demos/servo_station.html">Servo Station (LAD)</button>
-    <button type="button" class="btn" id="demo-conveyor" data-src="./demos/conveyor_scl_lad.html">Conveyor (LAD + SCL)</button>
+    <span data-i18n="instant_demos">Instant Demos:</span>
+    <button type="button" class="btn active" id="demo-servo" data-src="./demos/servo_station.html" data-i18n="demo_servo">Servo Station (LAD)</button>
+    <button type="button" class="btn" id="demo-conveyor" data-src="./demos/conveyor_scl_lad.html" data-i18n="demo_conveyor">Conveyor (LAD + SCL)</button>
   </div>
   <div class="drop-zone" id="drop-zone">
-    Drop <code>.zap*</code>, <code>.zip</code>, or SimaticML <code>.xml</code> here:
+    <span data-i18n="drop_prompt">Drop .zap*, .zip, or SimaticML .xml here:</span>
     <input type="file" id="file-input" accept=".zap15,.zap16,.zap17,.zap18,.zap19,.zap20,.zap21,.zip,.xml">
   </div>
   <div class="toolbar">
@@ -447,12 +448,12 @@ def _index_html() -> str:
 
 <section class="diff-panel" id="diff-panel">
   <div class="diff-controls">
-    <label>Old: <input type="file" id="diff-old" accept=".zap15,.zap16,.zap17,.zap18,.zap19,.zap20,.zap21,.zip,.xml"></label>
-    <label>New: <input type="file" id="diff-new" accept=".zap15,.zap16,.zap17,.zap18,.zap19,.zap20,.zap21,.zip,.xml"></label>
-    <button type="button" class="btn" id="btn-run-diff">Run Diff</button>
-    <button type="button" class="btn" id="btn-copy-diff">Copy Markdown</button>
+    <label><span data-i18n="diff_old">Old:</span> <input type="file" id="diff-old" accept=".zap15,.zap16,.zap17,.zap18,.zap19,.zap20,.zap21,.zip,.xml"></label>
+    <label><span data-i18n="diff_new">New:</span> <input type="file" id="diff-new" accept=".zap15,.zap16,.zap17,.zap18,.zap19,.zap20,.zap21,.zip,.xml"></label>
+    <button type="button" class="btn" id="btn-run-diff" data-i18n="run_diff">Run Diff</button>
+    <button type="button" class="btn" id="btn-copy-diff" data-i18n="copy_md">Copy Markdown</button>
   </div>
-  <pre class="diff-out" id="diff-output">Select two archives or SimaticML XML files and click Run Diff.</pre>
+  <pre class="diff-out" id="diff-output" data-i18n="diff_placeholder">Select two archives or SimaticML XML files and click Run Diff.</pre>
 </section>
 
 <iframe id="dossier-frame" src="./demos/servo_station.html" title="open-zap ISA-101 Dossier"></iframe>
@@ -466,6 +467,110 @@ def _index_html() -> str:
   let pyodide = null;
   let pyodidePromise = null;
   let exportsBlobMap = {};
+  let wasmReady = false;
+
+  const I18N = {
+    en: {
+      privacy_pill: "100% Local in Your Browser (WebAssembly) — Files Never Leave Your Device",
+      load_wasm: "Load WASM Engine",
+      wasm_ready: "WASM Ready",
+      toggle_diff: "Semantic Diff (2 Files)",
+      toggle_theme: "Toggle Theme",
+      instant_demos: "Instant Demos:",
+      demo_servo: "Servo Station (LAD)",
+      demo_conveyor: "Conveyor (LAD + SCL)",
+      drop_prompt: "Drop .zap*, .zip, or SimaticML .xml here:",
+      diff_old: "Old:",
+      diff_new: "New:",
+      run_diff: "Run Diff",
+      copy_md: "Copy Markdown",
+      diff_placeholder: "Select two archives or SimaticML XML files and click Run Diff.",
+      showing_demo: "Showing instant demo: ",
+      loading_py: "Loading Python WebAssembly runtime...",
+      unpacking: "Unpacking open-zap...",
+      wasm_engine_ready: "WASM engine ready.",
+      wasm_failed: "WASM engine failed to load.",
+      inspecting: "Inspecting ",
+      inspected_local: "Inspected ",
+      locally_suffix: " locally in browser.",
+      inspect_error: "Inspection error.",
+      diff_need_two: "Please select both Old and New files for semantic diff.",
+      diffing: "Diffing ",
+      diff_complete: "Diff complete.",
+      diff_error: "Diff error."
+    },
+    es: {
+      privacy_pill: "100% Local en tu Navegador (WebAssembly) — Tus archivos nunca salen de tu equipo",
+      load_wasm: "Cargar Motor WASM",
+      wasm_ready: "WASM Listo",
+      toggle_diff: "Diff Semántico (2 Archivos)",
+      toggle_theme: "Cambiar Tema",
+      instant_demos: "Demos Instantáneos:",
+      demo_servo: "Estación Servo (LAD)",
+      demo_conveyor: "Transportador (LAD + SCL)",
+      drop_prompt: "Arrastra .zap*, .zip o SimaticML .xml aquí:",
+      diff_old: "Anterior:",
+      diff_new: "Nuevo:",
+      run_diff: "Ejecutar Diff",
+      copy_md: "Copiar Markdown",
+      diff_placeholder: "Selecciona dos archivos o XML SimaticML y haz clic en Ejecutar Diff.",
+      showing_demo: "Mostrando demo instantáneo: ",
+      loading_py: "Cargando entorno Python WebAssembly...",
+      unpacking: "Desempaquetando open-zap...",
+      wasm_engine_ready: "Motor WASM listo.",
+      wasm_failed: "Error al cargar el motor WASM.",
+      inspecting: "Inspeccionando ",
+      inspected_local: "Inspeccionado ",
+      locally_suffix: " localmente en el navegador.",
+      inspect_error: "Error de inspección.",
+      diff_need_two: "Selecciona los archivos Anterior y Nuevo para comparar.",
+      diffing: "Comparando ",
+      diff_complete: "Comparación completada.",
+      diff_error: "Error al comparar."
+    }
+  };
+
+  let currentLang = (() => { try { return localStorage.getItem("open_zap_lang"); } catch (e) { return null; } })() || "en";
+  if (currentLang !== "es") currentLang = "en";
+
+  function t(key) { return (I18N[currentLang] && I18N[currentLang][key]) || I18N.en[key] || key; }
+
+  function syncIframeLang() {
+    try {
+      if (frame.contentWindow) {
+        frame.contentWindow.postMessage({ type: "open-zap-lang", lang: currentLang }, "*");
+      }
+    } catch (e) {}
+  }
+
+  function applyLang(lang, persist) {
+    currentLang = (lang === "es") ? "es" : "en";
+    document.documentElement.lang = currentLang;
+    document.querySelectorAll("[data-i18n]").forEach(el => {
+      const k = el.dataset.i18n;
+      if (k === "load_wasm" && wasmReady) {
+        el.textContent = t("wasm_ready");
+      } else {
+        el.textContent = t(k);
+      }
+    });
+    const bl = document.getElementById("btn-lang");
+    if (bl) bl.textContent = currentLang === "es" ? "ES / EN" : "EN / ES";
+    const activeDemo = document.querySelector(".demo-group .btn.active");
+    if (activeDemo && !statusEl.dataset.custom) {
+      setStatus(t("showing_demo") + activeDemo.textContent);
+    }
+    if (persist) {
+      try { localStorage.setItem("open_zap_lang", currentLang); } catch (e) {}
+    }
+    syncIframeLang();
+  }
+
+  document.getElementById("btn-lang").addEventListener("click", () => {
+    applyLang(currentLang === "en" ? "es" : "en", true);
+  });
+  frame.addEventListener("load", syncIframeLang);
+  applyLang(currentLang, false);
 
   function setStatus(msg) { statusEl.textContent = msg; }
   function showError(msg) { errEl.textContent = msg; errEl.classList.add("visible"); }
@@ -490,23 +595,25 @@ def _index_html() -> str:
     if (pyodidePromise) return pyodidePromise;
     pyodidePromise = (async () => {
       clearError();
-      setStatus("Loading Python WebAssembly runtime...");
+      statusEl.dataset.custom = "1";
+      setStatus(t("loading_py"));
       await loadScript(PYODIDE_URL);
       const py = await loadPyodide();
-      setStatus("Unpacking open-zap...");
+      setStatus(t("unpacking"));
       const resp = await fetch("./open_zap.zip");
       if (!resp.ok) throw new Error("Failed to fetch ./open_zap.zip (HTTP " + resp.status + ")");
       const zipBuf = await resp.arrayBuffer();
       py.unpackArchive(zipBuf, "zip");
-      setStatus("WASM engine ready.");
+      setStatus(t("wasm_engine_ready"));
       pyodide = py;
+      wasmReady = true;
       document.getElementById("btn-load-wasm").disabled = true;
-      document.getElementById("btn-load-wasm").textContent = "WASM Ready";
+      document.getElementById("btn-load-wasm").textContent = t("wasm_ready");
       return py;
     })().catch(err => {
       pyodidePromise = null;
       showError("Pyodide load error: " + err.message);
-      setStatus("WASM engine failed to load.");
+      setStatus(t("wasm_failed"));
       throw err;
     });
     return pyodidePromise;
@@ -535,13 +642,15 @@ def _index_html() -> str:
     clearError();
     try {
       const py = await ensurePyodide();
-      setStatus("Inspecting " + file.name + "...");
+      statusEl.dataset.custom = "1";
+      setStatus(t("inspecting") + file.name + "...");
       const buf = new Uint8Array(await file.arrayBuffer());
       const memPath = "/tmp/" + sanitizeName(file.name);
       py.FS.writeFile(memPath, buf);
       const theme = document.documentElement.dataset.theme || "light";
       py.globals.set("_oz_path", memPath);
       py.globals.set("_oz_theme", theme);
+      py.globals.set("_oz_lang", currentLang);
       const resProxy = await py.runPythonAsync(`
 import io, json, zipfile
 from pathlib import Path
@@ -554,7 +663,7 @@ from open_zap.sysmac_migration import generate_sysmac_migration
 
 _items = process_project(Path(_oz_path), None)
 _proj = _items[0]
-_dossier = render_html_dossier(_proj, theme=_oz_theme)
+_dossier = render_html_dossier(_proj, theme=_oz_theme, lang=_oz_lang)
 _plcopen = export_plcopen_xml(_proj)
 _svg = render_project_svg(_proj, theme=_oz_theme)
 _sarif = json.dumps(format_lint_sarif(lint_project(_proj), source_uri=Path(_oz_path).name), indent=2)
@@ -578,10 +687,10 @@ with zipfile.ZipFile(_buf, "w", compression=zipfile.ZIP_DEFLATED) as _zf:
       frame.srcdoc = res.dossier;
       setDownloadButtons(true);
       document.querySelectorAll(".demo-group .btn").forEach(b => b.classList.remove("active"));
-      setStatus("Inspected " + res.project_name + " locally in browser.");
+      setStatus(t("inspected_local") + res.project_name + t("locally_suffix"));
     } catch (err) {
       showError("Inspect failed: " + err.message);
-      setStatus("Inspection error.");
+      setStatus(t("inspect_error"));
     }
   }
 
@@ -605,7 +714,8 @@ with zipfile.ZipFile(_buf, "w", compression=zipfile.ZIP_DEFLATED) as _zf:
       frame.removeAttribute("srcdoc");
       frame.src = btn.dataset.src;
       setDownloadButtons(false);
-      setStatus("Showing instant demo: " + btn.textContent);
+      delete statusEl.dataset.custom;
+      setStatus(t("showing_demo") + btn.textContent);
     });
   });
 
@@ -631,13 +741,14 @@ with zipfile.ZipFile(_buf, "w", compression=zipfile.ZIP_DEFLATED) as _zf:
     const fOld = document.getElementById("diff-old").files[0];
     const fNew = document.getElementById("diff-new").files[0];
     if (!fOld || !fNew) {
-      showError("Please select both Old and New files for semantic diff.");
+      showError(t("diff_need_two"));
       return;
     }
     clearError();
     try {
       const py = await ensurePyodide();
-      setStatus("Diffing " + fOld.name + " vs " + fNew.name + "...");
+      statusEl.dataset.custom = "1";
+      setStatus(t("diffing") + fOld.name + " vs " + fNew.name + "...");
       const pOld = "/tmp/old_" + sanitizeName(fOld.name);
       const pNew = "/tmp/new_" + sanitizeName(fNew.name);
       py.FS.writeFile(pOld, new Uint8Array(await fOld.arrayBuffer()));
@@ -654,10 +765,10 @@ _b = process_project(Path(_oz_new), None)[0]
 format_diff_markdown(diff_projects(_a, _b))
 `);
       document.getElementById("diff-output").textContent = md;
-      setStatus("Diff complete.");
+      setStatus(t("diff_complete"));
     } catch (err) {
       showError("Diff failed: " + err.message);
-      setStatus("Diff error.");
+      setStatus(t("diff_error"));
     }
   });
 
