@@ -161,3 +161,11 @@ Siemens, SIMATIC, STEP 7, TIA Portal, and SINAMICS are trademarks of Siemens AG.
 ### Privacy & Clean-Room Note
 
 `open-zap` contains zero telemetry, zero external Python runtime dependencies, and no vendor binaries or DLLs. When using the GitHub Pages web app, all archive parsing runs 100% locally in your browser via WebAssembly (Pyodide).
+
+---
+
+## Documentation & Contributing
+
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — pipeline architecture, `PEData.plf` / `<FlgNet>` recovery, GRAPH SFC + `TrCoil` linking, SVG layout, and Pyodide WASM deployment.
+- [CONTRIBUTING.md](CONTRIBUTING.md) — local setup, verification checks, Python 3.11 compatibility, and clean-room rules.
+- [SECURITY.md](SECURITY.md) — offline threat model and private vulnerability reporting.

@@ -1,0 +1,61 @@
+# open-zap Architecture
+
+`open-zap` is a clean-room, zero-dependency Python 3.10+ (CI-verified on Python 3.11+) toolkit for offline inspection and documentation of Siemens TIA Portal archives (`.zap*`, `.ap*`, `.zip`, `PEData.plf`) and SimaticML `.xml` exports. It extracts LAD (`<FlgNet>`), SCL (`<StructuredText>` / `<SCLSource>`), and GRAPH SFC (`<GraphStructure>`) logic into IEC 61131-3 SVGs, PLCopen TC6 XML 2.01, static lint reports (`OZ001`–`OZ008` + SARIF 2.1.0), tag cross-references, semantic diffs, Omron Sysmac Studio migration artifacts, and standalone interactive ISA-101 HTML dossiers.
+
+## High-Level Pipeline
+
+```mermaid
+flowchart LR
+    IN[".zap* / .ap* / .zip / PEData.plf / SimaticML .xml"] --> EXT["extractor.py<br/>PEData.plf & FlgNet"]
+    IN --> SML["simaticml.py<br/>SimaticML .xml loader"]
+    EXT & SML --> GR["graph.py<br/>GRAPH SFC + TrCoil"]
+    EXT & SML --> SCL["scl.py<br/>SCL decoding"]
+    EXT & SML & GR & SCL --> SVG["svg_renderer.py<br/>IEC 61131-3 SVGs"]
+    EXT & SML & GR & SCL --> PLC["plcopen.py<br/>PLCopen TC6 XML 2.01"]
+    EXT & SML & GR & SCL --> XREF["xref.py<br/>Tag cross-reference"]
+    EXT & SML & GR & SCL --> DIFF["diff.py<br/>Semantic diff"]
+    EXT & SML & GR & SCL --> LINT["linter.py<br/>OZ001-OZ008 + SARIF"]
+    EXT & SML & GR & SCL --> SYS["sysmac_migration.py<br/>Omron Sysmac export"]
+    SVG & PLC & XREF & DIFF & LINT & SYS --> DOS["html_dossier.py<br/>ISA-101 HTML dossier"]
+    DOS --> UI["web_ui.py (open-zap ui)<br/>& scripts/build_pages.py (Pyodide)"]
+```
+
+## Module Breakdown (`src/open_zap/`)
+
+| Module | Responsibility |
+| --- | --- |
+| `extractor.py` | Opens `.zap*`, `.zip` (including nested `.zap*` bundles), unzipped TIA Portal project folders, and direct `System/PEData.plf` paths. Recovers UTF-8 / `\x00`-padded XML blobs, parses `<FlgNet>` networks with `(RID, UID, NID)` operand and `<Wire>` topology resolution, and extracts `<SCLSource>` blocks. |
+| `simaticml.py` | Zero-dependency SimaticML / TIA Openness / VCI `.xml` loader supporting `SW.Blocks.OB`/`FB`/`FC`/`GlobalDB`/`InstanceDB`, `<FlgNet>`, `<StructuredText>`, and `<Graph>` exports. |
+| `scl.py` | Parses and summarizes Structured Control Language (SCL) source blocks extracted from `<SCLSource>` or `<StructuredText>`. |
+| `graph.py` | Clean-room TIA Portal GRAPH (SFC) parser and ISA-101 SVG/Markdown renderer. Handles both offline `PEData.plf` `<GraphStructure>` XML blobs (BOM + `\x00`-padded) and SimaticML `<Graph>` XML exports, linking `G7_StepPlus` steps/actions and `TrCoil` (`---( # )---`) transition networks. |
+| `svg_renderer.py` | Renders IEC 61131-3 schematic ladder SVGs (`svg/network_XX.svg`, `svg/ladder_all.svg`) and `TrCoil` transition rung SVGs (`svg/graph_transitions/transition_XX.svg`). |
+| `plcopen.py` | Exports extracted logic to PLCopen TC6 XML 2.01 (IEC 61131-10) covering `LAD`, `ST`, and `<SFC>` representations. |
+| `xref.py` | Builds tag cross-reference tables (reads/writes across LAD, SCL, and GRAPH SFC) in Markdown and JSON. |
+| `diff.py` | Computes semantic diffs between two extracted projects or dossiers. |
+| `linter.py` | Runs static PLC analysis rules (`OZ001`–`OZ008`) with Markdown, JSON, and SARIF 2.1.0 output. |
+| `sysmac_migration.py` | Generates Omron Sysmac Studio migration artifacts (ST/CSV/ladder guides). |
+| `html_dossier.py` | Builds the standalone, offline, ISA-101 interactive HTML dossier with embedded SVGs, search, SCL, GRAPH SFC, xref, and lint views. |
+| `web_ui.py` | Zero-dependency localhost HTTP inspector server (`open-zap ui`). |
+| `cli.py` / `__main__.py` | CLI entrypoint for inspection, extraction, linting, diffing, cross-referencing, PLCopen/Sysmac export, HTML dossier generation, and `open-zap ui`. |
+
+## Offline `PEData.plf` & SimaticML Recovery
+
+- **`PEData.plf` XML extraction (`extractor.py`):** Scans binary blobs in `System/PEData.plf` (using backwards LEB128 varint length matching and zlib decompression where applicable) to recover embedded UTF-8 XML payloads that may carry leading BOMs and trailing `\x00` padding.
+- **`<FlgNet>` topology resolution:** Resolves operand names and references via `(RID, UID, NID)` attributes inside `<Parts>` and `<Access>`, while preserving exact `<Wire>` connections across power rails, contacts, coils, and multi-pin function blocks.
+- **`<SCLSource>` decoding:** Unescapes TIA XML sequences (e.g., `_x000D_`, `_x000A_`, `_xXXXX_`) to restore clean Structured Control Language text.
+- **GRAPH SFC & `TrCoil` linking (`graph.py`):** Parses `<GraphStructure>` XML blobs, resolves `G7_StepPlus` step/transition metadata from `IdentXmlPart`, and links `<FlgNet RefId="...">` transition rungs containing `TrCoil` (`---( # )---`) coils back to their owning transitions.
+
+## SVG Separation & PLCopen Export
+
+To keep ladder, sequence, and transition views cleanly separated:
+
+- **Pure LAD networks:** `svg/network_XX.svg` (individual rungs) and `svg/ladder_all.svg` (combined ladder overview).
+- **GRAPH SFC diagrams:** `svg/graph/graph_*.svg` (per-sequence SFC) and `svg/graph/graph_all.svg` (combined SFC sheet).
+- **GRAPH `TrCoil` transition rungs:** `svg/graph_transitions/transition_XX.svg`.
+- **PLCopen TC6 XML 2.01 (`plcopen.py`):** Emits standards-aligned `tc6_0201` XML containing `LAD` networks, `ST` bodies for SCL, and `<SFC>` structures for GRAPH sequences.
+
+## Styling & Runtime Constraints
+
+- **Visual separation:** Individual ladder and transition SVGs follow crisp **IEC 61131-3 schematic styling**, while the interactive HTML dossier shell and GRAPH overview follow **ISA-101** industrial visual conventions (neutral surfaces, clear status hierarchy, and high legibility).
+- **Zero runtime dependencies:** `src/open_zap/` uses only the Python 3.10+ standard library (CI-verified on Python 3.11+; avoid PEP 701 f-string backslashes for Python 3.11 compatibility).
+- **100% client-side Pyodide WASM (`scripts/build_pages.py`):** Packages `src/open_zap/` into a content-hashed archive (`open_zap.zip?v=<sha256>`) alongside pre-built clean-room LAD, SCL, and GRAPH SFC demos. Uploaded `.zap*`, `.zip`, and `.xml` files are parsed strictly in browser memory and never leave the user's device.

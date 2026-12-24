@@ -161,3 +161,11 @@ Siemens, SIMATIC, STEP 7, TIA Portal y SINAMICS son marcas registradas de Siemen
 ### Privacidad y Desarrollo Limpio
 
 `open-zap` no contiene telemetría, no tiene dependencias externas de Python en tiempo de ejecución ni incluye binarios o DLLs de fabricantes. Al usar la aplicación web de GitHub Pages, todo el análisis se ejecuta 100% de forma local en tu navegador mediante WebAssembly (Pyodide).
+
+---
+
+## Documentación y Contribuciones
+
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — arquitectura del pipeline, recuperación `PEData.plf` / `<FlgNet>`, enlace GRAPH SFC + `TrCoil`, separación SVG y despliegue Pyodide WASM.
+- [CONTRIBUTING.md](CONTRIBUTING.md) — configuración local, verificación, compatibilidad Python 3.11 y reglas *clean-room*.
+- [SECURITY.md](SECURITY.md) — modelo de seguridad offline y reporte privado de vulnerabilidades.
