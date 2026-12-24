@@ -312,3 +312,61 @@ def test_dossier_lad_fbd_st_toggle_cards() -> None:
     assert "Diagrama de Bloques de Función (FBD)" in doc
     assert "Texto Estructurado (ST)" in doc
 
+
+def test_dossier_global_bulk_view_switcher_and_empty_omission() -> None:
+    proj_with_logic = {
+        "project_name": "BulkSwitchCell",
+        "metadata": {"tia_version": "V21"},
+        "networks": [
+            {
+                "index": 1,
+                "nid": "10",
+                "language": "LAD",
+                "elements": [
+                    {"uid": "1", "kind": "Part", "name": "Contact", "pins": {"operand": "StartBtn"}},
+                    {"uid": "2", "kind": "Part", "name": "Coil", "pins": {"operand": "MotorOut"}},
+                ],
+                "wires": [
+                    {"powerrail": True, "powerrail_links": [{"to_uid": "1", "to_pin": "in"}], "pcon_links": []},
+                    {"powerrail": False, "powerrail_links": [], "pcon_links": [{"from_uid": "1", "from_pin": "out", "to_uid": "2", "to_pin": "in"}]},
+                ],
+            },
+            {
+                "index": 2,
+                "nid": "20",
+                "language": "FBD_CLASSIC",
+                "elements": [
+                    {"uid": "10", "kind": "Part", "name": "A", "pins": {"in1": "PermA", "in2": "PermB"}, "negated_pins": []},
+                    {"uid": "11", "kind": "Part", "name": "Coil", "pins": {"operand": "ValveOut"}, "negated_pins": []},
+                ],
+                "wires": [
+                    {"powerrail": False, "pcon_links": [{"from_uid": "10", "from_pin": "out", "to_uid": "11", "to_pin": "in"}]},
+                ],
+            },
+        ],
+        "scl_blocks": [],
+        "graph_blocks": [],
+    }
+    doc = render_html_dossier(proj_with_logic)
+    assert "bulk-view-toggle" in doc
+    for mode in ("default", "lad", "fbd", "st"):
+        assert f'data-bulk-view="{mode}"' in doc
+    assert 'data-default-view="lad"' in doc
+    assert 'data-default-view="fbd"' in doc
+    assert "function setCardView(" in doc
+    assert "bulk_view_default" in doc
+    assert "Todo LAD" in doc
+    assert "Todo FBD" in doc
+    assert "Todo ST" in doc
+
+    # Omitted on SCL-only / GRAPH-only dossiers with no LAD or FBD networks
+    proj_scl_only = {
+        "project_name": "SclOnlyCell",
+        "metadata": {"tia_version": "V21"},
+        "networks": [],
+        "scl_blocks": [{"name": "CalcBlock", "code": "x := 1;", "source": "SCL", "line_count": 1}],
+        "graph_blocks": [],
+    }
+    doc_scl = render_html_dossier(proj_scl_only)
+    assert "bulk-view-toggle" not in doc_scl
+

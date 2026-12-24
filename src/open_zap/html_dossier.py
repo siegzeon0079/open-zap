@@ -236,7 +236,7 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
         fbd_id = f"fbd-{idx}"
         actions_html, body_html = _build_nw_views_html(fbd_id, nw, "fbd", nw_label.lower())
         fbd_cards.append(
-            f'<article class="card nw-card" id="{_esc(fbd_id)}" data-active-view="fbd" data-search="{_esc(nw_label.lower())} nid:{_esc(str(nid).lower())}">'
+            f'<article class="card nw-card" id="{_esc(fbd_id)}" data-active-view="fbd" data-default-view="fbd" data-search="{_esc(nw_label.lower())} nid:{_esc(str(nid).lower())}">'
             f'<div class="nw-head"><div class="nw-title-row">'
             f'<span class="nw-id">{_esc(nw_label)}</span>'
             f'<span class="nw-nid">NID: {_esc(nid or "-")}</span>'
@@ -298,7 +298,7 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
 
         ladder_cards.append(
             f"""
-            <article class="card nw-card" id="{_esc(nw_id)}" data-active-view="lad" data-nw-index="{_esc(idx)}" data-nid="{_esc(nid)}" data-symbols="{syms_json}" data-search="{_esc(nw_label.lower())} nid:{_esc(str(nid).lower())} {syms_lower}">
+            <article class="card nw-card" id="{_esc(nw_id)}" data-active-view="lad" data-default-view="lad" data-nw-index="{_esc(idx)}" data-nid="{_esc(nid)}" data-symbols="{syms_json}" data-search="{_esc(nw_label.lower())} nid:{_esc(str(nid).lower())} {syms_lower}">
               <div class="nw-head">
                 <div class="nw-title-row">
                   <span class="nw-id">{_esc(nw_label)}</span>
@@ -425,6 +425,17 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
               <pre class="code-box" id="{panel_id}-code">{_esc(content)}</pre>
             </div>"""
         )
+
+    bulk_view_toggle_html = (
+        '<div class="view-toggle bulk-view-toggle" role="group" aria-label="Global view mode">'
+        '<button type="button" class="view-toggle-btn bulk-view-btn active" data-bulk-view="default" data-i18n="bulk_view_default" data-i18n-title="bulk_view_default_title" title="Restore authored view for all networks">Default</button>'
+        '<button type="button" class="view-toggle-btn bulk-view-btn" data-bulk-view="lad" data-i18n="bulk_view_lad" data-i18n-title="bulk_view_lad_title" title="Show all networks as LAD">All LAD</button>'
+        '<button type="button" class="view-toggle-btn bulk-view-btn" data-bulk-view="fbd" data-i18n="bulk_view_fbd" data-i18n-title="bulk_view_fbd_title" title="Show all networks as FBD">All FBD</button>'
+        '<button type="button" class="view-toggle-btn bulk-view-btn" data-bulk-view="st" data-i18n="bulk_view_st" data-i18n-title="bulk_view_st_title" title="Show all networks as ST">All ST</button>'
+        '</div>'
+        if (lad_networks or fbd_networks)
+        else ""
+    )
 
     known_symbols_json = json.dumps(list(symbols_map.keys()))
 
@@ -737,6 +748,7 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
     <span class="kpi sev-info" data-i18n="kpi_info" data-prefix="◆" data-count="{info_count}">◆ {info_count} Info</span>
   </div>
   <div class="controls">
+    {bulk_view_toggle_html}
     <input type="search" id="global-search" class="search" placeholder="Filter networks, tags, rules..." data-i18n-placeholder="search_placeholder">
     <button type="button" id="lang-toggle" class="btn">EN / ES</button>
     <button type="button" id="theme-toggle" class="btn" data-i18n="toggle_theme">Toggle Theme</button>
@@ -911,6 +923,14 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
       view_lad_title: 'Ladder Diagram (LAD)',
       view_fbd_title: 'Function Block Diagram (FBD)',
       view_st_title: 'Structured Text (ST)',
+      bulk_view_default: 'Default',
+      bulk_view_lad: 'All LAD',
+      bulk_view_fbd: 'All FBD',
+      bulk_view_st: 'All ST',
+      bulk_view_default_title: 'Restore authored view for all networks',
+      bulk_view_lad_title: 'Show all networks as LAD',
+      bulk_view_fbd_title: 'Show all networks as FBD',
+      bulk_view_st_title: 'Show all networks as ST',
       highlighting_prefix: 'Highlighting tag "',
       highlighting_mid: '" (',
       highlighting_suffix: ' network(s))'
@@ -978,6 +998,14 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
       view_lad_title: 'Diagrama Escalera (LAD)',
       view_fbd_title: 'Diagrama de Bloques de Función (FBD)',
       view_st_title: 'Texto Estructurado (ST)',
+      bulk_view_default: 'Defecto',
+      bulk_view_lad: 'Todo LAD',
+      bulk_view_fbd: 'Todo FBD',
+      bulk_view_st: 'Todo ST',
+      bulk_view_default_title: 'Restaurar la vista original de todas las redes',
+      bulk_view_lad_title: 'Mostrar todas las redes como LAD',
+      bulk_view_fbd_title: 'Mostrar todas las redes como FBD',
+      bulk_view_st_title: 'Mostrar todas las redes como ST',
       highlighting_prefix: 'Resaltando etiqueta "',
       highlighting_mid: '" (',
       highlighting_suffix: ' red(es))'
@@ -1179,15 +1207,32 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
       : el.textContent;
   }}
 
-  document.querySelectorAll('.view-toggle-btn').forEach(btn => {{
+  function setCardView(card, view) {{
+    if (!card || !view) return;
+    card.dataset.activeView = view;
+    card.querySelectorAll('.view-toggle-btn[data-view]').forEach(b => b.classList.toggle('active', b.dataset.view === view));
+    card.querySelectorAll('.view-pane').forEach(p => p.classList.toggle('active', p.dataset.view === view));
+  }}
+
+  document.querySelectorAll('.bulk-view-btn').forEach(btn => {{
+    btn.addEventListener('click', () => {{
+      const mode = btn.dataset.bulkView || 'default';
+      document.querySelectorAll('.bulk-view-btn').forEach(b => b.classList.toggle('active', b === btn));
+      document.querySelectorAll('.nw-card[data-default-view]').forEach(card => {{
+        const targetView = mode === 'default' ? (card.dataset.defaultView || 'lad') : mode;
+        setCardView(card, targetView);
+      }});
+    }});
+  }});
+
+  document.querySelectorAll('.view-toggle-btn[data-view]').forEach(btn => {{
     btn.addEventListener('click', () => {{
       const cardId = btn.dataset.card;
       const view = btn.dataset.view;
       const card = document.getElementById(cardId);
       if (!card || !view) return;
-      card.dataset.activeView = view;
-      card.querySelectorAll('.view-toggle-btn').forEach(b => b.classList.toggle('active', b === btn));
-      card.querySelectorAll('.view-pane').forEach(p => p.classList.toggle('active', p.dataset.view === view));
+      setCardView(card, view);
+      document.querySelectorAll('.bulk-view-btn').forEach(b => b.classList.remove('active'));
     }});
   }});
 
