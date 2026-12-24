@@ -295,12 +295,13 @@ def _parse_simaticml_flgnet(flg_el: ET.Element, nw_index: int, block_name: str, 
             )
 
     raw_xml = ET.tostring(flg_el, encoding="unicode")
+    lang_attr = str(flg_el.attrib.get("Lang") or "LAD").strip() or "LAD"
     nw_entry: dict[str, Any] = {
         "index": nw_index,
         "nid": nid,
         "source": f"SimaticML:{block_name}",
         "block_name": block_name,
-        "language": "LAD",
+        "language": lang_attr,
         "elements": elements,
         "wires": wires,
         "operands": operands,

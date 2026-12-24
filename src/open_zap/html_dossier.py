@@ -14,7 +14,12 @@ from typing import Any
 from .graph import graph_sequence_from_dict
 from .linter import lint_project
 from .plcopen import export_plcopen_xml
-from .svg_renderer import is_graph_internal_network, render_network_svg
+from .svg_renderer import (
+    is_fbd_network,
+    is_graph_internal_network,
+    render_fbd_network_svg,
+    render_network_svg,
+)
 from .sysmac_migration import generate_sysmac_migration
 from .xref import build_xref
 
@@ -94,7 +99,18 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
     tia_ver = str((project.get("metadata") or {}).get("tia_version") or "Unknown")
     networks: list[dict[str, Any]] = list(project.get("networks") or [])
     lad_networks: list[dict[str, Any]] = [
-        nw for nw in networks if (nw.get("elements") or []) and not is_graph_internal_network(nw)
+        nw
+        for nw in networks
+        if (nw.get("elements") or [])
+        and not is_graph_internal_network(nw)
+        and not is_fbd_network(nw)
+    ]
+    fbd_networks: list[dict[str, Any]] = [
+        nw
+        for nw in networks
+        if (nw.get("elements") or [])
+        and not is_graph_internal_network(nw)
+        and is_fbd_network(nw)
     ]
     scl_blocks: list[dict[str, Any]] = list(project.get("scl_blocks") or [])
     graph_blocks: list[dict[str, Any]] = list(project.get("graph_blocks") or [])
@@ -166,7 +182,46 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
             f'<table><thead><tr><th data-i18n="th_transition">Transition</th><th>Name</th><th data-i18n="th_condition">Condition</th><th data-i18n="th_operands">Operands</th></tr></thead><tbody>{trans_rows}</tbody></table>'
             f'</div></details></div>'
         )
-    default_tab = "tab-graph" if (not lad_networks and not scl_blocks and graph_blocks) else "tab-ladder"
+    # Build FBD tab cards (when non-empty FBD / FBD_CLASSIC networks exist)
+    fbd_cards: list[str] = []
+    for nw in fbd_networks:
+        idx = nw.get("index")
+        nid = nw.get("nid") or ""
+        nw_label = f"FBD{idx:02d}" if isinstance(idx, int) else f"FBD{idx or '?'}"
+        raw_fbd_svg = render_fbd_network_svg(nw, theme="light")
+        raw_fbd_svg_safe = raw_fbd_svg.replace("</", "<\\/")
+        fbd_light = _scope_inline_svg_styles(raw_fbd_svg, ".svg-light")
+        fbd_dark = _scope_inline_svg_styles(render_fbd_network_svg(nw, theme="dark"), ".svg-dark")
+        fbd_id = f"fbd-{idx}"
+        fbd_cards.append(
+            f'<article class="card nw-card" id="{_esc(fbd_id)}" data-search="{_esc(nw_label.lower())} nid:{_esc(str(nid).lower())}">'
+            f'<div class="nw-head"><div class="nw-title-row">'
+            f'<span class="nw-id">{_esc(nw_label)}</span>'
+            f'<span class="nw-nid">NID: {_esc(nid or "-")}</span>'
+            f'<span class="nw-lang">{_esc(nw.get("language") or "FBD")}</span>'
+            f'</div><div style="display:flex;gap:6px">'
+            f'<button type="button" class="btn copy-svg-btn" data-copy-svg="{_esc(fbd_id)}-raw-svg" data-i18n="copy_svg">Copy SVG</button>'
+            f'<button type="button" class="btn dl-btn" data-dl-target="{_esc(fbd_id)}-raw-svg" data-dl-name="{_esc(nw_label.lower())}.svg" data-dl-mime="image/svg+xml;charset=utf-8" data-i18n="download">Download</button>'
+            f'</div></div>'
+            f'<script type="text/plain" id="{_esc(fbd_id)}-raw-svg">{raw_fbd_svg_safe}</script>'
+            f'<div class="nw-svg-wrap">'
+            f'<div class="svg-slot svg-light">{fbd_light}</div>'
+            f'<div class="svg-slot svg-dark">{fbd_dark}</div>'
+            f'</div></article>'
+        )
+
+    default_tab = "tab-graph" if (not lad_networks and not scl_blocks and not fbd_networks and graph_blocks) else ("tab-fbd" if (not lad_networks and not scl_blocks and fbd_networks) else "tab-ladder")
+    fbd_active = " active" if default_tab == "tab-fbd" else ""
+    fbd_tab_btn = (
+        f'<button type="button" class="tab-btn{fbd_active}" data-tab="tab-fbd" data-i18n="tab_fbd" data-parens-count="{len(fbd_networks)}">FBD ({len(fbd_networks)})</button>'
+        if fbd_networks
+        else ""
+    )
+    fbd_tab_section = (
+        f'<section id="tab-fbd" class="tab-panel{fbd_active}">{"".join(fbd_cards)}</section>'
+        if fbd_networks
+        else ""
+    )
     lad_active = " active" if default_tab == "tab-ladder" else ""
     graph_active = " active" if default_tab == "tab-graph" else ""
     graph_tab_btn = (
@@ -638,6 +693,7 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
 
 <nav class="tabs" role="tablist">
   <button type="button" class="tab-btn{lad_active}" data-tab="tab-ladder" data-i18n="tab_ladder" data-parens-count="{len(lad_networks)}">Ladder ({len(lad_networks)})</button>
+  {fbd_tab_btn}
   <button type="button" class="tab-btn" data-tab="tab-scl" data-i18n="tab_scl" data-parens-count="{len(scl_blocks)}">SCL Blocks ({len(scl_blocks)})</button>
   {graph_tab_btn}
   <button type="button" class="tab-btn" data-tab="tab-xref" data-i18n="tab_xref" data-parens-count="{xref.get("total_symbols", 0)}">Cross-Reference ({xref.get("total_symbols", 0)})</button>
@@ -662,6 +718,7 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
   </section>
 
   {graph_tab_section}
+  {fbd_tab_section}
 
   <section id="tab-xref" class="tab-panel">
     <div class="card">
@@ -750,6 +807,7 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
       search_placeholder: 'Filter networks, tags, rules...',
       toggle_theme: 'Toggle Theme',
       tab_ladder: 'Ladder',
+      tab_fbd: 'FBD',
       tab_scl: 'SCL Blocks',
       tab_graph: 'GRAPH SFC',
       graph_steps: 'Steps',

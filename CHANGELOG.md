@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Native IEC 61131-3 FBD / `FBD_CLASSIC` Support (`Z6.1`):**
+  - Preserved `FBD` / `FBD_CLASSIC` network language in `simaticml.py` alongside `extractor.py`.
+  - Added `is_fbd_network()` and `render_fbd_network_svg()` in `svg_renderer.py` (with automatic dispatch from `render_network_svg()`), rendering rail-free IEC 61131-3 rectangular gate/coil boxes (`&`, `>=1`, `=1`, `NOT`, `=`, `/=`, `S`, `R`), inversion bubbles (`negated_pins`), dynamic height for `in1`..`in6`+, midline `Coil.out` chains, direct single-`Coil` boxes, and orphan gates. Writes per-network SVGs to `svg/fbd/fbd_XX.svg`.
+  - Added a dedicated **FBD** tab in `html_dossier.py` (skipping empty FBD networks, with SVG copy/download buttons) and `fbd_count` tracking in `web_ui.py`.
+  - Added `_translate_fbd_network()` in `sysmac_migration.py` (`A`/`O`/`X`/`NOT`/`negated_pins`, direct/negated single `Coil`, midline `Coil.out` chains, and `(* Unterminated FBD expression: ... *)` comments for orphan gates).
+  - Added `<FBD>` POU export (`_emit_fbd_pou()`) in `plcopen.py` with `<inVariable>`, `<block>`, `<outVariable>`, and `negated="true"` pins/outputs.
+  - Added synthetic unit tests in `tests/test_fbd.py`.
+
 ## [0.5.2] - 2026-12-24
 
 ### Added

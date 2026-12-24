@@ -1064,13 +1064,271 @@ def _render_svg_sheet(
     return "\n".join(parts) + "\n"
 
 
+_FBD_GATE_HEADERS: dict[str, str] = {
+    "a": "&",
+    "o": ">=1",
+    "x": "=1",
+    "not": "NOT",
+    "coil": "=",
+    "scoil": "S",
+    "rcoil": "R",
+    "setcoil": "S",
+    "resetcoil": "R",
+}
+
+
+def is_fbd_network(network: dict[str, Any]) -> bool:
+    """Return True when a FlgNet network uses FBD / FBD_CLASSIC semantics."""
+    lang = str(network.get("language") or "").strip().lower()
+    if "fbd" in lang:
+        return True
+    wires = network.get("wires") or []
+    if any(bool(w.get("powerrail")) for w in wires):
+        return False
+    elements = network.get("elements") or []
+    return any(
+        str(el.get("name") or "").strip().lower() in {"a", "x"}
+        for el in elements
+    )
+
+
+def _fbd_pin_sort_key(pin: str) -> tuple[int, int, str]:
+    p = pin.strip().lower()
+    if p in ("en", "in"):
+        return (0, 0, p)
+    m = re.match(r"^in(\d+)$", p)
+    if m:
+        return (0, int(m.group(1)), p)
+    if p == "operand":
+        return (1, 0, p)
+    return (2, 0, p)
+
+
+def _fbd_header_for_element(el: dict[str, Any]) -> str:
+    name = str(el.get("name") or "Box").strip()
+    low = name.lower()
+    neg_pins = {str(p).strip().lower() for p in (el.get("negated_pins") or [])}
+    if low == "coil" and (bool(el.get("negated")) or "operand" in neg_pins or "in" in neg_pins):
+        return "/="
+    if low in _FBD_GATE_HEADERS:
+        return _FBD_GATE_HEADERS[low]
+    return name
+
+
+def render_fbd_network_svg(
+    network: dict[str, Any],
+    *,
+    theme: str = "light",
+    title: str | None = None,
+) -> str:
+    """Render an IEC 61131-3 FBD / FBD_CLASSIC network as a standalone SVG without power rails."""
+    idx = int(network.get("index", 1))
+    nid = network.get("nid")
+    hdr_title = title or f"Network {idx:02d}"
+    meta_parts = [f"Lang: {network.get('language', 'FBD')}"]
+    if nid:
+        meta_parts.append(f"NID: {nid}")
+    meta_parts.append(f"Theme: {theme}")
+    css = _theme_css(theme)
+
+    elements: list[dict[str, Any]] = list(network.get("elements") or [])
+    wires: list[dict[str, Any]] = list(network.get("wires") or [])
+
+    if not elements:
+        svg_w, svg_h = 520.0, 140.0
+        return "\n".join([
+            f'<svg xmlns="http://www.w3.org/2000/svg" width="{svg_w:.0f}" height="{svg_h:.0f}" viewBox="0 0 {svg_w:.0f} {svg_h:.0f}">',
+            "<defs><style><![CDATA[",
+            css,
+            "]]></style></defs>",
+            f'<rect class="bg" x="0" y="0" width="{svg_w:.0f}" height="{svg_h:.0f}" />',
+            f'<rect class="hdr-bg" x="0" y="0" width="{svg_w:.0f}" height="{_HEADER_H}" />',
+            f'<text class="hdr-title" x="{_MARGIN_X}" y="24">{_esc(hdr_title)}</text>',
+            f'<text class="hdr-meta" x="{_MARGIN_X}" y="42">{_esc("  |  ".join(meta_parts))}</text>',
+            f'<text class="var-lbl" x="{_MARGIN_X}" y="{_HEADER_H + 40}">(Empty FBD network)</text>',
+            "</svg>",
+        ]) + "\n"
+
+    el_by_uid: dict[str, dict[str, Any]] = {str(e.get("uid", i)): e for i, e in enumerate(elements)}
+    in_links: dict[str, list[tuple[str, str, str]]] = {}  # dst_uid -> [(src_uid, src_pin, dst_pin)]
+    out_links: dict[str, list[tuple[str, str, str]]] = {}  # src_uid -> [(src_pin, dst_uid, dst_pin)]
+    for w in wires:
+        for link in w.get("pcon_links") or []:
+            su = str(link.get("from_uid") or "")
+            sp = str(link.get("from_pin") or "out")
+            du = str(link.get("to_uid") or "")
+            dp = str(link.get("to_pin") or "in")
+            if su in el_by_uid and du in el_by_uid and su != du:
+                in_links.setdefault(du, []).append((su, sp, dp))
+                out_links.setdefault(su, []).append((sp, du, dp))
+
+    # Topological column placement with cycle guard
+    col_map: dict[str, int] = {}
+
+    def _compute_col(uid: str, visiting: set[str]) -> int:
+        if uid in col_map:
+            return col_map[uid]
+        if uid in visiting:
+            return 0
+        visiting.add(uid)
+        preds = [su for su, _sp, _dp in in_links.get(uid, [])]
+        c = (max(_compute_col(p, visiting) for p in preds) + 1) if preds else 0
+        visiting.remove(uid)
+        col_map[uid] = c
+        return c
+
+    for uid in el_by_uid:
+        _compute_col(uid, set())
+
+    by_col: dict[int, list[str]] = {}
+    for uid, c in col_map.items():
+        by_col.setdefault(c, []).append(uid)
+
+    # Collect per-element input pins
+    in_pins_by_uid: dict[str, list[str]] = {}
+    out_lbl_by_uid: dict[str, str] = {}
+    for uid, el in el_by_uid.items():
+        low = str(el.get("name") or "").strip().lower()
+        pins = el.get("pins") or {}
+        wired_dst_pins = [dp for _su, _sp, dp in in_links.get(uid, [])]
+        in_set: set[str] = set(wired_dst_pins)
+        if low in ("coil", "scoil", "rcoil", "setcoil", "resetcoil"):
+            for pk in pins:
+                if pk.lower() != "operand":
+                    in_set.add(pk)
+            if not in_set:
+                in_set.add("in")
+            out_lbl_by_uid[uid] = str(pins.get("operand") or "")
+        else:
+            for pk in pins:
+                if not _is_output_pin(pk, set()):
+                    in_set.add(pk)
+                elif not out_lbl_by_uid.get(uid):
+                    out_lbl_by_uid[uid] = str(pins[pk])
+            if not in_set:
+                in_set.add("in1")
+        in_pins_by_uid[uid] = sorted(in_set, key=_fbd_pin_sort_key)
+
+    col_pitch = 260.0
+    box_w = 108.0
+    hdr_h = 24.0
+    pin_step = 24.0
+    left_pad = 150.0
+    right_pad = 150.0
+    top_pad = float(_HEADER_H + 38.0)
+
+    # Compute box positions
+    box_geom: dict[str, tuple[float, float, float, float]] = {}  # uid -> (x, y, w, h)
+    pin_pos: dict[tuple[str, str], tuple[float, float]] = {}
+    max_y = top_pad + 100.0
+    max_col = max(by_col.keys(), default=0)
+
+    for c in sorted(by_col):
+        y_cur = top_pad
+        x = left_pad + c * col_pitch
+        for uid in by_col[c]:
+            ipins = in_pins_by_uid[uid]
+            bh = max(50.0, hdr_h + len(ipins) * pin_step + 10.0)
+            box_geom[uid] = (x, y_cur, box_w, bh)
+            for idx_p, pname in enumerate(ipins):
+                py = y_cur + hdr_h + 14.0 + idx_p * pin_step
+                pin_pos[(uid, pname)] = (x, py)
+            y_cur += bh + 34.0
+            max_y = max(max_y, y_cur)
+
+    svg_w = max(520.0, left_pad + (max_col + 1) * col_pitch - (col_pitch - box_w) + right_pad)
+    svg_h = max(180.0, max_y + 18.0)
+
+    parts: list[str] = [
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{svg_w:.0f}" height="{svg_h:.0f}" '
+        f'viewBox="0 0 {svg_w:.0f} {svg_h:.0f}">',
+        "<defs><style><![CDATA[",
+        css,
+        "]]></style></defs>",
+        f'<rect class="bg" x="0" y="0" width="{svg_w:.0f}" height="{svg_h:.0f}" />',
+        f'<rect class="hdr-bg" x="0" y="0" width="{svg_w:.0f}" height="{_HEADER_H}" />',
+        f'<text class="hdr-title" x="{_MARGIN_X}" y="24">{_esc(hdr_title)}</text>',
+        f'<text class="hdr-meta" x="{_MARGIN_X}" y="42">{_esc("  |  ".join(meta_parts))}</text>',
+    ]
+
+    # Orthogonal wires between columns
+    for su, outs in out_links.items():
+        if su not in box_geom:
+            continue
+        sx, sy, sw, sh = box_geom[su]
+        out_x = sx + sw
+        out_y = sy + hdr_h + (sh - hdr_h) / 2.0
+        for _sp, du, dp in outs:
+            target = pin_pos.get((du, dp))
+            if not target:
+                continue
+            dx, dy = target
+            du_el = el_by_uid[du]
+            du_neg = {str(p).strip().lower() for p in (du_el.get("negated_pins") or [])}
+            end_x = dx - 8.0 if dp.strip().lower() in du_neg else dx
+            mid_x = (out_x + end_x) / 2.0
+            parts.append(
+                f'  <polyline class="wire" fill="none" '
+                f'points="{out_x:.1f},{out_y:.1f} {mid_x:.1f},{out_y:.1f} {mid_x:.1f},{dy:.1f} {end_x:.1f},{dy:.1f}" />'
+            )
+
+    # Boxes, pins, inversion bubbles, and operand labels
+    for uid, el in el_by_uid.items():
+        bx, by, bw, bh = box_geom[uid]
+        hdr_txt = _fbd_header_for_element(el)
+        pins = el.get("pins") or {}
+        low = str(el.get("name") or "").strip().lower()
+        neg_pins = {str(p).strip().lower() for p in (el.get("negated_pins") or [])}
+        wired_dst_pins = {dp for _su, _sp, dp in in_links.get(uid, [])}
+
+        parts.append(f'  <rect class="fn-box" x="{bx:.1f}" y="{by:.1f}" width="{bw:.1f}" height="{bh:.1f}" rx="2" />')
+        parts.append(f'  <rect class="fn-hdr" x="{bx:.1f}" y="{by:.1f}" width="{bw:.1f}" height="{hdr_h:.1f}" rx="2" />')
+        parts.append(
+            f'  <text class="fn-title" x="{bx + bw / 2.0:.1f}" y="{by + 16.0:.1f}" text-anchor="middle">{_esc(hdr_txt)}</text>'
+        )
+
+        for pname in in_pins_by_uid[uid]:
+            px, py = pin_pos[(uid, pname)]
+            is_neg = pname.strip().lower() in neg_pins
+            if is_neg:
+                parts.append(f'  <circle class="neg-dot" cx="{px - 4.0:.1f}" cy="{py:.1f}" r="4.0" />')
+            stub_x = px - 8.0 if is_neg else px
+            if pname not in wired_dst_pins:
+                parts.append(f'  <line class="wire" x1="{stub_x - 24.0:.1f}" y1="{py:.1f}" x2="{stub_x:.1f}" y2="{py:.1f}" />')
+                val = str(pins.get(pname) or "")
+                if val:
+                    parts.append(
+                        f'  <text class="var-lbl" x="{stub_x - 28.0:.1f}" y="{py + 4.0:.1f}" text-anchor="end">{_esc(val)}</text>'
+                    )
+            parts.append(f'  <text class="pin-lbl" x="{px + 6.0:.1f}" y="{py + 4.0:.1f}">{_esc(pname)}</text>')
+
+        out_lbl = out_lbl_by_uid.get(uid, "")
+        out_y = by + hdr_h + (bh - hdr_h) / 2.0
+        if low in ("coil", "scoil", "rcoil", "setcoil", "resetcoil"):
+            if out_lbl:
+                lbl_x = bx + bw / 2.0
+                parts.append(
+                    f'  <text class="var-lbl" x="{lbl_x:.1f}" y="{by - 6.0:.1f}" text-anchor="middle">{_esc(out_lbl)}</text>'
+                )
+            if "operand" in neg_pins or bool(el.get("negated")):
+                parts.append(f'  <circle class="neg-dot" cx="{bx + bw + 4.0:.1f}" cy="{out_y:.1f}" r="4.0" />')
+        elif out_lbl and uid not in out_links:
+            parts.append(f'  <line class="wire" x1="{bx + bw:.1f}" y1="{out_y:.1f}" x2="{bx + bw + 24.0:.1f}" y2="{out_y:.1f}" />')
+            parts.append(f'  <text class="var-lbl" x="{bx + bw + 28.0:.1f}" y="{out_y + 4.0:.1f}">{_esc(out_lbl)}</text>')
+
+    parts.append("</svg>")
+    return "\n".join(parts) + "\n"
+
+
 def render_network_svg(
     network: dict[str, Any],
     *,
     theme: str = "light",
     title: str | None = None,
 ) -> str:
-    """Render a single extracted LAD network to a standalone SVG string."""
+    """Render a single extracted LAD or FBD network to a standalone SVG string."""
+    if is_fbd_network(network):
+        return render_fbd_network_svg(network, theme=theme, title=title)
     idx = int(network.get("index", 1))
     nid = network.get("nid")
     hdr_title = title or f"Network {idx:02d}"
@@ -1122,7 +1380,13 @@ def render_project_svg(
     networks = (
         all_networks
         if include_graph_transitions
-        else [nw for nw in all_networks if not is_graph_internal_network(nw)]
+        else [
+            nw
+            for nw in all_networks
+            if (nw.get("elements") or [])
+            and not is_graph_internal_network(nw)
+            and not is_fbd_network(nw)
+        ]
     )
     hdr_title = title or f"{proj_name} — Ladder Diagram"
     hdr_meta = f"Networks: {len(networks)}  |  Theme: {theme}"
@@ -1222,7 +1486,14 @@ def write_project_svgs(
     networks = data.get("networks") or []
     graph_blocks: list[dict[str, Any]] = list(data.get("graph_blocks") or [])
 
-    lad_networks = [nw for nw in networks if not is_graph_internal_network(nw)]
+    lad_networks = [
+        nw
+        for nw in networks
+        if (nw.get("elements") or [])
+        and not is_graph_internal_network(nw)
+        and not is_fbd_network(nw)
+    ]
+    fbd_networks = [nw for nw in networks if (nw.get("elements") or []) and is_fbd_network(nw)]
     tr_networks = [nw for nw in networks if is_graph_transition_network(nw)]
 
     for nw in lad_networks:
@@ -1237,6 +1508,15 @@ def write_project_svgs(
         encoding="utf-8",
     )
     written.append(all_path)
+
+    if fbd_networks:
+        fbd_dir = svg_dir / "fbd"
+        fbd_dir.mkdir(parents=True, exist_ok=True)
+        for nw in fbd_networks:
+            idx = int(nw.get("index", 1))
+            out_path = fbd_dir / f"fbd_{idx:02d}.svg"
+            out_path.write_text(render_fbd_network_svg(nw, theme=theme), encoding="utf-8")
+            written.append(out_path)
 
     if tr_networks:
         tr_dir = svg_dir / "graph_transitions"

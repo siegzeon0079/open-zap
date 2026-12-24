@@ -12,6 +12,8 @@ from collections import deque
 from pathlib import Path
 from typing import Any
 
+from .svg_renderer import is_fbd_network, is_graph_internal_network
+
 TC6_NS = "http://www.plcopen.org/xml/tc6_0201"
 XHTML_NS = "http://www.w3.org/1999/xhtml"
 ET.register_namespace("xhtml", XHTML_NS)
@@ -556,6 +558,11 @@ def build_plcopen_tree(
     for i, gblk in enumerate(data.get("graph_blocks") or [], start=1):
         _emit_sfc_pou(pous_el, gblk, index=i)
 
+    # Emit one PLCopen FBD program POU per non-empty FBD / FBD_CLASSIC network.
+    for nw in data.get("networks") or []:
+        if (nw.get("elements") or []) and not is_graph_internal_network(nw) and is_fbd_network(nw):
+            _emit_fbd_pou(pous_el, nw)
+
     instances_el = ET.SubElement(root, _tag("instances"))
     ET.SubElement(instances_el, _tag("configurations"))
 
@@ -570,6 +577,113 @@ _BRANCH_TYPE_TAGS: dict[str, str] = {
     "SimBegin": "simultaneousDivergence",
     "SimEnd": "simultaneousConvergence",
 }
+
+
+def _emit_fbd_pou(pous_el: ET.Element, nw: dict[str, Any]) -> None:
+    """Emit a PLCopen TC6 XML 2.01 <pou pouType='program'> containing <FBD>."""
+    idx = int(nw.get("index") or 1)
+    pou_name = f"FBD_NW{idx:02d}"
+    pou_el = ET.SubElement(pous_el, _tag("pou"), {"name": pou_name, "pouType": "program"})
+    ET.SubElement(pou_el, _tag("interface"))
+    body_el = ET.SubElement(pou_el, _tag("body"))
+    fbd_el = ET.SubElement(body_el, _tag("FBD"))
+
+    elements: list[dict[str, Any]] = list(nw.get("elements") or [])
+    wires: list[dict[str, Any]] = list(nw.get("wires") or [])
+
+    next_id = 1
+
+    def alloc_id() -> str:
+        nonlocal next_id
+        val = str(next_id)
+        next_id += 1
+        return val
+
+    el_by_uid = {str(e.get("uid", i)): e for i, e in enumerate(elements)}
+    uid_to_lid: dict[str, str] = {}
+    in_links: dict[str, dict[str, str]] = {}
+    for w in wires:
+        for link in w.get("pcon_links") or []:
+            su = str(link.get("from_uid") or "")
+            du = str(link.get("to_uid") or "")
+            dp = str(link.get("to_pin") or "in")
+            if su in el_by_uid and du in el_by_uid and su != du:
+                in_links.setdefault(du, {})[dp] = su
+
+    for uid in el_by_uid:
+        uid_to_lid[uid] = alloc_id()
+
+    x_cursor = 140
+    y_cursor = 60
+    for uid, el in el_by_uid.items():
+        lid = uid_to_lid[uid]
+        name = str(el.get("name") or "Block")
+        low = name.lower()
+        pins = el.get("pins") or {}
+        neg_pins = {str(p).strip().lower() for p in (el.get("negated_pins") or [])}
+        wired = in_links.get(uid, {})
+
+        if low in ("coil", "scoil", "rcoil", "setcoil", "resetcoil"):
+            is_neg = ("operand" in neg_pins or "in" in neg_pins or bool(el.get("negated")))
+            ov_el = ET.SubElement(
+                fbd_el,
+                _tag("outVariable"),
+                {"localId": lid, "negated": "true" if is_neg else "false"},
+            )
+            _append_position(ov_el, x_cursor + 140, y_cursor)
+            conns: list[tuple[str, str | None]] = []
+            if "in" in wired:
+                conns.append((uid_to_lid[wired["in"]], None))
+            elif "in" in pins:
+                iv_id = alloc_id()
+                iv_el = ET.SubElement(fbd_el, _tag("inVariable"), {"localId": iv_id, "negated": "false"})
+                _append_position(iv_el, x_cursor, y_cursor)
+                ET.SubElement(iv_el, _tag("connectionPointOut"))
+                expr_el = ET.SubElement(iv_el, _tag("expression"))
+                expr_el.text = str(pins["in"])
+                conns.append((iv_id, None))
+            if conns:
+                _append_connection_point_in(ov_el, conns)
+            else:
+                ET.SubElement(ov_el, _tag("connectionPointIn"))
+            expr_out = ET.SubElement(ov_el, _tag("expression"))
+            expr_out.text = str(pins.get("operand") or "Out")
+            y_cursor += 60
+            continue
+
+        blk_type = {"a": "AND", "o": "OR", "x": "XOR", "not": "NOT"}.get(low, name)
+        blk_el = ET.SubElement(
+            fbd_el,
+            _tag("block"),
+            {"localId": lid, "typeName": blk_type, "width": "80", "height": "60"},
+        )
+        _append_position(blk_el, x_cursor, y_cursor)
+        ivars = ET.SubElement(blk_el, _tag("inputVariables"))
+        all_in_pins = sorted(set(wired.keys()) | {k for k in pins if k.lower() not in _OUTPUT_PIN_HINTS})
+        for i_p, pname in enumerate(all_in_pins):
+            v_attrs = {"formalParameter": pname}
+            v_el = ET.SubElement(ivars, _tag("variable"), v_attrs)
+            p_neg = pname.strip().lower() in neg_pins
+            if pname in wired:
+                cpi = _append_connection_point_in(v_el, [(uid_to_lid[wired[pname]], None)])
+            else:
+                iv_id = alloc_id()
+                iv_el = ET.SubElement(
+                    fbd_el,
+                    _tag("inVariable"),
+                    {"localId": iv_id, "negated": "true" if p_neg else "false"},
+                )
+                _append_position(iv_el, max(20, x_cursor - 90), y_cursor + i_p * 24)
+                ET.SubElement(iv_el, _tag("connectionPointOut"))
+                expr_el = ET.SubElement(iv_el, _tag("expression"))
+                expr_el.text = str(pins.get(pname) or "")
+                cpi = _append_connection_point_in(v_el, [(iv_id, None)])
+            if p_neg:
+                cpi.set("negated", "true")
+        ovars = ET.SubElement(blk_el, _tag("outputVariables"))
+        ov = ET.SubElement(ovars, _tag("variable"), {"formalParameter": "OUT"})
+        ET.SubElement(ov, _tag("connectionPointOut"))
+        y_cursor += max(80, len(all_in_pins) * 28 + 20)
 
 
 def _emit_sfc_pou(pous_el: ET.Element, gblk: dict[str, Any], *, index: int) -> None:

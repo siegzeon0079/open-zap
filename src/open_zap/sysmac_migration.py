@@ -11,7 +11,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-from .svg_renderer import is_graph_internal_network
+from .svg_renderer import is_fbd_network, is_graph_internal_network
 
 _LITERAL_RE = re.compile(
     r"^(?:TRUE|FALSE|[+-]?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|T#[^ ]+|TIME#[^ ]+|'.*'|\"[^\"]*\"|16#[0-9A-Fa-f_]+|2#[01_]+|8#[0-7_]+)$",
@@ -611,6 +611,128 @@ def _translate_network(
     return lines, ld_lines
 
 
+def _translate_fbd_network(
+    nw: dict[str, Any],
+    var_registry: dict[str, tuple[str, str]],
+) -> tuple[list[str], list[str]]:
+    """Translate an FBD / FBD_CLASSIC network into clean Sysmac Studio ST."""
+    idx = int(nw.get("index", 1))
+    elements: list[dict[str, Any]] = list(nw.get("elements") or [])
+    wires: list[dict[str, Any]] = list(nw.get("wires") or [])
+    if not elements:
+        return [], []
+
+    def _reg(raw_sym: str) -> str:
+        s = (raw_sym or "").strip()
+        if not s or _is_literal(s):
+            return s
+        ident = _sanitize_ident(s)
+        var_registry.setdefault(ident, ("BOOL", f"FBD signal ({s})"))
+        return ident
+
+    el_by_uid: dict[str, dict[str, Any]] = {str(e.get("uid", i)): e for i, e in enumerate(elements)}
+    in_links: dict[str, dict[str, str]] = {}  # dst_uid -> {dst_pin: src_uid}
+    has_outgoing: set[str] = set()
+    for w in wires:
+        for link in w.get("pcon_links") or []:
+            su = str(link.get("from_uid") or "")
+            du = str(link.get("to_uid") or "")
+            dp = str(link.get("to_pin") or "in")
+            if su in el_by_uid and du in el_by_uid and su != du:
+                in_links.setdefault(du, {})[dp] = su
+                has_outgoing.add(su)
+
+    emitted_coils: dict[str, str] = {}
+    st_lines: list[str] = [f"(* Network {idx:02d} (FBD) *)"]
+    ld_lines: list[str] = [f"## Network {idx:02d} (FBD)", ""]
+
+    def _eval(uid: str, visiting: set[str]) -> str:
+        if uid in emitted_coils:
+            return emitted_coils[uid]
+        if uid in visiting or uid not in el_by_uid:
+            return "TRUE"
+        visiting.add(uid)
+        el = el_by_uid[uid]
+        low = str(el.get("name") or "").strip().lower()
+        pins = el.get("pins") or {}
+        neg_pins = {str(p).strip().lower() for p in (el.get("negated_pins") or [])}
+        wired = in_links.get(uid, {})
+
+        def _pin_expr(pname: str) -> str:
+            if pname in wired:
+                base = _eval(wired[pname], set(visiting))
+            else:
+                base = _reg(str(pins.get(pname) or "TRUE"))
+            if pname.strip().lower() in neg_pins:
+                return f"NOT ({base})"
+            return base
+
+        if low in ("a", "o", "x"):
+            op = {"a": "AND", "o": "OR", "x": "XOR"}[low]
+            all_pins = sorted(
+                set(wired.keys()) | {k for k in pins if not _is_output_pin(k)},
+                key=lambda p: (0, int(p[2:])) if p.lower().startswith("in") and p[2:].isdigit() else (1, 0),
+            )
+            terms = [_pin_expr(p) for p in all_pins] or ["TRUE"]
+            return f" {op} ".join(f"({t})" if (" AND " in t or " OR " in t or " XOR " in t) else t for t in terms)
+
+        if low == "not":
+            src_pin = next(iter(wired.keys()), next(iter(pins.keys()), "in"))
+            return f"NOT ({_pin_expr(src_pin)})"
+
+        if low in _COMPARATOR_OPS:
+            op = _COMPARATOR_OPS[low]
+            lhs = _pin_expr("in1") if ("in1" in wired or "in1" in pins) else _pin_expr("IN1")
+            rhs = _pin_expr("in2") if ("in2" in wired or "in2" in pins) else _pin_expr("IN2")
+            return f"({lhs} {op} {rhs})"
+
+        if low in ("coil", "scoil", "rcoil", "setcoil", "resetcoil"):
+            raw_tgt = str(pins.get("operand") or "Out")
+            tgt = _reg(raw_tgt)
+            if "in" in wired:
+                rhs = _eval(wired["in"], set(visiting))
+            elif "in" in pins:
+                rhs = _reg(str(pins["in"]))
+            else:
+                rhs = "TRUE"
+            if ("operand" in neg_pins or "in" in neg_pins or bool(el.get("negated"))) and not rhs.startswith("NOT ("):
+                rhs = f"NOT ({rhs})"
+            if low in ("scoil", "setcoil"):
+                st_lines.append(f"IF {rhs} THEN")
+                st_lines.append(f"    {tgt} := TRUE;")
+                st_lines.append("END_IF;")
+            elif low in ("rcoil", "resetcoil"):
+                st_lines.append(f"IF {rhs} THEN")
+                st_lines.append(f"    {tgt} := FALSE;")
+                st_lines.append("END_IF;")
+            else:
+                st_lines.append(f"{tgt} := {rhs};")
+            emitted_coils[uid] = tgt
+            ld_lines.append(f"- `{tgt} := {rhs}`")
+            return tgt
+
+        return _reg(str(el.get("name") or "Expr"))
+
+    # Emit coils first (in topological order so midline Coil.out is defined before downstream gates)
+    coil_uids = [
+        uid for uid, el in el_by_uid.items()
+        if str(el.get("name") or "").strip().lower() in ("coil", "scoil", "rcoil", "setcoil", "resetcoil")
+    ]
+    for cuid in coil_uids:
+        if cuid not in emitted_coils:
+            _eval(cuid, set())
+
+    # Report orphan/unterminated gates (no outgoing wire and not a coil)
+    for uid, el in el_by_uid.items():
+        low = str(el.get("name") or "").strip().lower()
+        if uid not in has_outgoing and low not in ("coil", "scoil", "rcoil", "setcoil", "resetcoil"):
+            expr = _eval(uid, set())
+            st_lines.append(f"(* Unterminated FBD expression: {expr} *)")
+            ld_lines.append(f"- *Unterminated:* `{expr}`")
+
+    return st_lines, ld_lines
+
+
 def _translate_graph_block_to_st(
     gdict: dict[str, Any],
 ) -> tuple[str, int, list[str]]:
@@ -707,7 +829,16 @@ def generate_sysmac_migration(project: dict[str, Any]) -> dict[str, str]:
     lad_networks = [
         nw
         for nw in (project.get("networks") or [])
-        if (nw.get("elements") or []) and not is_graph_internal_network(nw)
+        if (nw.get("elements") or [])
+        and not is_graph_internal_network(nw)
+        and not is_fbd_network(nw)
+    ]
+    fbd_networks = [
+        nw
+        for nw in (project.get("networks") or [])
+        if (nw.get("elements") or [])
+        and not is_graph_internal_network(nw)
+        and is_fbd_network(nw)
     ]
 
     # Seed Technology Object axes as _sAXIS_REF
@@ -742,6 +873,13 @@ def generate_sysmac_migration(project: dict[str, Any]) -> dict[str, str]:
         body_blocks.extend(st_nw)
         body_blocks.append("")
         ld_guide_lines.extend(ld_nw)
+        ld_guide_lines.append("")
+
+    for nw in fbd_networks:
+        st_fbd, ld_fbd = _translate_fbd_network(nw, var_registry)
+        body_blocks.extend(st_fbd)
+        body_blocks.append("")
+        ld_guide_lines.extend(ld_fbd)
         ld_guide_lines.append("")
 
     for gdict in project.get("graph_blocks") or []:

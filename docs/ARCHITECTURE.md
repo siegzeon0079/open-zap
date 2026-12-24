@@ -50,6 +50,7 @@ flowchart LR
 To keep ladder, sequence, and transition views cleanly separated:
 
 - **Pure LAD networks:** `svg/network_XX.svg` (individual rungs) and `svg/ladder_all.svg` (combined ladder overview).
+- **FBD / `FBD_CLASSIC` diagrams:** `svg/fbd/fbd_XX.svg` (rail-free IEC 61131-3 gate/coil networks with inversion bubbles and topological routing).
 - **GRAPH SFC diagrams:** `svg/graph/graph_*.svg` (per-sequence SFC) and `svg/graph/graph_all.svg` (combined SFC sheet).
 - **GRAPH `TrCoil` transition rungs:** `svg/graph_transitions/transition_XX.svg`.
 - **PLCopen TC6 XML 2.01 (`plcopen.py`):** Emits standards-aligned `tc6_0201` XML containing `LAD` networks, `ST` bodies for SCL, and `<SFC>` structures for GRAPH sequences.
