@@ -17,10 +17,9 @@ from .plcopen import export_plcopen_xml
 from .svg_renderer import (
     is_fbd_network,
     is_graph_internal_network,
-    render_fbd_network_svg,
     render_network_svg,
 )
-from .sysmac_migration import generate_sysmac_migration
+from .sysmac_migration import generate_sysmac_migration, render_network_st
 from .xref import build_xref
 
 
@@ -182,32 +181,68 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
             f'<table><thead><tr><th data-i18n="th_transition">Transition</th><th>Name</th><th data-i18n="th_condition">Condition</th><th data-i18n="th_operands">Operands</th></tr></thead><tbody>{trans_rows}</tbody></table>'
             f'</div></details></div>'
         )
+    def _build_nw_views_html(card_id: str, nw: dict[str, Any], default_view: str, file_stem: str) -> tuple[str, str]:
+        raw_lad = render_network_svg(nw, theme="light", force_mode="lad")
+        raw_fbd = render_network_svg(nw, theme="light", force_mode="fbd")
+        raw_st = render_network_st(nw)
+        lad_light = _scope_inline_svg_styles(raw_lad, ".svg-light")
+        lad_dark = _scope_inline_svg_styles(render_network_svg(nw, theme="dark", force_mode="lad"), ".svg-dark")
+        fbd_light = _scope_inline_svg_styles(raw_fbd, ".svg-light")
+        fbd_dark = _scope_inline_svg_styles(render_network_svg(nw, theme="dark", force_mode="fbd"), ".svg-dark")
+        raw_lad_safe = raw_lad.replace("</", "<\\/")
+        raw_fbd_safe = raw_fbd.replace("</", "<\\/")
+        raw_st_safe = raw_st.replace("</", "<\\/")
+        lad_act = " active" if default_view == "lad" else ""
+        fbd_act = " active" if default_view == "fbd" else ""
+        cid = _esc(card_id)
+        stem = _esc(file_stem)
+        actions_html = (
+            f'<div class="nw-actions">'
+            f'<div class="view-toggle" role="group" aria-label="View mode">'
+            f'<button type="button" class="view-toggle-btn{lad_act}" data-card="{cid}" data-view="lad" data-i18n-title="view_lad_title" title="Ladder Diagram (LAD)">LAD</button>'
+            f'<button type="button" class="view-toggle-btn{fbd_act}" data-card="{cid}" data-view="fbd" data-i18n-title="view_fbd_title" title="Function Block Diagram (FBD)">FBD</button>'
+            f'<button type="button" class="view-toggle-btn" data-card="{cid}" data-view="st" data-i18n-title="view_st_title" title="Structured Text (ST)">ST</button>'
+            f'</div>'
+            f'<button type="button" class="btn copy-active-btn" data-card="{cid}" data-i18n="copy">Copy</button>'
+            f'<button type="button" class="btn dl-active-btn" data-card="{cid}" data-dl-stem="{stem}" data-i18n="download">Download</button>'
+            f'</div>'
+        )
+        body_html = (
+            f'<script type="text/plain" id="{cid}-raw-lad">{raw_lad_safe}</script>'
+            f'<script type="text/plain" id="{cid}-raw-fbd">{raw_fbd_safe}</script>'
+            f'<script type="text/plain" id="{cid}-raw-st">{raw_st_safe}</script>'
+            f'<div class="nw-svg-wrap">'
+            f'<div class="view-pane{lad_act}" data-view="lad">'
+            f'<div class="svg-slot svg-light">{lad_light}</div>'
+            f'<div class="svg-slot svg-dark">{lad_dark}</div>'
+            f'</div>'
+            f'<div class="view-pane{fbd_act}" data-view="fbd">'
+            f'<div class="svg-slot svg-light">{fbd_light}</div>'
+            f'<div class="svg-slot svg-dark">{fbd_dark}</div>'
+            f'</div>'
+            f'<div class="view-pane" data-view="st">'
+            f'<pre class="code-box code-block"><code>{_esc(raw_st)}</code></pre>'
+            f'</div>'
+            f'</div>'
+        )
+        return actions_html, body_html
+
     # Build FBD tab cards (when non-empty FBD / FBD_CLASSIC networks exist)
     fbd_cards: list[str] = []
     for nw in fbd_networks:
         idx = nw.get("index")
         nid = nw.get("nid") or ""
         nw_label = f"FBD{idx:02d}" if isinstance(idx, int) else f"FBD{idx or '?'}"
-        raw_fbd_svg = render_fbd_network_svg(nw, theme="light")
-        raw_fbd_svg_safe = raw_fbd_svg.replace("</", "<\\/")
-        fbd_light = _scope_inline_svg_styles(raw_fbd_svg, ".svg-light")
-        fbd_dark = _scope_inline_svg_styles(render_fbd_network_svg(nw, theme="dark"), ".svg-dark")
         fbd_id = f"fbd-{idx}"
+        actions_html, body_html = _build_nw_views_html(fbd_id, nw, "fbd", nw_label.lower())
         fbd_cards.append(
-            f'<article class="card nw-card" id="{_esc(fbd_id)}" data-search="{_esc(nw_label.lower())} nid:{_esc(str(nid).lower())}">'
+            f'<article class="card nw-card" id="{_esc(fbd_id)}" data-active-view="fbd" data-search="{_esc(nw_label.lower())} nid:{_esc(str(nid).lower())}">'
             f'<div class="nw-head"><div class="nw-title-row">'
             f'<span class="nw-id">{_esc(nw_label)}</span>'
             f'<span class="nw-nid">NID: {_esc(nid or "-")}</span>'
             f'<span class="nw-lang">{_esc(nw.get("language") or "FBD")}</span>'
-            f'</div><div style="display:flex;gap:6px">'
-            f'<button type="button" class="btn copy-svg-btn" data-copy-svg="{_esc(fbd_id)}-raw-svg" data-i18n="copy_svg">Copy SVG</button>'
-            f'<button type="button" class="btn dl-btn" data-dl-target="{_esc(fbd_id)}-raw-svg" data-dl-name="{_esc(nw_label.lower())}.svg" data-dl-mime="image/svg+xml;charset=utf-8" data-i18n="download">Download</button>'
-            f'</div></div>'
-            f'<script type="text/plain" id="{_esc(fbd_id)}-raw-svg">{raw_fbd_svg_safe}</script>'
-            f'<div class="nw-svg-wrap">'
-            f'<div class="svg-slot svg-light">{fbd_light}</div>'
-            f'<div class="svg-slot svg-dark">{fbd_dark}</div>'
-            f'</div></article>'
+            f'</div>{actions_html}</div>'
+            f'{body_html}</article>'
         )
 
     default_tab = "tab-graph" if (not lad_networks and not scl_blocks and not fbd_networks and graph_blocks) else ("tab-fbd" if (not lad_networks and not scl_blocks and fbd_networks) else "tab-ladder")
@@ -258,12 +293,12 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
         if len(syms) > 16:
             chips_html += f'<span class="muted">+{len(syms) - 16} more</span>'
 
-        svg_light = _scope_inline_svg_styles(render_network_svg(nw, theme="light"), ".svg-light")
-        svg_dark = _scope_inline_svg_styles(render_network_svg(nw, theme="dark"), ".svg-dark")
+        nw_id = f"nw-{idx}"
+        actions_html, body_html = _build_nw_views_html(nw_id, nw, "lad", nw_label.lower())
 
         ladder_cards.append(
             f"""
-            <article class="card nw-card" id="nw-{_esc(idx)}" data-nw-index="{_esc(idx)}" data-nid="{_esc(nid)}" data-symbols="{syms_json}" data-search="{_esc(nw_label.lower())} nid:{_esc(str(nid).lower())} {syms_lower}">
+            <article class="card nw-card" id="{_esc(nw_id)}" data-active-view="lad" data-nw-index="{_esc(idx)}" data-nid="{_esc(nid)}" data-symbols="{syms_json}" data-search="{_esc(nw_label.lower())} nid:{_esc(str(nid).lower())} {syms_lower}">
               <div class="nw-head">
                 <div class="nw-title-row">
                   <span class="nw-id">{_esc(nw_label)}</span>
@@ -271,12 +306,10 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
                   <span class="nw-lang">{_esc(nw.get("language") or "LAD")}</span>
                   {badge_html}
                 </div>
+                {actions_html}
                 <div class="nw-chips">{chips_html}</div>
               </div>
-              <div class="nw-svg-wrap">
-                <div class="svg-slot svg-light">{svg_light}</div>
-                <div class="svg-slot svg-dark">{svg_dark}</div>
-              </div>
+              {body_html}
             </article>"""
         )
 
@@ -580,7 +613,26 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
   .nw-title-row {{ display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }}
   .nw-id {{ font-weight: 700; font-family: Consolas, monospace; font-size: 13px; }}
   .nw-nid, .nw-lang {{ font-size: 12px; color: var(--ink-secondary); font-family: Consolas, monospace; }}
-  .nw-chips {{ display: flex; gap: 4px; flex-wrap: wrap; align-items: center; }}
+  .nw-chips {{ display: flex; gap: 4px; flex-wrap: wrap; align-items: center; width: 100%; }}
+  .nw-actions {{ display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }}
+  .view-toggle {{ display: inline-flex; border: 1px solid var(--border); border-radius: 4px; overflow: hidden; background: var(--bg-elevated); }}
+  .view-toggle-btn {{
+    padding: 4px 9px;
+    font-size: 11px;
+    font-weight: 700;
+    font-family: Consolas, monospace;
+    border: none;
+    border-right: 1px solid var(--border);
+    background: transparent;
+    color: var(--ink-secondary);
+    cursor: pointer;
+  }}
+  .view-toggle-btn:last-child {{ border-right: none; }}
+  .view-toggle-btn.active {{ background: var(--accent-active); color: #FFFFFF; }}
+  .view-toggle-btn:hover:not(.active) {{ background: var(--accent-active-bg); color: var(--ink-primary); }}
+  .view-pane {{ display: none; }}
+  .view-pane.active {{ display: block; }}
+  .code-block {{ margin: 0; }}
   .sym-chip {{
     font-family: Consolas, monospace;
     font-size: 11px;
@@ -856,6 +908,9 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
       copied: 'Copied',
       copy_svg: 'Copy SVG',
       download: 'Download',
+      view_lad_title: 'Ladder Diagram (LAD)',
+      view_fbd_title: 'Function Block Diagram (FBD)',
+      view_st_title: 'Structured Text (ST)',
       highlighting_prefix: 'Highlighting tag "',
       highlighting_mid: '" (',
       highlighting_suffix: ' network(s))'
@@ -871,6 +926,7 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
       search_placeholder: 'Filtrar redes, etiquetas, reglas...',
       toggle_theme: 'Cambiar Tema',
       tab_ladder: 'Escalera',
+      tab_fbd: 'FBD',
       tab_scl: 'Bloques SCL',
       tab_graph: 'Secuencias GRAPH',
       graph_steps: 'Pasos',
@@ -919,6 +975,9 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
       copied: 'Copiado',
       copy_svg: 'Copiar SVG',
       download: 'Descargar',
+      view_lad_title: 'Diagrama Escalera (LAD)',
+      view_fbd_title: 'Diagrama de Bloques de Función (FBD)',
+      view_st_title: 'Texto Estructurado (ST)',
       highlighting_prefix: 'Resaltando etiqueta "',
       highlighting_mid: '" (',
       highlighting_suffix: ' red(es))'
@@ -947,6 +1006,10 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
     document.querySelectorAll('[data-i18n-placeholder]').forEach(el => {{
       const k = el.dataset.i18nPlaceholder;
       if (dict[k] !== undefined) el.placeholder = dict[k];
+    }});
+    document.querySelectorAll('[data-i18n-title]').forEach(el => {{
+      const k = el.dataset.i18nTitle;
+      if (dict[k] !== undefined) el.title = dict[k];
     }});
     const lt = document.getElementById('lang-toggle');
     if (lt) lt.textContent = currentLang === 'es' ? 'ES / EN' : 'EN / ES';
@@ -1106,6 +1169,65 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
         sel.removeAllRanges();
         sel.addRange(range);
       }}
+    }});
+  }});
+
+  function readRawScriptText(el) {{
+    if (!el) return '';
+    return el.tagName === 'SCRIPT'
+      ? el.textContent.replace(/<\\\\\\//g, '</')
+      : el.textContent;
+  }}
+
+  document.querySelectorAll('.view-toggle-btn').forEach(btn => {{
+    btn.addEventListener('click', () => {{
+      const cardId = btn.dataset.card;
+      const view = btn.dataset.view;
+      const card = document.getElementById(cardId);
+      if (!card || !view) return;
+      card.dataset.activeView = view;
+      card.querySelectorAll('.view-toggle-btn').forEach(b => b.classList.toggle('active', b === btn));
+      card.querySelectorAll('.view-pane').forEach(p => p.classList.toggle('active', p.dataset.view === view));
+    }});
+  }});
+
+  document.querySelectorAll('.copy-active-btn').forEach(btn => {{
+    btn.addEventListener('click', async () => {{
+      const cardId = btn.dataset.card;
+      const card = document.getElementById(cardId);
+      if (!card) return;
+      const view = card.dataset.activeView || 'lad';
+      const target = document.getElementById(cardId + '-raw-' + view);
+      if (!target) return;
+      try {{
+        await navigator.clipboard.writeText(readRawScriptText(target));
+        const dict = I18N[currentLang] || I18N.en;
+        btn.textContent = dict.copied;
+        setTimeout(() => btn.textContent = (I18N[currentLang] || I18N.en).copy, 1200);
+      }} catch (e) {{}}
+    }});
+  }});
+
+  document.querySelectorAll('.dl-active-btn').forEach(btn => {{
+    btn.addEventListener('click', () => {{
+      const cardId = btn.dataset.card;
+      const card = document.getElementById(cardId);
+      if (!card) return;
+      const view = card.dataset.activeView || 'lad';
+      const target = document.getElementById(cardId + '-raw-' + view);
+      if (!target) return;
+      const stem = btn.dataset.dlStem || cardId;
+      const filename = view === 'st' ? (stem + '.st') : (stem + '_' + view + '.svg');
+      const mime = view === 'st' ? 'text/plain;charset=utf-8' : 'image/svg+xml;charset=utf-8';
+      const blob = new Blob([readRawScriptText(target)], {{ type: mime }});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
     }});
   }});
 

@@ -115,11 +115,12 @@ def test_inline_svg_styles_are_scoped_per_theme() -> None:
     }
 
     doc = render_html_dossier(project, theme="light")
-    assert ".svg-light .bg {" in doc
-    assert ".svg-dark .bg {" in doc
-    assert "\n  .bg {" not in doc
-    assert "\n.bg {" not in doc
-    assert "<![CDATA[" not in doc
+    doc_rendered = re.sub(r'<script type="text/plain"[^>]*>.*?</script>', "", doc, flags=re.S)
+    assert ".svg-light .bg {" in doc_rendered
+    assert ".svg-dark .bg {" in doc_rendered
+    assert "\n  .bg {" not in doc_rendered
+    assert "\n.bg {" not in doc_rendered
+    assert "<![CDATA[" not in doc_rendered
 
 
 def test_html_dossier_bilingual_en_es_support() -> None:
@@ -240,4 +241,74 @@ def test_dossier_js_unescapes_svg_script_targets() -> None:
     doc = render_html_dossier(proj)
     assert "target.tagName === 'SCRIPT'" in doc
     assert r"target.textContent.replace(/<\\\//g, '</')" in doc
+
+
+def test_dossier_lad_fbd_st_toggle_cards() -> None:
+    """LAD and FBD network cards expose LAD | FBD | ST segmented toggles and all 3 pre-rendered views."""
+    proj = {
+        "project_name": "MultiViewCell",
+        "metadata": {"tia_version": "V21"},
+        "networks": [
+            {
+                "index": 1,
+                "nid": "10",
+                "language": "LAD",
+                "elements": [
+                    {"uid": "1", "kind": "Part", "name": "Contact", "pins": {"operand": "StartBtn"}},
+                    {"uid": "2", "kind": "Part", "name": "Coil", "pins": {"operand": "MotorOut"}},
+                ],
+                "wires": [
+                    {"powerrail": True, "powerrail_links": [{"to_uid": "1", "to_pin": "in"}], "pcon_links": []},
+                    {"powerrail": False, "powerrail_links": [], "pcon_links": [{"from_uid": "1", "from_pin": "out", "to_uid": "2", "to_pin": "in"}]},
+                ],
+            },
+            {
+                "index": 2,
+                "nid": "20",
+                "language": "FBD_CLASSIC",
+                "elements": [
+                    {"uid": "10", "kind": "Part", "name": "A", "pins": {"in1": "PermA", "in2": "PermB"}, "negated_pins": []},
+                    {"uid": "11", "kind": "Part", "name": "Coil", "pins": {"operand": "ValveOut"}, "negated_pins": []},
+                ],
+                "wires": [
+                    {"powerrail": False, "pcon_links": [{"from_uid": "10", "from_pin": "out", "to_uid": "11", "to_pin": "in"}]},
+                ],
+            },
+        ],
+        "scl_blocks": [],
+        "graph_blocks": [],
+    }
+
+    doc = render_html_dossier(proj)
+
+    # Tabs preserved
+    assert 'data-tab="tab-ladder"' in doc
+    assert 'data-tab="tab-fbd"' in doc
+    assert "Ladder (1)" in doc
+    assert "FBD (1)" in doc
+
+    # LAD card defaults to active-view="lad"; FBD card defaults to active-view="fbd"
+    assert 'id="nw-1" data-active-view="lad"' in doc
+    assert 'id="fbd-2" data-active-view="fbd"' in doc
+
+    # Toggle controls & dynamic copy/download buttons present
+    assert "view-toggle-btn" in doc
+    assert "copy-active-btn" in doc
+    assert "dl-active-btn" in doc
+
+    # Raw payload scripts for all 3 views on both cards
+    for cid in ("nw-1", "fbd-2"):
+        assert f'id="{cid}-raw-lad"' in doc
+        assert f'id="{cid}-raw-fbd"' in doc
+        assert f'id="{cid}-raw-st"' in doc
+
+    # ST views contain translated expressions
+    assert "MotorOut := StartBtn;" in doc
+    assert "ValveOut := PermA AND PermB;" in doc
+
+    # Bilingual tooltips present
+    assert "view_lad_title" in doc
+    assert "Diagrama Escalera (LAD)" in doc
+    assert "Diagrama de Bloques de Función (FBD)" in doc
+    assert "Texto Estructurado (ST)" in doc
 

@@ -30,13 +30,13 @@ flowchart LR
 | `simaticml.py` | Zero-dependency SimaticML / TIA Openness / VCI `.xml` loader supporting `SW.Blocks.OB`/`FB`/`FC`/`GlobalDB`/`InstanceDB`, `<FlgNet>`, `<StructuredText>`, and `<Graph>` exports. |
 | `scl.py` | Parses and summarizes Structured Control Language (SCL) source blocks extracted from `<SCLSource>` or `<StructuredText>`. |
 | `graph.py` | Clean-room TIA Portal GRAPH (SFC) parser and ISA-101 SVG/Markdown renderer. Handles both offline `PEData.plf` `<GraphStructure>` XML blobs (BOM + `\x00`-padded) and SimaticML `<Graph>` XML exports, linking `G7_StepPlus` steps/actions and `TrCoil` (`---( # )---`) transition networks. |
-| `svg_renderer.py` | Renders IEC 61131-3 schematic ladder SVGs (`svg/network_XX.svg`, `svg/ladder_all.svg`), rail-free FBD SVGs (`svg/fbd/fbd_XX.svg`), and `TrCoil` transition rung SVGs (`svg/graph_transitions/transition_XX.svg`). |
+| `svg_renderer.py` | Renders IEC 61131-3 schematic ladder SVGs (`svg/network_XX.svg`, `svg/ladder_all.svg`), rail-free FBD SVGs (`svg/fbd/fbd_XX.svg`), and `TrCoil` transition rung SVGs (`svg/graph_transitions/transition_XX.svg`). Supports `force_mode` (`"lad"` / `"fbd"`) on `render_network_svg()` for cross-rendering. |
 | `plcopen.py` | Exports extracted logic to PLCopen TC6 XML 2.01 (IEC 61131-10) covering `<LD>`, `<FBD>`, `<ST>`, and `<SFC>` representations. |
 | `xref.py` | Builds tag cross-reference tables (reads/writes across LAD, SCL, and GRAPH SFC) in Markdown and JSON. |
 | `diff.py` | Computes semantic diffs between two extracted projects or dossiers. |
 | `linter.py` | Runs static PLC analysis rules (`OZ001`–`OZ008`) with Markdown, JSON, and SARIF 2.1.0 output. |
-| `sysmac_migration.py` | Generates Omron Sysmac Studio migration artifacts (ST/CSV/ladder guides). |
-| `html_dossier.py` | Builds the standalone, offline, ISA-101 interactive HTML dossier with embedded SVGs, search, Ladder, FBD, SCL, GRAPH SFC, xref, and lint views. |
+| `sysmac_migration.py` | Generates Omron Sysmac Studio migration artifacts (ST/CSV/ladder guides) and exposes `render_network_st()` for single-network IEC 61131-3 ST translation. |
+| `html_dossier.py` | Builds the standalone, offline, ISA-101 interactive HTML dossier with embedded SVGs, per-network `LAD | FBD | ST` view switchers (dynamic Copy/Download), search, Ladder, FBD, SCL, GRAPH SFC, xref, and lint views. |
 | `web_ui.py` | Zero-dependency localhost HTTP inspector server (`open-zap ui`). |
 | `cli.py` / `__main__.py` | CLI entrypoint for inspection, extraction, linting, diffing, cross-referencing, PLCopen/Sysmac export, HTML dossier generation, and `open-zap ui`. |
 
