@@ -10,3 +10,8 @@
 - [x] **Z6.8.1** — Resolve TIA V13 SP1 `PEData.plf` binary Ident records in `src/open_zap/extractor.py` so `<LRef>` and `<CRef CallType="GlobalCall">` calls resolve to canonical block/instance names instead of `Block#<ref_id>`, plus clean-room unit tests.
 - [x] **Z6.8.1c** — Support standalone `RtData.plf` HMI runtime backups in `src/open_zap/extractor.py` (`_load_from_zipfile()`, `load_project_inputs()`, `process_loaded_project()`) and fix `<ORef/>` / dangling `<OCon>` `Ref#` accounting in `parse_flgnets()`.
 - [x] **Z6.8.2** — Bilingual docs sync, release verification, and `v0.6.4` cut.
+
+## Wave 3 — Structured WinCC HMI Metadata (`Z6.9.1 -> Z6.9.2 -> Z6.9.3`)
+- [x] **Z6.9.1** — Read-only HMI deep recon across `Samples/` and `Samples/PLCs.backup/` confirming `PEData.plf` `ScreenView!`/`<Class>!`/`TextFieldText` framing and `RtData.plf` `GeneratorHmiTag`/UTF-16LE widget records.
+- [x] **Z6.9.2** — Enrich `extract_hmi_inventory()` with custom/non-English screens, `widget_details`, `captions`, `hmi_tags`, and `popup_screens`, and render them in Markdown reports and the ISA-101 HTML dossier.
+- [ ] **Z6.9.3** — Bilingual docs sync and `v0.6.5` release cut.

@@ -392,11 +392,51 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
     hmi_obj = project.get("hmi_inventory") or {}
     hmi_screens = list(hmi_obj.get("screens") or [])
     hmi_widgets = list(hmi_obj.get("widgets") or [])
+    hmi_widget_details = list(hmi_obj.get("widget_details") or [])
+    hmi_captions = list(hmi_obj.get("captions") or [])
+    hmi_tags = list(hmi_obj.get("hmi_tags") or [])
+    hmi_popup_count = int(hmi_obj.get("popup_screens") or 0)
 
     hw_html = "".join(f"<li><code>{_esc(m)}</code></li>" for m in hw_list) or '<li class="muted" data-i18n="none_detected">None detected</li>'
     to_inst_html = "".join(f"<li><code>{_esc(t)}</code></li>" for t in to_instances) or '<li class="muted" data-i18n="none_detected">None detected</li>'
     to_type_html = "".join(f"<li><code>{_esc(t)}</code></li>" for t in to_types) or '<li class="muted" data-i18n="none_detected">None detected</li>'
     hmi_html = "".join(f"<li><code>{_esc(s)}</code></li>" for s in hmi_screens) or '<li class="muted" data-i18n="none_detected">None detected</li>'
+    hmi_popup_html = (
+        f'<p class="small muted"><span data-i18n="hw_popup_screens">Popup screens</span>: <strong>{hmi_popup_count}</strong></p>'
+        if hmi_popup_count > 0
+        else ""
+    )
+    if hmi_widget_details:
+        hmi_widget_rows = "".join(
+            f"<tr><td><code>{_esc(wd.get('name', ''))}</code></td><td><code>{_esc(wd.get('class', ''))}</code></td></tr>"
+            for wd in hmi_widget_details
+        )
+        hmi_widgets_section = (
+            f'<h4 data-i18n="hw_widgets_label">Widgets</h4>'
+            f'<table class="data-table"><thead><tr>'
+            f'<th data-i18n="hw_col_widget">Widget</th>'
+            f'<th data-i18n="hw_col_class">Class</th>'
+            f'</tr></thead><tbody>{hmi_widget_rows}</tbody></table>'
+        )
+    elif hmi_widgets:
+        hmi_widgets_section = (
+            f'<h4 data-i18n="hw_widgets_label">Widgets</h4>'
+            f'<ul>{"".join(f"<li><code>{_esc(w)}</code></li>" for w in hmi_widgets)}</ul>'
+        )
+    else:
+        hmi_widgets_section = ""
+    hmi_captions_section = (
+        f'<h4 data-i18n="hw_captions">Screen Captions</h4>'
+        f'<ul>{"".join(f"<li><code>{_esc(c)}</code></li>" for c in hmi_captions)}</ul>'
+        if hmi_captions
+        else ""
+    )
+    hmi_tags_section = (
+        f'<h4 data-i18n="hw_hmi_tags">HMI Tags</h4>'
+        f'<ul>{"".join(f"<li><code>{_esc(t)}</code></li>" for t in hmi_tags)}</ul>'
+        if hmi_tags
+        else ""
+    )
 
     # Sysmac Migration sub-tabs
     sysmac_order = [
@@ -842,7 +882,11 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
       </div>
       <div class="card pad">
         <h3><span data-i18n="hw_hmi">HMI Inventory</span> ({len(hmi_screens)} <span data-i18n="hw_screens">screens</span>, {len(hmi_widgets)} <span data-i18n="hw_widgets">widgets</span>)</h3>
+        {hmi_popup_html}
         <ul>{hmi_html}</ul>
+        {hmi_widgets_section}
+        {hmi_captions_section}
+        {hmi_tags_section}
       </div>
     </div>
   </section>
@@ -922,6 +966,12 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
       hw_hmi: 'HMI Inventory',
       hw_screens: 'screens',
       hw_widgets: 'widgets',
+      hw_popup_screens: 'Popup screens',
+      hw_widgets_label: 'Widgets',
+      hw_col_widget: 'Widget',
+      hw_col_class: 'Class',
+      hw_captions: 'Screen Captions',
+      hw_hmi_tags: 'HMI Tags',
       none_detected: 'None detected',
       empty_lad: 'No LAD networks extracted.',
       empty_scl: 'No SCL blocks extracted.',
@@ -998,6 +1048,12 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
       hw_hmi: 'Inventario HMI',
       hw_screens: 'pantallas',
       hw_widgets: 'widgets',
+      hw_popup_screens: 'Pantallas emergentes',
+      hw_widgets_label: 'Widgets',
+      hw_col_widget: 'Widget',
+      hw_col_class: 'Clase',
+      hw_captions: 'Textos de Pantalla',
+      hw_hmi_tags: 'Etiquetas HMI',
       none_detected: 'Ninguno detectado',
       empty_lad: 'No se extrajeron redes LAD.',
       empty_scl: 'No se extrajeron bloques SCL.',

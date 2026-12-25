@@ -944,27 +944,178 @@ def extract_watch_table_addresses(sources: list[tuple[str, bytes]]) -> list[dict
     return sorted(tags, key=lambda x: (x["address"], x["name"]))
 
 
+_HMI_WIDGET_CLASSES: tuple[bytes, ...] = (
+    b"Button",
+    b"TextField",
+    b"IOField",
+    b"SymbolicIOField",
+    b"GraphicView",
+    b"Circle",
+    b"Rectangle",
+    b"Ellipse",
+    b"Bar",
+    b"Gauge",
+    b"Switch",
+    b"AlarmView",
+    b"TrendView",
+    b"RecipeView",
+)
+
+_HMI_WIDGET_ASCII_RE = re.compile(
+    rb"\b(?:Button|Circle|Text field|IO field|Symbolic I/O field|Graphic view|Bar|Gauge|Switch|Rectangle|Ellipse)_[0-9]+\b"
+)
+_HMI_WIDGET_U16_RE = re.compile(
+    rb"\b(?:B\x00u\x00t\x00t\x00o\x00n\x00|C\x00i\x00r\x00c\x00l\x00e\x00|T\x00e\x00x\x00t\x00 \x00f\x00i\x00e\x00l\x00d\x00|I\x00O\x00 \x00f\x00i\x00e\x00l\x00d\x00|S\x00y\x00m\x00b\x00o\x00l\x00i\x00c\x00 \x00I\x00/\x00O\x00 \x00f\x00i\x00e\x00l\x00d\x00|G\x00r\x00a\x00p\x00h\x00i\x00c\x00 \x00v\x00i\x00e\x00w\x00|B\x00a\x00r\x00|G\x00a\x00u\x00g\x00e\x00|S\x00w\x00i\x00t\x00c\x00h\x00|R\x00e\x00c\x00t\x00a\x00n\x00g\x00l\x00e\x00|E\x00l\x00l\x00i\x00p\x00s\x00e\x00)_\x00(?:[0-9]\x00)+(?![0-9A-Za-z_]\x00)"
+)
+_HMI_CAPTION_RE = re.compile(
+    rb"([\x00-\xff]{4})([^\x00]{1,120})\x04\x00\x00\x00Text[\x00-\xff]{4}\x0d\x00\x00\x00TextFieldText",
+    re.S,
+)
+_HMI_GEN_TAG_RE = re.compile(
+    rb"\x0fGeneratorHmiTag[\x00-\xff]{1,30}\x01\x00\x00\x00\x00([\x01-\x60])([A-Za-z0-9_.\- ]+)"
+)
+
+
+def _extract_pe_hmi_objects(buf: bytes, cls_name: bytes) -> list[str]:
+    """Extract UTF-8 object names from PEData len+1 prefixed '<name> <cls>!' records."""
+    if not buf:
+        return []
+    needle = bytes([len(cls_name) + 1]) + cls_name + b"!"
+    out: set[str] = set()
+    pos = 0
+    while True:
+        i = buf.find(needle, pos)
+        if i < 0:
+            break
+        for slen in range(2, 80):
+            start = i - (slen - 1)
+            if start >= 1 and buf[start - 1] == slen:
+                cand = buf[start:i]
+                try:
+                    s = cand.decode("utf-8")
+                except UnicodeDecodeError:
+                    continue
+                if s and s.isprintable() and not s.startswith("Siemens.") and s != cls_name.decode("ascii"):
+                    out.add(s)
+                    break
+        pos = i + len(needle)
+    return sorted(out)
+
+
+def _extract_pe_hmi_captions(buf: bytes) -> list[str]:
+    """Extract deduplicated UTF-8 captions from PEData u32-length-prefixed TextFieldText records."""
+    if not buf:
+        return []
+    out: list[str] = []
+    seen: set[str] = set()
+    # Anchor directly on the trailing marker for fast scanning on large PLF files.
+    marker = b"\x04\x00\x00\x00Text"
+    pos = 0
+    while True:
+        idx = buf.find(marker, pos)
+        if idx < 0:
+            break
+        tail = buf[idx + len(marker) + 4 : idx + len(marker) + 4 + 17]
+        if tail == b"\x0d\x00\x00\x00TextFieldText":
+            for back in range(1, min(121, idx - 3)):
+                len_pos = idx - back - 4
+                if len_pos < 0:
+                    break
+                clen = int.from_bytes(buf[len_pos : len_pos + 4], "little")
+                if clen == back:
+                    raw = buf[len_pos + 4 : idx]
+                    try:
+                        text = raw.decode("utf-8").strip()
+                    except UnicodeDecodeError:
+                        break
+                    if text and all(ch.isprintable() or ch == " " for ch in text) and text not in seen:
+                        seen.add(text)
+                        out.append(text)
+                    break
+        pos = idx + len(marker)
+    return sorted(out)
+
+
+def _extract_rt_hmi_tags(buf: bytes) -> list[str]:
+    """Extract sorted unique UTF-8 HMI tag names from RtData.plf GeneratorHmiTag records."""
+    if not buf:
+        return []
+    out: set[str] = set()
+    for m in _HMI_GEN_TAG_RE.finditer(buf):
+        expected_len = m.group(1)[0]
+        raw = m.group(2)
+        if len(raw) < expected_len:
+            continue
+        cand = raw[:expected_len]
+        try:
+            tag = cand.decode("utf-8").strip()
+        except UnicodeDecodeError:
+            continue
+        if tag and all(32 <= ord(ch) < 127 for ch in tag):
+            out.add(tag)
+    return sorted(out)
+
+
 def extract_hmi_inventory(plf: bytes, rt_plf: bytes | None) -> dict[str, Any]:
-    combined = plf + (rt_plf or b"")
-    screens = sorted(
-        {
-            m.group(0).decode("ascii", errors="ignore")
-            for m in re.finditer(rb"\bScreen_[0-9]+(?=[^0-9A-Za-z_]|b\x00)", combined)
-        }
-    )
-    widgets = sorted(
-        {
-            m.group(0).decode("ascii", errors="ignore")
-            for m in re.finditer(
-                rb"\b(?:Button|Circle|Text field|IO field|Symbolic I/O field|Graphic view|Bar|Gauge|Switch|Rectangle|Ellipse)_[0-9]+\b",
-                combined,
-            )
-        }
-    )
+    plf_all = plf
+    if plf:
+        p_blobs, _ = reconstruct_plf_blobs(plf)
+        if p_blobs:
+            plf_all = plf + b"".join(d for _, _, d in p_blobs)
+
+    rt_raw = rt_plf or b""
+    rt_all = rt_raw
+    if rt_raw:
+        r_blobs, _ = reconstruct_plf_blobs(rt_raw)
+        if r_blobs:
+            rt_all = rt_raw + b"".join(d for _, _, d in r_blobs)
+
+    combined = plf_all + rt_all
+
+    # Screens: PEData ScreenView! (supports custom/non-English names) + Screen_<N> fallback
+    screen_set: set[str] = set(_extract_pe_hmi_objects(plf_all, b"ScreenView"))
+    for m in re.finditer(rb"\bScreen_[0-9]+(?=[^0-9A-Za-z_]|b\x00)", combined):
+        screen_set.add(m.group(0).decode("ascii", errors="ignore"))
+    screens = sorted(screen_set)
+
+    # Popup screens count from PEData PopupScreen! object records
+    popup_screens = len(_extract_pe_hmi_objects(plf_all, b"PopupScreen"))
+
+    # Widgets: PEData <Class>! structured details + ASCII <Widget>_<N> + RtData UTF-16LE <Widget>_<N>
+    widget_details_set: set[tuple[str, str]] = set()
+    widget_names: set[str] = set()
+    for cls_bytes in _HMI_WIDGET_CLASSES:
+        cls_name = cls_bytes.decode("ascii")
+        for wname in _extract_pe_hmi_objects(plf_all, cls_bytes):
+            widget_names.add(wname)
+            widget_details_set.add((wname, cls_name))
+
+    for m in _HMI_WIDGET_ASCII_RE.finditer(combined):
+        widget_names.add(m.group(0).decode("ascii", errors="ignore"))
+
+    if rt_all:
+        for m in _HMI_WIDGET_U16_RE.finditer(rt_all):
+            name = m.group(0).decode("utf-16le", errors="ignore")
+            if name:
+                widget_names.add(name)
+
+    widget_details = [
+        {"name": name, "class": cls}
+        for name, cls in sorted(widget_details_set, key=lambda pair: (pair[0], pair[1]))
+    ]
+    widgets = sorted(widget_names)
+
+    captions = _extract_pe_hmi_captions(plf_all)
+    hmi_tags = _extract_rt_hmi_tags(rt_all)
+
     return {
         "has_hmi_runtime_file": rt_plf is not None,
         "screens": screens,
         "widgets": widgets,
+        "widget_details": widget_details,
+        "captions": captions,
+        "hmi_tags": hmi_tags,
+        "popup_screens": popup_screens,
     }
 
 
@@ -1011,11 +1162,37 @@ def render_markdown_report(data: dict[str, Any]) -> str:
             lines.append("- **Instances:** " + ", ".join(f"`{i}`" for i in data["technology_objects"]["instances"]))
         lines.append("")
 
-    if data["hmi_inventory"]["screens"] or data["hmi_inventory"]["widgets"]:
+    hmi = data["hmi_inventory"]
+    if (
+        hmi.get("screens")
+        or hmi.get("widgets")
+        or hmi.get("captions")
+        or hmi.get("hmi_tags")
+        or hmi.get("popup_screens")
+    ):
         lines.append("## WinCC HMI (Inventory)")
-        lines.append(f"- **Runtime file (`RtData.plf`) present:** {data['hmi_inventory']['has_hmi_runtime_file']}")
-        lines.append("- **Screens:** " + (", ".join(f"`{s}`" for s in data["hmi_inventory"]["screens"]) or "None"))
-        lines.append("- **Widgets:** " + (", ".join(f"`{w}`" for w in data["hmi_inventory"]["widgets"]) or "None"))
+        lines.append(f"- **Runtime file (`RtData.plf`) present:** {hmi['has_hmi_runtime_file']}")
+        lines.append("- **Screens:** " + (", ".join(f"`{s}`" for s in hmi.get("screens") or []) or "None"))
+        if hmi.get("popup_screens"):
+            lines.append(f"- **Popup Screens:** `{hmi['popup_screens']}`")
+        widget_details = hmi.get("widget_details") or []
+        if widget_details:
+            lines.append("- **Widgets:**")
+            lines.append("")
+            lines.append("| Widget | Class |")
+            lines.append("| --- | --- |")
+            for wd in widget_details:
+                lines.append(f"| `{wd['name']}` | `{wd['class']}` |")
+            extra_widgets = [w for w in (hmi.get("widgets") or []) if w not in {wd["name"] for wd in widget_details}]
+            if extra_widgets:
+                lines.append("")
+                lines.append("- **Additional Runtime Widgets:** " + ", ".join(f"`{w}`" for w in extra_widgets))
+        else:
+            lines.append("- **Widgets:** " + (", ".join(f"`{w}`" for w in hmi.get("widgets") or []) or "None"))
+        if hmi.get("captions"):
+            lines.append("- **Screen Captions:** " + ", ".join(f"`{c}`" for c in hmi["captions"]))
+        if hmi.get("hmi_tags"):
+            lines.append("- **HMI Tags:** " + ", ".join(f"`{t}`" for t in hmi["hmi_tags"]))
         lines.append("")
 
     if data["tag_addresses"]:

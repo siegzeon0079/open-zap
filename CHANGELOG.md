@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Structured WinCC HMI Extraction & Dossier Rendering (`Z6.9.2`):** Extended `extract_hmi_inventory(plf, rt_plf)` in `extractor.py` to keep `has_hmi_runtime_file`/`screens`/`widgets` backward-compatible while adding `widget_details` (`{"name", "class"}` from `PEData.plf` `<Class>!` records), custom/non-English `ScreenView!` screen names, `u32`-length-prefixed `TextFieldText` `captions`, `RtData.plf` `GeneratorHmiTag` `hmi_tags`, UTF-16LE runtime widget names, and `popup_screens` counts. Updated `render_markdown_report()` and `html_dossier.py` (with bilingual EN/ES labels) to render structured HMI tables, popup counts, captions, and tags when present.
+
 ## [0.6.4] - 2026-12-24
 
 ### Added

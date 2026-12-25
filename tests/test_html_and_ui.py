@@ -412,3 +412,33 @@ def test_disclaimer_footer_and_iframe_dedup(tmp_path: Path) -> None:
     assert "open-zap is an independent clean-room open-source project and is not affiliated with or endorsed by Siemens AG, OMRON Corporation, or PLCopen. Siemens, SIMATIC, STEP 7, TIA Portal, OMRON, Sysmac Studio, and PLCopen are trademarks of their respective owners." in index_txt
     assert "open-zap es un proyecto independiente de código abierto (clean-room) y no está afiliado ni respaldado por Siemens AG, OMRON Corporation ni PLCopen. Siemens, SIMATIC, STEP 7, TIA Portal, OMRON, Sysmac Studio y PLCopen son marcas comerciales de sus respectivos propietarios." in index_txt
 
+
+def test_dossier_renders_enriched_hmi_inventory() -> None:
+    proj = {
+        "project_name": "HmiDossierCell",
+        "metadata": {"tia_version": "V18"},
+        "networks": [],
+        "scl_blocks": [],
+        "graph_blocks": [],
+        "hmi_inventory": {
+            "has_hmi_runtime_file": True,
+            "screens": ["Alarm_Screen", "Menú_Principal"],
+            "widgets": ["Button_9", "Start_PB"],
+            "widget_details": [{"name": "Start_PB", "class": "Button"}],
+            "captions": ["Alarm Active", "Cycle Start"],
+            "hmi_tags": ["ConveyorSpeed", "SystemStartPB"],
+            "popup_screens": 2,
+        },
+    }
+    doc = render_html_dossier(proj, lang="en")
+    assert "Menú_Principal" in doc
+    assert "hw_popup_screens" in doc
+    assert "<strong>2</strong>" in doc
+    assert "<td><code>Start_PB</code></td><td><code>Button</code></td>" in doc
+    assert "Cycle Start" in doc
+    assert "SystemStartPB" in doc
+    assert "Textos de Pantalla" in doc
+    assert "Etiquetas HMI" in doc
+    assert "Pantallas emergentes" in doc
+
+

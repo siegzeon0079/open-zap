@@ -424,3 +424,98 @@ def test_open_oref_vs_dangling_ocon_ref_accounting() -> None:
     assert any(c.get("symbol") == "Ref#99" for c in wires_by_uid["33"]["connections"])
     assert resolved == 1
     assert total == 2
+
+
+def test_extract_hmi_inventory_structured_pedata_and_rtdata() -> None:
+    """extract_hmi_inventory extracts custom ScreenView! names, widget classes, captions, popup counts, and RtData tags."""
+    from open_zap.extractor import extract_hmi_inventory, render_markdown_report
+
+    def _lp_obj(name: str, cls_name: str) -> bytes:
+        nb = name.encode("utf-8")
+        cb = cls_name.encode("utf-8")
+        return bytes([len(nb) + 1]) + nb + bytes([len(cb) + 1]) + cb + b"!"
+
+    def _caption(text: str) -> bytes:
+        tb = text.encode("utf-8")
+        return (
+            len(tb).to_bytes(4, "little")
+            + tb
+            + (4).to_bytes(4, "little")
+            + b"Text"
+            + b"\x08\x10\xc8\x00"
+            + (13).to_bytes(4, "little")
+            + b"TextFieldText"
+        )
+
+    def _gen_tag(tag: str) -> bytes:
+        tb = tag.encode("utf-8")
+        return b"\x0fGeneratorHmiTag\x0cInvalidCycle\x01\x00\x00\x00\x00" + bytes([len(tb)]) + tb
+
+    plf = b"".join([
+        b"HDR\x00",
+        _lp_obj("Menú_Principal", "ScreenView"),
+        _lp_obj("Alarm_Screen", "ScreenView"),
+        _lp_obj("Confirm_Popup", "PopupScreen"),
+        _lp_obj("Start_PB", "Button"),
+        _lp_obj("Speed_Label", "TextField"),
+        _lp_obj("Setpoint_IO", "IOField"),
+        _caption("Cycle Start"),
+        _caption("   "),
+        _caption("Alarm Active"),
+        b"\x00END",
+    ])
+    rt_plf = b"".join([
+        b"RT\x00",
+        "Button_9".encode("utf-16le"),
+        b"\x00\x00",
+        _gen_tag("SystemStartPB"),
+        b"\x00",
+        _gen_tag("ConveyorSpeed"),
+        b"\x00",
+        _gen_tag("SystemStartPB"),
+        b"\x00END",
+    ])
+
+    # Paired PEData + RtData
+    inv = extract_hmi_inventory(plf, rt_plf)
+    assert inv["has_hmi_runtime_file"] is True
+    assert "Menú_Principal" in inv["screens"]
+    assert "Alarm_Screen" in inv["screens"]
+    assert inv["popup_screens"] == 1
+    assert {"name": "Start_PB", "class": "Button"} in inv["widget_details"]
+    assert {"name": "Speed_Label", "class": "TextField"} in inv["widget_details"]
+    assert {"name": "Setpoint_IO", "class": "IOField"} in inv["widget_details"]
+    assert "Button_9" in inv["widgets"]
+    assert inv["captions"] == ["Alarm Active", "Cycle Start"]
+    assert inv["hmi_tags"] == ["ConveyorSpeed", "SystemStartPB"]
+
+    # Standalone RtData-only
+    inv_rt = extract_hmi_inventory(b"", rt_plf)
+    assert inv_rt["has_hmi_runtime_file"] is True
+    assert inv_rt["screens"] == []
+    assert "Button_9" in inv_rt["widgets"]
+    assert inv_rt["widget_details"] == []
+    assert inv_rt["captions"] == []
+    assert inv_rt["hmi_tags"] == ["ConveyorSpeed", "SystemStartPB"]
+    assert inv_rt["popup_screens"] == 0
+
+    # Markdown report rendering
+    data = {
+        "project_name": "HmiCell",
+        "source": "synthetic://hmi.zap18",
+        "metadata": {"tia_version": "V18", "ap_file": "HmiCell.ap18"},
+        "plf_stats": {"plf_bytes": len(plf), "chained_blobs": 0, "zlib_chunks": 0, "resolved_refs": 0, "total_refs": 0, "resolution_pct": 100.0},
+        "hardware_mlfbs": [],
+        "technology_objects": {"types": [], "instances": []},
+        "hmi_inventory": inv,
+        "tag_addresses": [],
+        "networks": [],
+        "scl_blocks": [],
+        "graph_blocks": [],
+    }
+    md = render_markdown_report(data)
+    assert "Menú_Principal" in md
+    assert "**Popup Screens:** `1`" in md
+    assert "| `Start_PB` | `Button` |" in md
+    assert "`Cycle Start`" in md
+    assert "`SystemStartPB`" in md
