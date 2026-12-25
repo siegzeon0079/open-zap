@@ -453,3 +453,50 @@ def test_dossier_renders_enriched_hmi_inventory() -> None:
     assert "Pantallas emergentes" in doc
 
 
+def test_hmi_wireframe_svg_and_dossier_preview_card() -> None:
+    import xml.etree.ElementTree as ET
+    from open_zap import render_hmi_wireframe_svg
+
+    # No positioned widgets -> None
+    assert render_hmi_wireframe_svg({}) is None
+    assert render_hmi_wireframe_svg({"widget_details": [{"name": "Btn", "class": "Button"}]}) is None
+
+    inv = {
+        "screens": ["Main <Screen> & Ops"],
+        "widget_details": [
+            {"name": "Btn_Start", "class": "Button", "left": 20, "top": 40, "width": 120, "height": 50},
+            {"name": "Lamp_1", "class": "Circle", "left": 200, "top": 40, "width": 40, "height": 40},
+            {"name": "Speed_IO", "class": "IOField", "left": 20, "top": 120, "width": 140, "height": 32},
+            {"name": "Note <1>", "class": "TextField", "left": 200, "top": 120, "width": 120, "height": 28},
+        ],
+    }
+    svg = render_hmi_wireframe_svg(inv)
+    assert svg is not None
+    root = ET.fromstring(svg)
+    assert root.tag == "{http://www.w3.org/2000/svg}svg"
+    assert root.attrib["width"].isdigit()
+    assert root.attrib["height"].isdigit()
+    assert f"0 0 {root.attrib['width']} {root.attrib['height']}" == root.attrib["viewBox"]
+    assert "max-width:100%;height:auto" in root.attrib["style"]
+    assert "--bg-canvas" in svg
+    assert "<ellipse" in svg
+    assert "Btn_Start (Button) — 20,40 120×50" in svg
+    assert "Note &lt;1&gt; (TextField) — 200,120 120×28" in svg
+    assert "Main &lt;Screen&gt; &amp; Ops" in svg
+
+    proj = {
+        "project_name": "WireframeCell",
+        "metadata": {"tia_version": "V18"},
+        "networks": [],
+        "scl_blocks": [],
+        "graph_blocks": [],
+        "hmi_inventory": inv,
+    }
+    doc = render_html_dossier(proj, lang="en")
+    assert "HMI Screen Wireframe Preview" in doc
+    assert "Vista Previa Wireframe de Pantalla HMI" in doc
+    assert 'data-copy-target="hmi-wireframe-raw-svg"' in doc
+    assert 'data-dl-name="hmi_wireframe.svg"' in doc
+    assert 'id="hmi-wireframe-raw-svg"' in doc
+
+

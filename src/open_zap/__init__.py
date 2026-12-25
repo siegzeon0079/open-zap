@@ -7,6 +7,7 @@ from .extractor import (
     process_loaded_project,
     process_project,
 )
+from .hmi_svg import render_hmi_wireframe_svg
 from .html_dossier import render_html_dossier, write_html_dossier
 from .linter import LINT_RULES, format_lint_report, format_lint_sarif, lint_project, write_lint_sarif
 from .plcopen import export_plcopen_xml, write_plcopen_xml
@@ -16,7 +17,7 @@ from .svg_renderer import render_network_svg, render_project_svg, write_project_
 from .sysmac_migration import generate_sysmac_migration, render_network_st, write_sysmac_migration
 from .xref import build_xref, format_xref_markdown
 
-__version__ = "0.6.5"
+__version__ = "0.6.6"
 
 __all__ = [
     "__version__",
@@ -38,6 +39,7 @@ __all__ = [
     "parse_scl_sources",
     "process_loaded_project",
     "process_project",
+    "render_hmi_wireframe_svg",
     "render_html_dossier",
     "render_network_st",
     "render_network_svg",

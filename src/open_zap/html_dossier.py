@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from .graph import graph_sequence_from_dict
+from .hmi_svg import render_hmi_wireframe_svg
 from .linter import lint_project
 from .plcopen import export_plcopen_xml
 from .svg_renderer import (
@@ -487,6 +488,24 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
     else:
         hmi_plc_links_section = ""
 
+    hmi_wireframe_svg = render_hmi_wireframe_svg(hmi_obj)
+    if hmi_wireframe_svg:
+        hmi_wireframe_section = (
+            '<div class="card pad" style="margin-bottom:14px">'
+            '<div class="code-toolbar" style="margin-bottom:8px">'
+            '<div><strong data-i18n="hw_wireframe_title">HMI Screen Wireframe Preview</strong>'
+            ' <span class="small muted" data-i18n="hw_wireframe_sub">(ISA-101 layout from extracted widget bounds)</span></div>'
+            '<div style="display:flex;gap:6px">'
+            '<button type="button" class="btn copy-btn" data-copy-target="hmi-wireframe-raw-svg" data-i18n="copy_svg">Copy SVG</button>'
+            '<button type="button" class="btn dl-btn" data-dl-target="hmi-wireframe-raw-svg" data-dl-name="hmi_wireframe.svg" data-dl-mime="image/svg+xml;charset=utf-8" data-i18n="download">Download</button>'
+            '</div></div>'
+            f'<div class="svg-wrap">{hmi_wireframe_svg}</div>'
+            f'<script type="text/plain" id="hmi-wireframe-raw-svg">{hmi_wireframe_svg.replace("</", "<\\/")}</script>'
+            '</div>'
+        )
+    else:
+        hmi_wireframe_section = ""
+
     # Sysmac Migration sub-tabs
     sysmac_order = [
         ("sysmac_program.st", "sysmac_program.st"),
@@ -918,6 +937,7 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
   </section>
 
   <section id="tab-hw" class="tab-panel">
+    {hmi_wireframe_section}
     <div class="grid-2">
       <div class="card pad">
         <h3><span data-i18n="hw_mlfbs">Hardware MLFBs</span> ({len(hw_list)})</h3>
@@ -1015,6 +1035,8 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
       hw_tos: 'Technology Objects',
       hw_to_types: 'TO Types',
       hw_hmi: 'HMI Inventory',
+      hw_wireframe_title: 'HMI Screen Wireframe Preview',
+      hw_wireframe_sub: '(ISA-101 layout from extracted widget bounds)',
       hw_screens: 'screens',
       hw_widgets: 'widgets',
       hw_popup_screens: 'Popup screens',
@@ -1102,6 +1124,8 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
       hw_tos: 'Technology Objects',
       hw_to_types: 'Tipos TO',
       hw_hmi: 'Inventario HMI',
+      hw_wireframe_title: 'Vista Previa Wireframe de Pantalla HMI',
+      hw_wireframe_sub: '(Diseño ISA-101 a partir de coordenadas extraídas)',
       hw_screens: 'pantallas',
       hw_widgets: 'widgets',
       hw_popup_screens: 'Pantallas emergentes',

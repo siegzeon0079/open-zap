@@ -7,7 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.6] - 2026-12-24
+
 ### Added
+- **ISA-101 SVG HMI Screen Wireframe Preview (`Z6.10.3`):** Added `render_hmi_wireframe_svg()` (`src/open_zap/hmi_svg.py`, re-exported from `open_zap`) rendering positioned `widget_details` (`Button`, `Circle`/`Ellipse`, `TextField`/`IOField`/`SymbolicIOField`, and fallback classes) with `<title>` tooltips and ISA-101 CSS variables that adapt to light/dark themes and standalone downloads. Embedded the **HMI Screen Wireframe Preview** card with bilingual EN/ES labels and **Copy SVG** / **Download `.svg`** controls inside the Hardware/HMI tab of `html_dossier.py`.
 - **HMI Button Captions, Widget Geometry & HMI↔PLC Tag Links (`Z6.10.2`):** Extended `extract_hmi_inventory(plf, rt_plf)` in `extractor.py` to parse `FormattedText01` button captions (`button_captions` + `text_field_captions` alongside combined `captions`), variant-B `ScreenView!` screen names at `after[32:]`, pixel-exact `left`/`top`/`width`/`height` widget geometry from both `PEData.plf` (`after[36/44/48/52]`) and `RtData.plf` (`01 50 <L,T,R,B>`), and `link_hmi_tags_to_plc_networks()` cross-referencing `hmi_tags` against PLC network operands (`plc_tag_links`). Rendered `Bounds (L, T, W×H)`, button captions, and the HMI ↔ PLC table in Markdown reports and the bilingual EN/ES HTML dossier.
 
 ## [0.6.5] - 2026-12-24

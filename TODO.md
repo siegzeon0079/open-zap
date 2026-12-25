@@ -19,4 +19,4 @@
 ## Wave 4 — HMI Geometry, Button Captions, Wireframe SVG & PLC Tag Links (`Z6.10.1 -> Z6.10.2 -> Z6.10.3`)
 - [x] **Z6.10.1** — Read-only deep binary recon across `Samples/` and `Samples/PLCs.backup/` confirming `FormattedText01` button captions, pixel-exact `PEData.plf` / `RtData.plf` widget geometry, and variant-B `ScreenView!` screen names.
 - [x] **Z6.10.2** — Extract `FormattedText01` button captions, variant-B `ScreenView!` screen names, pixel-exact `left`/`top`/`width`/`height` widget geometry, and HMI ↔ PLC `plc_tag_links` cross-reference, rendered in Markdown reports and the HTML dossier.
-- [ ] **Z6.10.3** — ISA-101 SVG screen wireframe preview in `html_dossier.py`, bilingual docs sync, and `v0.6.6` release cut.
+- [x] **Z6.10.3** — ISA-101 SVG screen wireframe preview in `html_dossier.py`, bilingual docs sync, and `v0.6.6` release cut.
