@@ -1012,6 +1012,328 @@ _HMI_WIDGET_CLASS_FROM_PREFIX: tuple[tuple[str, str], ...] = (
     ("Bar", "Bar"),
 )
 _HMI_GEOM_HEADER = b"\x20\x00\x00\x00\x10\x00\x00\x00\xff\xff\xff\xff"
+_RT_SCREEN_ANCHOR = b"\x39\x00\x39\x80\x40\x00\x00\x40\x00\x00\x00\x00"
+_RT_VIEW_CLASS_MAP: dict[str, str] = {
+    "VIEW_BUTTONS": "Button",
+    "VIEW_OUT": "TextField",
+    "VIEW_IN": "IOField",
+    "VIEW_STDCTRLS": "Control",
+}
+_PE_SCREEN_HANDLE_PREFIX = b"\x05\x10\xcb\x00"
+_PE_PARENT_HANDLE_TAGS: tuple[bytes, ...] = (
+    b"\x02\x20\xb0\x00\x05\x10\xcb\x00",
+    b"\x27\x20\xcb\x00\x05\x10\xcb\x00",
+)
+
+
+def _parse_rt_widget_rec(rec: bytes, tname: str) -> dict[str, Any] | None:
+    """Parse a WinCC RT VIEW_* widget record: 03 00 <len:u16> <name_u16> ... <00..03> 50 <L,T,R,B>."""
+    if len(rec) < 20 or rec[:2] != b"\x03\x00":
+        return None
+    slen = int.from_bytes(rec[2:4], "little")
+    if not (1 <= slen <= 120) or 4 + slen * 2 > len(rec):
+        return None
+    try:
+        name = rec[4 : 4 + slen * 2].decode("utf-16-le").rstrip("\x00").strip()
+    except UnicodeDecodeError:
+        return None
+    if not name or not name.isprintable():
+        return None
+    tail = rec[4 + slen * 2 : 4 + slen * 2 + 48]
+    geom: dict[str, int] | None = None
+    for marker in (b"\x00\x50", b"\x01\x50", b"\x02\x50", b"\x03\x50"):
+        mi = tail.find(marker)
+        if mi >= 0 and mi + 10 <= len(tail):
+            left = int.from_bytes(tail[mi + 2 : mi + 4], "little")
+            top = int.from_bytes(tail[mi + 4 : mi + 6], "little")
+            right = int.from_bytes(tail[mi + 6 : mi + 8], "little")
+            bottom = int.from_bytes(tail[mi + 8 : mi + 10], "little")
+            width = right - left
+            height = bottom - top
+            if 0 <= left <= 10000 and 0 <= top <= 10000 and 1 <= width <= 10000 and 1 <= height <= 10000:
+                geom = {"left": left, "top": top, "width": width, "height": height}
+                break
+    if geom is None:
+        return None
+    cls_name = _RT_VIEW_CLASS_MAP.get(tname) or _infer_hmi_widget_class(name)
+    return {"name": name, "class": cls_name, **geom}
+
+
+def _extract_rt_screen_layouts_from_blobs(
+    r_blobs: list[tuple[int, int, bytes]],
+) -> tuple[list[str], list[dict[str, Any]]]:
+    """Parse compiled WinCC RT SCREEN/VIEW_* relational tables from reconstructed RtData.plf blobs."""
+    tables: dict[str, tuple[int, list[bytes]]] = {}
+    for _, _, d in r_blobs:
+        if len(d) < 56:
+            continue
+        n_recs = int.from_bytes(d[0:2], "little")
+        magic = int.from_bytes(d[2:4], "little")
+        ver = int.from_bytes(d[4:6], "little")
+        table_type_id = int.from_bytes(d[6:8], "little")
+        name_len = int.from_bytes(d[8:10], "little")
+        if magic != 0x0064 or ver != 0x0001 or n_recs == 0 or not (3 <= name_len <= 40):
+            continue
+        if 10 + name_len * 2 > len(d):
+            continue
+        try:
+            tname = d[10 : 10 + name_len * 2].decode("utf-16-le")
+        except UnicodeDecodeError:
+            continue
+        if not (tname.isascii() and tname.isprintable() and all(c.isalnum() or c == "_" for c in tname)):
+            continue
+        off_base = 0x34
+        recs_base = off_base + 4 * n_recs
+        if recs_base >= len(d):
+            continue
+        offs = [
+            int.from_bytes(d[off_base + idx * 4 : off_base + (idx + 1) * 4], "little")
+            for idx in range(n_recs)
+        ]
+        if offs[0] != 0:
+            continue
+        recs: list[bytes] = []
+        for idx in range(n_recs):
+            s = recs_base + offs[idx]
+            e = recs_base + offs[idx + 1] if idx + 1 < n_recs else len(d)
+            if s < e <= len(d):
+                recs.append(d[s:e])
+        # Keep the last blob per table name (latest compiled revision).
+        tables[tname] = (table_type_id, recs)
+
+    if "SCREEN" not in tables:
+        return [], []
+
+    type_to_table: dict[int, tuple[str, list[bytes]]] = {
+        tid: (tname, recs) for tname, (tid, recs) in tables.items()
+    }
+    _, scr_recs = tables["SCREEN"]
+    all_screen_names: list[str] = []
+    seen_names: set[str] = set()
+    layouts: list[dict[str, Any]] = []
+
+    for rec in scr_recs:
+        if len(rec) < 36 or rec[:2] != b"\x03\x00":
+            continue
+        slen = int.from_bytes(rec[2:4], "little")
+        if not (1 <= slen <= 120) or 4 + slen * 2 + 24 > len(rec):
+            continue
+        try:
+            sname = rec[4 : 4 + slen * 2].decode("utf-16-le").rstrip("\x00").strip()
+        except UnicodeDecodeError:
+            continue
+        if not sname or not sname.isprintable():
+            continue
+        if sname not in seen_names:
+            seen_names.add(sname)
+            all_screen_names.append(sname)
+
+        p = 4 + slen * 2
+        if p % 4 != 0:
+            p += 4 - (p % 4)
+        size_off = -1
+        if p + 20 <= len(rec) and rec[p + 8 : p + 20] == _RT_SCREEN_ANCHOR:
+            size_off = p + 20
+        else:
+            anchor_idx = rec.find(_RT_SCREEN_ANCHOR, 4 + slen * 2)
+            if anchor_idx >= 0:
+                size_off = anchor_idx + len(_RT_SCREEN_ANCHOR)
+        if size_off < 0 or size_off + 12 > len(rec):
+            continue
+
+        sw_raw = int.from_bytes(rec[size_off : size_off + 2], "little")
+        sh_raw = int.from_bytes(rec[size_off + 2 : size_off + 4], "little")
+        sw = sw_raw if 100 <= sw_raw <= 10000 else None
+        sh = sh_raw if 100 <= sh_raw <= 10000 else None
+        n_children = int.from_bytes(rec[size_off + 10 : size_off + 12], "little")
+
+        children: list[dict[str, Any]] = []
+        cp = size_off + 12
+        for _ in range(n_children):
+            if cp + 4 > len(rec):
+                break
+            ridx = int.from_bytes(rec[cp : cp + 2], "little")
+            tid = int.from_bytes(rec[cp + 2 : cp + 4], "little")
+            cp += 4
+            tbl_entry = type_to_table.get(tid)
+            if not tbl_entry:
+                continue
+            tname, trecs = tbl_entry
+            if tname.startswith("VIEW_") and ridx < len(trecs):
+                w = _parse_rt_widget_rec(trecs[ridx], tname)
+                if w is not None:
+                    children.append(w)
+
+        if children:
+            children.sort(key=lambda w: (w["name"], w["class"], w["top"], w["left"]))
+            layouts.append(
+                {
+                    "name": sname,
+                    "width": sw,
+                    "height": sh,
+                    "widgets": children,
+                }
+            )
+
+    layouts.sort(key=lambda s: s["name"])
+    return sorted(all_screen_names), layouts
+
+
+def _extract_rt_screen_layouts(rt_plf: bytes) -> list[dict[str, Any]]:
+    """Extract per-screen widget layouts from compiled WinCC RT tables in RtData.plf."""
+    if not rt_plf:
+        return []
+    r_blobs, _ = reconstruct_plf_blobs(rt_plf)
+    _, layouts = _extract_rt_screen_layouts_from_blobs(r_blobs)
+    return layouts
+
+
+def _find_pe_screen_handle_before(buf: bytes, off: int, max_back: int = 8192) -> bytes | None:
+    """Search backwards before a PEData screen record for its 8-byte '05 10 cb 00 <oid:u32>' handle."""
+    start = max(0, off - max_back)
+    win = buf[start:off]
+    pos = len(win)
+    while True:
+        i = win.rfind(_PE_SCREEN_HANDLE_PREFIX, 0, pos)
+        if i < 0:
+            break
+        if i >= 2 and i + 12 <= len(win):
+            if win[i - 2 : i] == b"\x00\x00" and win[i + 8 : i + 12] == b"\x00\x00\x00\x00":
+                return win[i : i + 8]
+        pos = i
+    return None
+
+
+def _extract_pe_author_name(buf: bytes, needle_pos: int, cls_text: str) -> str | None:
+    """Extract validated object name from '<u32> <author_lp> <name_lp> <cls_lp>!' framing."""
+    for slen in range(2, 80):
+        start = needle_pos - (slen - 1)
+        if start < 6 or buf[start - 1] != slen:
+            continue
+        try:
+            s = buf[start:needle_pos].decode("utf-8")
+        except UnicodeDecodeError:
+            continue
+        if not (s and s.isprintable() and not s.startswith("Siemens.") and s != cls_text):
+            continue
+        name_lp_pos = start - 1
+        for alen in range(2, 64):
+            auth_start = name_lp_pos - (alen - 1)
+            if auth_start < 5 or buf[auth_start - 1] != alen:
+                continue
+            auth_bytes = buf[auth_start:name_lp_pos]
+            if auth_bytes[-3:] == b"\x00\x00\x00":
+                continue
+            try:
+                auth = auth_bytes.decode("utf-8")
+            except UnicodeDecodeError:
+                continue
+            if auth and auth.isprintable() and buf[auth_start - 4 : auth_start - 1] == b"\x00\x00\x00":
+                return s
+    return None
+
+
+def _extract_pe_screen_layouts(plf: bytes) -> list[dict[str, Any]]:
+    """Group positioned PEData.plf widgets by parent '05 10 cb 00 <screen_oid>' handle."""
+    if not plf:
+        return []
+
+    scr_map: dict[bytes, str] = {}
+    for cls_tok in (b"ScreenView", b"Overview", b"PopupScreen", b"Template"):
+        needle = bytes([len(cls_tok) + 1]) + cls_tok + b"!"
+        cls_text = cls_tok.decode("ascii")
+        pos = 0
+        while True:
+            i = plf.find(needle, pos)
+            if i < 0:
+                break
+            after = plf[i + len(needle) : i + len(needle) + 120]
+            name: str | None = None
+            if cls_tok == b"ScreenView" and len(after) >= 34 and after[:12] == _HMI_GEOM_HEADER:
+                slen = after[32]
+                if 2 <= slen <= 80 and 33 + (slen - 1) <= len(after):
+                    try:
+                        cand = after[33 : 33 + slen - 1].decode("utf-8")
+                    except UnicodeDecodeError:
+                        cand = ""
+                    if (
+                        cand
+                        and cand.isprintable()
+                        and not cand.startswith("Siemens.")
+                        and cand != cls_text
+                        and any(ch.isalpha() for ch in cand)
+                    ):
+                        name = cand
+            if not name:
+                name = _extract_pe_author_name(plf, i, cls_text)
+            if not name and cls_tok == b"Overview":
+                name = "Overview"
+            if name:
+                handle = _find_pe_screen_handle_before(plf, i)
+                if handle and (handle not in scr_map or cls_tok == b"ScreenView"):
+                    scr_map[handle] = name
+            pos = i + len(needle)
+
+    if not scr_map:
+        return []
+
+    # Collect positioned widgets in offset order, then dedup by (parent_handle, name) keeping last.
+    widget_hits: list[tuple[int, bytes, dict[str, Any]]] = []
+    for cls_bytes in _HMI_WIDGET_CLASSES:
+        needle = bytes([len(cls_bytes) + 1]) + cls_bytes + b"!"
+        cls_text = cls_bytes.decode("ascii")
+        pos = 0
+        while True:
+            i = plf.find(needle, pos)
+            if i < 0:
+                break
+            wname = _extract_pe_author_name(plf, i, cls_text)
+            if wname and wname not in _HMI_TOOLBOX_DEFAULTS:
+                after = plf[i + len(needle) : i + len(needle) + 60]
+                if len(after) >= 56 and after[:12] == _HMI_GEOM_HEADER:
+                    height = int.from_bytes(after[36:40], "little")
+                    left = int.from_bytes(after[44:48], "little")
+                    top = int.from_bytes(after[48:52], "little")
+                    width = int.from_bytes(after[52:56], "little")
+                    if 0 <= left <= 10000 and 0 <= top <= 10000 and 1 <= width <= 10000 and 1 <= height <= 10000:
+                        fwd = plf[i + len(needle) : i + len(needle) + 2048]
+                        parent_h: bytes | None = None
+                        for tag in _PE_PARENT_HANDLE_TAGS:
+                            ti = fwd.find(tag)
+                            if ti >= 0 and ti + 12 <= len(fwd):
+                                parent_h = fwd[ti + 4 : ti + 12]
+                                break
+                        if parent_h and parent_h in scr_map:
+                            widget_hits.append(
+                                (
+                                    i,
+                                    parent_h,
+                                    {
+                                        "name": wname,
+                                        "class": cls_text,
+                                        "left": left,
+                                        "top": top,
+                                        "width": width,
+                                        "height": height,
+                                    },
+                                )
+                            )
+            pos = i + len(needle)
+
+    widget_hits.sort(key=lambda item: item[0])
+    dedup: dict[tuple[bytes, str], dict[str, Any]] = {}
+    for _, parent_h, wdict in widget_hits:
+        dedup[(parent_h, wdict["name"])] = wdict
+
+    grouped: dict[str, list[dict[str, Any]]] = {}
+    for (parent_h, _), wdict in dedup.items():
+        grouped.setdefault(scr_map[parent_h], []).append(wdict)
+
+    layouts: list[dict[str, Any]] = []
+    for sname in sorted(grouped):
+        wlist = sorted(grouped[sname], key=lambda w: (w["name"], w["class"], w["top"], w["left"]))
+        layouts.append({"name": sname, "width": None, "height": None, "widgets": wlist})
+    return layouts
 
 
 def _infer_hmi_widget_class(widget_name: str) -> str:
@@ -1259,6 +1581,7 @@ def extract_hmi_inventory(plf: bytes, rt_plf: bytes | None) -> dict[str, Any]:
 
     rt_raw = rt_plf or b""
     rt_all = rt_raw
+    r_blobs: list[tuple[int, int, bytes]] = []
     if rt_raw:
         r_blobs, _ = reconstruct_plf_blobs(rt_raw)
         if r_blobs:
@@ -1266,9 +1589,20 @@ def extract_hmi_inventory(plf: bytes, rt_plf: bytes | None) -> dict[str, Any]:
 
     combined = plf_all + rt_all
 
-    # Screens: PEData ScreenView! (preceding-name + variant-B after[32:]) + Screen_<N> fallback
+    # Per-screen widget layouts: prefer compiled RtData SCREEN/VIEW_* tables, else PEData parent handles.
+    rt_screen_names: list[str] = []
+    rt_screen_layouts: list[dict[str, Any]] = []
+    if r_blobs:
+        rt_screen_names, rt_screen_layouts = _extract_rt_screen_layouts_from_blobs(r_blobs)
+    screen_layouts = rt_screen_layouts if rt_screen_layouts else _extract_pe_screen_layouts(plf_all)
+
+    # Screens: PEData ScreenView! (preceding-name + variant-B after[32:]) + Screen_<N> + RT/layout names
     screen_set: set[str] = set(_extract_pe_hmi_objects(plf_all, b"ScreenView"))
     screen_set.update(_extract_pe_screenview_variant_b(plf_all))
+    screen_set.update(rt_screen_names)
+    for lay in screen_layouts:
+        if lay.get("name"):
+            screen_set.add(lay["name"])
     for m in re.finditer(rb"\bScreen_[0-9]+(?=[^0-9A-Za-z_]|b\x00)", combined):
         screen_set.add(m.group(0).decode("ascii", errors="ignore"))
     screens = sorted(screen_set)
@@ -1312,6 +1646,29 @@ def extract_hmi_inventory(plf: bytes, rt_plf: bytes | None) -> dict[str, Any]:
                 entry.update(geom)
                 widget_details_map[(rname, rcls)] = entry
 
+    # Tag optional "screen" on matching widget_details entries from screen_layouts.
+    if screen_layouts:
+        exact_screen_by_geom: dict[tuple[str, int, int, int, int], str] = {}
+        name_to_screens: dict[str, set[str]] = {}
+        for lay in screen_layouts:
+            sname = str(lay.get("name") or "")
+            for w in lay.get("widgets") or []:
+                wn = str(w.get("name") or "")
+                name_to_screens.setdefault(wn, set()).add(sname)
+                exact_screen_by_geom[
+                    (wn, int(w["left"]), int(w["top"]), int(w["width"]), int(w["height"]))
+                ] = sname
+        for wd in widget_details_map.values():
+            wn = str(wd.get("name") or "")
+            if "left" in wd and "top" in wd and "width" in wd and "height" in wd:
+                gkey = (wn, int(wd["left"]), int(wd["top"]), int(wd["width"]), int(wd["height"]))
+                if gkey in exact_screen_by_geom:
+                    wd["screen"] = exact_screen_by_geom[gkey]
+                    continue
+            owners = name_to_screens.get(wn)
+            if owners and len(owners) == 1:
+                wd["screen"] = next(iter(owners))
+
     widget_details = [
         widget_details_map[k]
         for k in sorted(widget_details_map, key=lambda pair: (pair[0], pair[1]))
@@ -1327,6 +1684,7 @@ def extract_hmi_inventory(plf: bytes, rt_plf: bytes | None) -> dict[str, Any]:
         "screens": screens,
         "widgets": widgets,
         "widget_details": widget_details,
+        "screen_layouts": screen_layouts,
         "captions": captions,
         "text_field_captions": text_field_captions,
         "button_captions": button_captions,
@@ -1392,6 +1750,18 @@ def render_markdown_report(data: dict[str, Any]) -> str:
         lines.append("- **Screens:** " + (", ".join(f"`{s}`" for s in hmi.get("screens") or []) or "None"))
         if hmi.get("popup_screens"):
             lines.append(f"- **Popup Screens:** `{hmi['popup_screens']}`")
+        screen_layouts = hmi.get("screen_layouts") or []
+        if len(screen_layouts) > 1:
+            parts: list[str] = []
+            for lay in screen_layouts:
+                lw = lay.get("width")
+                lh = lay.get("height")
+                wcnt = len(lay.get("widgets") or [])
+                if lw and lh:
+                    parts.append(f"`{lay['name']}` ({lw}×{lh}, {wcnt} widgets)")
+                else:
+                    parts.append(f"`{lay['name']}` ({wcnt} widgets)")
+            lines.append("- **Screen Layouts:** " + ", ".join(parts))
         widget_details = hmi.get("widget_details") or []
         if widget_details:
             has_geom = any("left" in wd and "top" in wd and "width" in wd and "height" in wd for wd in widget_details)

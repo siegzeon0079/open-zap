@@ -7,7 +7,7 @@ from .extractor import (
     process_loaded_project,
     process_project,
 )
-from .hmi_svg import render_hmi_wireframe_svg
+from .hmi_svg import render_hmi_screen_wireframes, render_hmi_wireframe_svg
 from .html_dossier import render_html_dossier, write_html_dossier
 from .linter import LINT_RULES, format_lint_report, format_lint_sarif, lint_project, write_lint_sarif
 from .plcopen import export_plcopen_xml, write_plcopen_xml
@@ -39,6 +39,7 @@ __all__ = [
     "parse_scl_sources",
     "process_loaded_project",
     "process_project",
+    "render_hmi_screen_wireframes",
     "render_hmi_wireframe_svg",
     "render_html_dossier",
     "render_network_st",

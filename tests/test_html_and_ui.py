@@ -500,3 +500,76 @@ def test_hmi_wireframe_svg_and_dossier_preview_card() -> None:
     assert 'id="hmi-wireframe-raw-svg"' in doc
 
 
+def test_multi_screen_hmi_wireframes_and_selector_pills() -> None:
+    import xml.etree.ElementTree as ET
+    from open_zap import render_hmi_screen_wireframes, render_hmi_wireframe_svg
+
+    inv = {
+        "screens": ["Main", "Alarms"],
+        "screen_layouts": [
+            {
+                "name": "Main",
+                "width": 800,
+                "height": 480,
+                "widgets": [
+                    {"name": "Button_1", "class": "Button", "left": 20, "top": 30, "width": 120, "height": 50},
+                    {"name": "Lamp_1", "class": "Circle", "left": 200, "top": 30, "width": 40, "height": 40},
+                ],
+            },
+            {
+                "name": "Alarms",
+                "width": 1024,
+                "height": 768,
+                "widgets": [
+                    {"name": "Button_1", "class": "Button", "left": 40, "top": 60, "width": 140, "height": 60},
+                ],
+            },
+        ],
+        "widget_details": [
+            {"name": "Button_1", "class": "Button", "left": 20, "top": 30, "width": 120, "height": 50},
+        ],
+    }
+
+    wfs = render_hmi_screen_wireframes(inv)
+    assert len(wfs) == 2
+    assert wfs[0]["name"] == "Main"
+    assert wfs[0]["widget_count"] == 2
+    assert wfs[1]["name"] == "Alarms"
+    assert wfs[1]["widget_count"] == 1
+
+    root0 = ET.fromstring(wfs[0]["svg"])
+    root1 = ET.fromstring(wfs[1]["svg"])
+    # Panel dimensions + 24px pad on both sides, 34px header + 24px pad top/bottom
+    assert root0.attrib["viewBox"] == "0 0 848 562"
+    assert root1.attrib["viewBox"] == "0 0 1072 850"
+    assert "Main (800×480)" in wfs[0]["svg"]
+    assert "Alarms (1024×768)" in wfs[1]["svg"]
+
+    # Single-screen layout keeps render_hmi_wireframe_svg() using real panel bounds
+    single_svg = render_hmi_wireframe_svg({"screen_layouts": [inv["screen_layouts"][0]]})
+    assert single_svg is not None
+    assert ET.fromstring(single_svg).attrib["viewBox"] == "0 0 848 562"
+
+    proj = {
+        "project_name": "MultiScreenCell",
+        "metadata": {"tia_version": "V18"},
+        "networks": [],
+        "scl_blocks": [],
+        "graph_blocks": [],
+        "hmi_inventory": inv,
+    }
+    doc = render_html_dossier(proj, lang="en")
+    assert "hmi-screen-tabs" in doc
+    assert 'role="tab"' in doc
+    assert 'aria-selected="true"' in doc
+    assert 'aria-selected="false"' in doc
+    assert "Main (2)" in doc
+    assert "Alarms (1)" in doc
+    assert 'id="hmi-wireframe-copy-btn"' in doc
+    assert 'id="hmi-wireframe-dl-btn"' in doc
+    assert 'data-hmi-dl-name="Main_wireframe.svg"' in doc
+    assert 'data-hmi-dl-name="Alarms_wireframe.svg"' in doc
+    assert 'id="hmi-wireframe-raw-svg-0"' in doc
+    assert 'id="hmi-wireframe-raw-svg-1"' in doc
+
+

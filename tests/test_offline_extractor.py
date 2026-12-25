@@ -707,3 +707,190 @@ def test_hmi_button_captions_geometry_variant_b_and_plc_links() -> None:
     assert "214, 57, 130×54" in md
     assert "**Button Captions:** `POWER`, `RUN`" in md
     assert "| `M_Reset` | `NW01, NW03` |" in md
+
+
+def test_rt_screen_layouts_relational_tables() -> None:
+    """Verify RtData.plf SCREEN (0x0007) + VIEW_BUTTONS (0x0017) + VIEW_OUT (0x0003) table grouping."""
+    import struct
+    import zlib
+    from open_zap.extractor import _extract_rt_screen_layouts, extract_hmi_inventory
+
+    def _build_rt_table(table_name: str, type_id: int, records: list[bytes]) -> bytes:
+        hdr = bytearray(0x34)
+        struct.pack_into("<HHHHH", hdr, 0, len(records), 0x0064, 0x0001, type_id, len(table_name))
+        name_u16 = table_name.encode("utf-16-le")
+        hdr[10 : 10 + len(name_u16)] = name_u16
+        offs = bytearray()
+        body = bytearray()
+        for rec in records:
+            offs += struct.pack("<I", len(body))
+            body += rec
+        return bytes(hdr) + bytes(offs) + bytes(body)
+
+    def _make_widget_rec(name: str, marker: bytes, left: int, top: int, right: int, bottom: int) -> bytes:
+        nu = name.encode("utf-16-le")
+        return (
+            struct.pack("<HH", 0x0003, len(name))
+            + nu
+            + b"\x00\x00\x00\x00"
+            + marker
+            + struct.pack("<HHHH", left, top, right, bottom)
+        )
+
+    def _make_screen_rec(name: str, w: int, h: int, children: list[tuple[int, int]]) -> bytes:
+        nu = name.encode("utf-16-le")
+        rec = bytearray(struct.pack("<HH", 0x0003, len(name)) + nu)
+        while len(rec) % 4 != 0:
+            rec.append(0)
+        rec += b"\x01\x00\x00\x00\x28\x00\x01\x00"
+        rec += b"\x39\x00\x39\x80\x40\x00\x00\x40\x00\x00\x00\x00"
+        rec += struct.pack("<HH", w, h)
+        rec += b"\x00\x00\x00\x00\x00\x00"
+        rec += struct.pack("<H", len(children))
+        for ridx, tid in children:
+            rec += struct.pack("<HH", ridx, tid)
+        return bytes(rec)
+
+    btn_tbl = _build_rt_table(
+        "VIEW_BUTTONS",
+        0x0017,
+        [
+            _make_widget_rec("Button_1", b"\x01\x50", 10, 20, 110, 60),
+            _make_widget_rec("Button_1", b"\x01\x50", 15, 25, 135, 75),
+        ],
+    )
+    out_tbl = _build_rt_table(
+        "VIEW_OUT",
+        0x0003,
+        [
+            _make_widget_rec("Text field_1", b"\x00\x50", 200, 30, 360, 60),
+        ],
+    )
+    scr_tbl = _build_rt_table(
+        "SCREEN",
+        0x0007,
+        [
+            _make_screen_rec("Main_View", 800, 480, [(0, 0x0017), (0, 0x0003)]),
+            _make_screen_rec("Alarm_View", 800, 480, [(1, 0x0017)]),
+            _make_screen_rec("Empty_View", 800, 480, []),
+        ],
+    )
+
+    def _wrap_plf_blob(blob_bytes: bytes) -> bytes:
+        # Encode compressed chunk with 0x78 0x5e header + LEB128 varint length for reconstruct_plf_blobs().
+        comp = zlib.compress(blob_bytes, level=5)
+        n = len(comp)
+        varint = bytearray()
+        while True:
+            b = n & 0x7F
+            n >>= 7
+            if n:
+                varint.append(b | 0x80)
+            else:
+                varint.append(b)
+                break
+        return bytes(varint) + comp
+
+    # Separate chunks with padding bytes so reconstruct_plf_blobs() keeps each table as its own logical blob.
+    rt_plf = (
+        b"\x00" * 16
+        + _wrap_plf_blob(btn_tbl)
+        + b"\x00" * 8
+        + _wrap_plf_blob(out_tbl)
+        + b"\x00" * 8
+        + _wrap_plf_blob(scr_tbl)
+    )
+    layouts = _extract_rt_screen_layouts(rt_plf)
+    assert len(layouts) == 2
+    by_scr = {s["name"]: s for s in layouts}
+    assert by_scr["Alarm_View"]["width"] == 800
+    assert by_scr["Alarm_View"]["height"] == 480
+    assert by_scr["Alarm_View"]["widgets"] == [
+        {"name": "Button_1", "class": "Button", "left": 15, "top": 25, "width": 120, "height": 50}
+    ]
+    assert by_scr["Main_View"]["widgets"] == [
+        {"name": "Button_1", "class": "Button", "left": 10, "top": 20, "width": 100, "height": 40},
+        {"name": "Text field_1", "class": "TextField", "left": 200, "top": 30, "width": 160, "height": 30},
+    ]
+
+    inv = extract_hmi_inventory(b"", rt_plf)
+    assert {"Alarm_View", "Empty_View", "Main_View"}.issubset(set(inv["screens"]))
+    assert len(inv["screen_layouts"]) == 2
+
+
+def test_pe_screen_layouts_parent_handles_and_revision_dedup() -> None:
+    """Verify PEData.plf 05 10 cb 00 parent-handle grouping and dedup preserving same-named widgets."""
+    import struct
+    from open_zap.extractor import _extract_pe_screen_layouts, extract_hmi_inventory
+
+    def _pe_screen(name: str, oid: int, author: str = "ops") -> bytes:
+        hdr = b"\x00\x00\x05\x10\xcb\x00" + struct.pack("<I", oid) + b"\x00\x00\x00\x00"
+        ab = author.encode("utf-8")
+        sb = name.encode("utf-8")
+        after = bytearray(48)
+        after[:12] = b"\x20\x00\x00\x00\x10\x00\x00\x00\xff\xff\xff\xff"
+        after[32] = len(sb) + 1
+        after[33 : 33 + len(sb)] = sb
+        return (
+            hdr
+            + struct.pack("<II", 0x58, 0x2C)
+            + bytes([len(ab) + 1]) + ab
+            + bytes([len(b"ScreenView") + 1]) + b"ScreenView!"
+            + bytes(after)
+        )
+
+    def _pe_widget(
+        name: str,
+        cls_name: str,
+        left: int,
+        top: int,
+        width: int,
+        height: int,
+        parent_oid: int,
+        tag: bytes = b"\x02\x20\xb0\x00",
+        author: str = "ops",
+    ) -> bytes:
+        ab = author.encode("utf-8")
+        nb = name.encode("utf-8")
+        cb = cls_name.encode("utf-8")
+        after = bytearray(64)
+        after[:12] = b"\x20\x00\x00\x00\x10\x00\x00\x00\xff\xff\xff\xff"
+        struct.pack_into("<I", after, 36, height)
+        struct.pack_into("<I", after, 44, left)
+        struct.pack_into("<I", after, 48, top)
+        struct.pack_into("<I", after, 52, width)
+        parent_ref = tag + b"\x05\x10\xcb\x00" + struct.pack("<I", parent_oid)
+        return (
+            struct.pack("<II", 0x2C, 0x35)
+            + bytes([len(ab) + 1]) + ab
+            + bytes([len(nb) + 1]) + nb
+            + bytes([len(cb) + 1]) + cb + b"!"
+            + bytes(after)
+            + parent_ref
+        )
+
+    plf = b"".join([
+        _pe_screen("Screen_A", 0x7101),
+        _pe_screen("Screen_B", 0x7102),
+        # Older revision of Button_1 on Screen_A (should be replaced by later revision)
+        _pe_widget("Button_1", "Button", 10, 10, 80, 40, 0x7101, tag=b"\x02\x20\xb0\x00"),
+        # Newer revision of Button_1 on Screen_A
+        _pe_widget("Button_1", "Button", 20, 30, 100, 50, 0x7101, tag=b"\x02\x20\xb0\x00"),
+        # Distinct Button_1 on Screen_B (must be preserved!)
+        _pe_widget("Button_1", "Button", 40, 60, 120, 45, 0x7102, tag=b"\x27\x20\xcb\x00"),
+    ])
+
+    layouts = _extract_pe_screen_layouts(plf)
+    assert len(layouts) == 2
+    by_scr = {s["name"]: s for s in layouts}
+    assert by_scr["Screen_A"]["width"] is None
+    assert by_scr["Screen_A"]["widgets"] == [
+        {"name": "Button_1", "class": "Button", "left": 20, "top": 30, "width": 100, "height": 50}
+    ]
+    assert by_scr["Screen_B"]["widgets"] == [
+        {"name": "Button_1", "class": "Button", "left": 40, "top": 60, "width": 120, "height": 45}
+    ]
+
+    inv = extract_hmi_inventory(plf, None)
+    assert len(inv["screen_layouts"]) == 2
+    assert set(inv["screens"]) == {"Screen_A", "Screen_B"}

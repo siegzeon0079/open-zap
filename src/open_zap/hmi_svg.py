@@ -19,13 +19,7 @@ def _truncate_label(text: str, width: float) -> str:
     return text[: max_chars - 1] + "…"
 
 
-def render_hmi_wireframe_svg(hmi_inventory: dict[str, Any]) -> str | None:
-    """Render an ISA-101 SVG screen wireframe from positioned HMI widget_details.
-
-    Returns ``None`` when no widgets carry numeric ``left``, ``top``, ``width``,
-    and ``height`` bounds.
-    """
-    raw_details = list((hmi_inventory or {}).get("widget_details") or [])
+def _collect_positioned_widgets(raw_details: list[Any]) -> list[dict[str, Any]]:
     positioned: list[dict[str, Any]] = []
     for wd in raw_details:
         if not isinstance(wd, dict):
@@ -56,22 +50,40 @@ def render_hmi_wireframe_svg(hmi_inventory: dict[str, Any]) -> str | None:
                     "height": float(height),
                 }
             )
+    return positioned
 
-    if not positioned:
-        return None
 
+def _render_single_wireframe_svg(
+    screen_label: str,
+    positioned: list[dict[str, Any]],
+    *,
+    panel_width: int | None = None,
+    panel_height: int | None = None,
+) -> str:
     header_h = 34.0
     pad = 24.0
     max_right = max(w["left"] + w["width"] for w in positioned)
     max_bottom = max(w["top"] + w["height"] for w in positioned)
-    canvas_w = int(round(min(max(max_right + pad * 2, 400.0), 4096.0)))
-    canvas_h = int(round(min(max(max_bottom + header_h + pad * 2, 240.0), 4096.0)))
+    inner_w = max_right
+    inner_h = max_bottom
+    if isinstance(panel_width, (int, float)) and not isinstance(panel_width, bool) and panel_width > 0:
+        inner_w = max(float(panel_width), max_right)
+    if isinstance(panel_height, (int, float)) and not isinstance(panel_height, bool) and panel_height > 0:
+        inner_h = max(float(panel_height), max_bottom)
+    canvas_w = int(round(min(max(inner_w + pad * 2, 400.0), 4096.0)))
+    canvas_h = int(round(min(max(inner_h + header_h + pad * 2, 240.0), 4096.0)))
 
-    screens = [str(s) for s in ((hmi_inventory or {}).get("screens") or []) if s]
-    screen_label = ", ".join(screens[:4]) if screens else "HMI Screen"
-    if len(screens) > 4:
-        screen_label += f" (+{len(screens) - 4})"
-    header_text = f"{screen_label} — {len(positioned)} positioned widget(s)"
+    if (
+        isinstance(panel_width, (int, float))
+        and not isinstance(panel_width, bool)
+        and panel_width > 0
+        and isinstance(panel_height, (int, float))
+        and not isinstance(panel_height, bool)
+        and panel_height > 0
+    ):
+        header_text = f"{screen_label} ({int(panel_width)}×{int(panel_height)}) — {len(positioned)} positioned widget(s)"
+    else:
+        header_text = f"{screen_label} — {len(positioned)} positioned widget(s)"
 
     lines: list[str] = [
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{canvas_w}" height="{canvas_h}" '
@@ -159,3 +171,97 @@ def render_hmi_wireframe_svg(hmi_inventory: dict[str, Any]) -> str | None:
 
     lines.append("</svg>")
     return "\n".join(lines)
+
+
+def _flat_screen_label(hmi_inventory: dict[str, Any]) -> str:
+    screens = [str(s) for s in ((hmi_inventory or {}).get("screens") or []) if s]
+    screen_label = ", ".join(screens[:4]) if screens else "HMI Screen"
+    if len(screens) > 4:
+        screen_label += f" (+{len(screens) - 4})"
+    return screen_label
+
+
+def render_hmi_screen_wireframes(hmi_inventory: dict[str, Any]) -> list[dict[str, Any]]:
+    """Render one clean ISA-101 SVG wireframe per screen from ``screen_layouts``.
+
+    Falls back to a single combined wireframe from flat ``widget_details`` when
+    ``screen_layouts`` is absent or empty.
+    """
+    raw_layouts = list((hmi_inventory or {}).get("screen_layouts") or [])
+    out: list[dict[str, Any]] = []
+    for lay in raw_layouts:
+        if not isinstance(lay, dict):
+            continue
+        positioned = _collect_positioned_widgets(list(lay.get("widgets") or []))
+        if not positioned:
+            continue
+        name = str(lay.get("name") or "HMI Screen")
+        pw = lay.get("width")
+        ph = lay.get("height")
+        width_int = int(pw) if isinstance(pw, (int, float)) and not isinstance(pw, bool) and pw > 0 else None
+        height_int = int(ph) if isinstance(ph, (int, float)) and not isinstance(ph, bool) and ph > 0 else None
+        svg = _render_single_wireframe_svg(
+            name,
+            positioned,
+            panel_width=width_int,
+            panel_height=height_int,
+        )
+        out.append(
+            {
+                "name": name,
+                "width": width_int,
+                "height": height_int,
+                "widget_count": len(positioned),
+                "svg": svg,
+            }
+        )
+    if out:
+        return out
+
+    flat_positioned = _collect_positioned_widgets(list((hmi_inventory or {}).get("widget_details") or []))
+    if not flat_positioned:
+        return []
+    screen_label = _flat_screen_label(hmi_inventory)
+    svg = _render_single_wireframe_svg(screen_label, flat_positioned)
+    return [
+        {
+            "name": screen_label,
+            "width": None,
+            "height": None,
+            "widget_count": len(flat_positioned),
+            "svg": svg,
+        }
+    ]
+
+
+def render_hmi_wireframe_svg(hmi_inventory: dict[str, Any]) -> str | None:
+    """Render an ISA-101 SVG screen wireframe from positioned HMI widget_details.
+
+    When ``screen_layouts`` contains a single screen with positioned widgets,
+    its panel bounds are used. Otherwise falls back to flat ``widget_details``.
+    Returns ``None`` when no widgets carry numeric ``left``, ``top``, ``width``,
+    and ``height`` bounds.
+    """
+    raw_layouts = [
+        lay
+        for lay in ((hmi_inventory or {}).get("screen_layouts") or [])
+        if isinstance(lay, dict) and _collect_positioned_widgets(list(lay.get("widgets") or []))
+    ]
+    if len(raw_layouts) == 1:
+        lay = raw_layouts[0]
+        positioned = _collect_positioned_widgets(list(lay.get("widgets") or []))
+        pw = lay.get("width")
+        ph = lay.get("height")
+        width_int = int(pw) if isinstance(pw, (int, float)) and not isinstance(pw, bool) and pw > 0 else None
+        height_int = int(ph) if isinstance(ph, (int, float)) and not isinstance(ph, bool) and ph > 0 else None
+        return _render_single_wireframe_svg(
+            str(lay.get("name") or "HMI Screen"),
+            positioned,
+            panel_width=width_int,
+            panel_height=height_int,
+        )
+
+    positioned = _collect_positioned_widgets(list((hmi_inventory or {}).get("widget_details") or []))
+    if not positioned:
+        return None
+    return _render_single_wireframe_svg(_flat_screen_label(hmi_inventory), positioned)

@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from .graph import graph_sequence_from_dict
-from .hmi_svg import render_hmi_wireframe_svg
+from .hmi_svg import render_hmi_screen_wireframes
 from .linter import lint_project
 from .plcopen import export_plcopen_xml
 from .svg_renderer import (
@@ -488,9 +488,10 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
     else:
         hmi_plc_links_section = ""
 
-    hmi_wireframe_svg = render_hmi_wireframe_svg(hmi_obj)
-    if hmi_wireframe_svg:
-        hmi_wireframe_raw = hmi_wireframe_svg.replace("</", "<\\/")
+    hmi_wireframes = render_hmi_screen_wireframes(hmi_obj)
+    if len(hmi_wireframes) == 1:
+        wf0 = hmi_wireframes[0]
+        hmi_wireframe_raw = wf0["svg"].replace("</", "<\\/")
         hmi_wireframe_section = (
             '<div class="card pad" style="margin-bottom:14px">'
             '<div class="code-toolbar" style="margin-bottom:8px">'
@@ -500,8 +501,48 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
             '<button type="button" class="btn copy-btn" data-copy-target="hmi-wireframe-raw-svg" data-i18n="copy_svg">Copy SVG</button>'
             '<button type="button" class="btn dl-btn" data-dl-target="hmi-wireframe-raw-svg" data-dl-name="hmi_wireframe.svg" data-dl-mime="image/svg+xml;charset=utf-8" data-i18n="download">Download</button>'
             '</div></div>'
-            f'<div class="svg-wrap">{hmi_wireframe_svg}</div>'
+            f'<div class="svg-wrap">{wf0["svg"]}</div>'
             f'<script type="text/plain" id="hmi-wireframe-raw-svg">{hmi_wireframe_raw}</script>'
+            '</div>'
+        )
+    elif len(hmi_wireframes) > 1:
+        scr_tab_btns: list[str] = []
+        scr_panels: list[str] = []
+        first_dl_name = "screen_01_wireframe.svg"
+        for i, wf in enumerate(hmi_wireframes):
+            sname = str(wf.get("name") or f"Screen_{i + 1}")
+            wcnt = int(wf.get("widget_count") or 0)
+            slug = re.sub(r"[^A-Za-z0-9_-]+", "_", sname.strip()).strip("_") or f"screen_{i + 1:02d}"
+            dl_name = f"{slug}_wireframe.svg"
+            if i == 0:
+                first_dl_name = dl_name
+            active_cls = " active" if i == 0 else ""
+            aria_sel = "true" if i == 0 else "false"
+            raw_id = f"hmi-wireframe-raw-svg-{i}"
+            wf_raw = wf["svg"].replace("</", "<\\/")
+            scr_tab_btns.append(
+                f'<button type="button" class="subtab-btn hmi-screen-tab{active_cls}" '
+                f'role="tab" aria-selected="{aria_sel}" data-hmi-screen-idx="{i}" '
+                f'data-hmi-raw-id="{raw_id}" data-hmi-dl-name="{_esc(dl_name)}">'
+                f'{_esc(sname)} ({wcnt})</button>'
+            )
+            scr_panels.append(
+                f'<div class="subtab-panel hmi-screen-panel{active_cls}" data-hmi-screen-idx="{i}">'
+                f'<div class="svg-wrap">{wf["svg"]}</div>'
+                f'<script type="text/plain" id="{raw_id}">{wf_raw}</script>'
+                '</div>'
+            )
+        hmi_wireframe_section = (
+            '<div class="card pad" style="margin-bottom:14px">'
+            '<div class="code-toolbar" style="margin-bottom:8px">'
+            '<div><strong data-i18n="hw_wireframe_title">HMI Screen Wireframe Preview</strong>'
+            ' <span class="small muted" data-i18n="hw_wireframe_sub">(ISA-101 layout from extracted widget bounds)</span></div>'
+            '<div style="display:flex;gap:6px">'
+            '<button type="button" id="hmi-wireframe-copy-btn" class="btn copy-btn" data-copy-target="hmi-wireframe-raw-svg-0" data-i18n="copy_svg">Copy SVG</button>'
+            f'<button type="button" id="hmi-wireframe-dl-btn" class="btn dl-btn" data-dl-target="hmi-wireframe-raw-svg-0" data-dl-name="{_esc(first_dl_name)}" data-dl-mime="image/svg+xml;charset=utf-8" data-i18n="download">Download</button>'
+            '</div></div>'
+            f'<div class="subtabs hmi-screen-tabs" role="tablist" aria-label="HMI screens">{"".join(scr_tab_btns)}</div>'
+            f'{"".join(scr_panels)}'
             '</div>'
         )
     else:
@@ -1344,6 +1385,29 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
     t.addEventListener('click', () => {{
       const txt = (t.textContent || '').trim();
       if (KNOWN_SYMBOLS.has(txt)) highlightSymbol(txt);
+    }});
+  }});
+
+  document.querySelectorAll('.hmi-screen-tab').forEach(btn => {{
+    btn.addEventListener('click', () => {{
+      const idx = btn.dataset.hmiScreenIdx;
+      const rawId = btn.dataset.hmiRawId;
+      const dlName = btn.dataset.hmiDlName;
+      document.querySelectorAll('.hmi-screen-tab').forEach(b => {{
+        const active = b === btn;
+        b.classList.toggle('active', active);
+        b.setAttribute('aria-selected', active ? 'true' : 'false');
+      }});
+      document.querySelectorAll('.hmi-screen-panel').forEach(p => {{
+        p.classList.toggle('active', p.dataset.hmiScreenIdx === idx);
+      }});
+      const copyBtn = document.getElementById('hmi-wireframe-copy-btn');
+      const dlBtn = document.getElementById('hmi-wireframe-dl-btn');
+      if (copyBtn && rawId) copyBtn.dataset.copyTarget = rawId;
+      if (dlBtn && rawId) {{
+        dlBtn.dataset.dlTarget = rawId;
+        if (dlName) dlBtn.dataset.dlName = dlName;
+      }}
     }});
   }});
 

@@ -20,3 +20,8 @@
 - [x] **Z6.10.1** — Read-only deep binary recon across `Samples/` and `Samples/PLCs.backup/` confirming `FormattedText01` button captions, pixel-exact `PEData.plf` / `RtData.plf` widget geometry, and variant-B `ScreenView!` screen names.
 - [x] **Z6.10.2** — Extract `FormattedText01` button captions, variant-B `ScreenView!` screen names, pixel-exact `left`/`top`/`width`/`height` widget geometry, and HMI ↔ PLC `plc_tag_links` cross-reference, rendered in Markdown reports and the HTML dossier.
 - [x] **Z6.10.3** — ISA-101 SVG screen wireframe preview in `html_dossier.py`, bilingual docs sync, and `v0.6.6` release cut.
+
+## Wave 5 — Per-Screen HMI Layouts & Multi-Screen Wireframe Selector (`Z6.11.1 -> Z6.11.2 -> Z6.11.3`)
+- [x] **Z6.11.1** — Read-only multi-screen widget ownership recon across `Samples/` and `Samples/PLCs.backup/` confirming `RtData.plf` `SCREEN`/`VIEW_*` relational tables and `PEData.plf` `05 10 cb 00` parent-screen handles.
+- [x] **Z6.11.2** — Extract deterministic `screen_layouts` from `RtData.plf` and `PEData.plf`, add `render_hmi_screen_wireframes()`, and wire the multi-screen SVG selector bar into `html_dossier.py`.
+- [ ] **Z6.11.3** — Bilingual docs sync and `v0.6.7` release cut.
