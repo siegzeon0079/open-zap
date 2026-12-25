@@ -490,6 +490,7 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
 
     hmi_wireframe_svg = render_hmi_wireframe_svg(hmi_obj)
     if hmi_wireframe_svg:
+        hmi_wireframe_raw = hmi_wireframe_svg.replace("</", "<\\/")
         hmi_wireframe_section = (
             '<div class="card pad" style="margin-bottom:14px">'
             '<div class="code-toolbar" style="margin-bottom:8px">'
@@ -500,7 +501,7 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
             '<button type="button" class="btn dl-btn" data-dl-target="hmi-wireframe-raw-svg" data-dl-name="hmi_wireframe.svg" data-dl-mime="image/svg+xml;charset=utf-8" data-i18n="download">Download</button>'
             '</div></div>'
             f'<div class="svg-wrap">{hmi_wireframe_svg}</div>'
-            f'<script type="text/plain" id="hmi-wireframe-raw-svg">{hmi_wireframe_svg.replace("</", "<\\/")}</script>'
+            f'<script type="text/plain" id="hmi-wireframe-raw-svg">{hmi_wireframe_raw}</script>'
             '</div>'
         )
     else:
