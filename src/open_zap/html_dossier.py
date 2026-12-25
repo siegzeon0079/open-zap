@@ -414,39 +414,40 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
             "left" in wd and "top" in wd and "width" in wd and "height" in wd
             for wd in hmi_widget_details
         )
+        hmi_has_cap = any(bool(str(wd.get("caption") or "").strip()) for wd in hmi_widget_details)
+        th_cells = [
+            '<th data-i18n="hw_col_widget">Widget</th>',
+            '<th data-i18n="hw_col_class">Class</th>',
+        ]
+        if hmi_has_cap:
+            th_cells.append('<th data-i18n="hw_col_caption">Caption</th>')
         if hmi_has_geom:
-            rows_list: list[str] = []
-            for wd in hmi_widget_details:
+            th_cells.append('<th data-i18n="hw_col_bounds">Bounds (L, T, W×H)</th>')
+        rows_list: list[str] = []
+        for wd in hmi_widget_details:
+            td_cells = [
+                f"<td><code>{_esc(wd.get('name', ''))}</code></td>",
+                f"<td><code>{_esc(wd.get('class', ''))}</code></td>",
+            ]
+            if hmi_has_cap:
+                cap_txt = str(wd.get("caption") or "").strip()
+                if cap_txt:
+                    td_cells.append(f"<td><code>{_esc(cap_txt)}</code></td>")
+                else:
+                    td_cells.append('<td class="muted">—</td>')
+            if hmi_has_geom:
                 if "left" in wd and "top" in wd and "width" in wd and "height" in wd:
                     bounds_txt = f"{wd['left']}, {wd['top']}, {wd['width']}×{wd['height']}"
                 else:
                     bounds_txt = "—"
-                rows_list.append(
-                    f"<tr><td><code>{_esc(wd.get('name', ''))}</code></td>"
-                    f"<td><code>{_esc(wd.get('class', ''))}</code></td>"
-                    f"<td><code>{_esc(bounds_txt)}</code></td></tr>"
-                )
-            hmi_widget_rows = "".join(rows_list)
-            hmi_widgets_section = (
-                f'<h4 data-i18n="hw_widgets_label">Widgets</h4>'
-                f'<table class="data-table"><thead><tr>'
-                f'<th data-i18n="hw_col_widget">Widget</th>'
-                f'<th data-i18n="hw_col_class">Class</th>'
-                f'<th data-i18n="hw_col_bounds">Bounds (L, T, W×H)</th>'
-                f'</tr></thead><tbody>{hmi_widget_rows}</tbody></table>'
-            )
-        else:
-            hmi_widget_rows = "".join(
-                f"<tr><td><code>{_esc(wd.get('name', ''))}</code></td><td><code>{_esc(wd.get('class', ''))}</code></td></tr>"
-                for wd in hmi_widget_details
-            )
-            hmi_widgets_section = (
-                f'<h4 data-i18n="hw_widgets_label">Widgets</h4>'
-                f'<table class="data-table"><thead><tr>'
-                f'<th data-i18n="hw_col_widget">Widget</th>'
-                f'<th data-i18n="hw_col_class">Class</th>'
-                f'</tr></thead><tbody>{hmi_widget_rows}</tbody></table>'
-            )
+                td_cells.append(f"<td><code>{_esc(bounds_txt)}</code></td>")
+            rows_list.append("<tr>" + "".join(td_cells) + "</tr>")
+        hmi_widget_rows = "".join(rows_list)
+        hmi_widgets_section = (
+            f'<h4 data-i18n="hw_widgets_label">Widgets</h4>'
+            f'<table class="data-table"><thead><tr>{"".join(th_cells)}'
+            f'</tr></thead><tbody>{hmi_widget_rows}</tbody></table>'
+        )
     elif hmi_widgets:
         hmi_widgets_section = (
             f'<h4 data-i18n="hw_widgets_label">Widgets</h4>'
@@ -1085,6 +1086,7 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
       hw_widgets_label: 'Widgets',
       hw_col_widget: 'Widget',
       hw_col_class: 'Class',
+      hw_col_caption: 'Caption',
       hw_col_bounds: 'Bounds (L, T, W×H)',
       hw_btn_captions: 'Button Captions',
       hw_captions: 'Screen Captions',
@@ -1174,6 +1176,7 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
       hw_widgets_label: 'Widgets',
       hw_col_widget: 'Widget',
       hw_col_class: 'Clase',
+      hw_col_caption: 'Texto',
       hw_col_bounds: 'Coordenadas (I, S, A×Al)',
       hw_btn_captions: 'Textos de Botones',
       hw_captions: 'Textos de Pantalla',

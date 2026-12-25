@@ -40,16 +40,18 @@ def _collect_positioned_widgets(raw_details: list[Any]) -> list[dict[str, Any]]:
             and width > 0
             and height > 0
         ):
-            positioned.append(
-                {
-                    "name": str(wd.get("name") or "Widget"),
-                    "class": str(wd.get("class") or "Widget"),
-                    "left": float(left),
-                    "top": float(top),
-                    "width": float(width),
-                    "height": float(height),
-                }
-            )
+            item: dict[str, Any] = {
+                "name": str(wd.get("name") or "Widget"),
+                "class": str(wd.get("class") or "Widget"),
+                "left": float(left),
+                "top": float(top),
+                "width": float(width),
+                "height": float(height),
+            }
+            cap_raw = wd.get("caption")
+            if isinstance(cap_raw, str) and cap_raw.strip():
+                item["caption"] = cap_raw.strip()
+            positioned.append(item)
     return positioned
 
 
@@ -112,14 +114,20 @@ def _render_single_wireframe_svg(
     for w in positioned:
         name = w["name"]
         cls = w["class"]
+        caption = str(w.get("caption") or "").strip()
         x = w["left"] + pad
         y = w["top"] + header_h + pad
         bw = w["width"]
         bh = w["height"]
         cx = x + bw / 2.0
         cy = y + bh / 2.0
-        tip = f"{name} ({cls}) — {int(round(w['left']))},{int(round(w['top']))} {int(round(bw))}×{int(round(bh))}"
-        short_name = _truncate_label(name, bw)
+        coords_str = f"{int(round(w['left']))},{int(round(w['top']))} {int(round(bw))}×{int(round(bh))}"
+        if caption:
+            tip = f'"{caption}" — {name} ({cls}) — {coords_str}'
+        else:
+            tip = f"{name} ({cls}) — {coords_str}"
+        display_label = caption if caption else name
+        short_label = _truncate_label(display_label, bw)
 
         lines.append("<g>")
         lines.append(f"  <title>{_esc(tip)}</title>")
@@ -128,7 +136,7 @@ def _render_single_wireframe_svg(
                 f'  <rect class="oz-hmi-btn" x="{x:.1f}" y="{y:.1f}" width="{bw:.1f}" height="{bh:.1f}" rx="6"/>'
             )
             lines.append(
-                f'  <text class="oz-hmi-lbl" x="{cx:.1f}" y="{cy + 4:.1f}" text-anchor="middle">{_esc(short_name)}</text>'
+                f'  <text class="oz-hmi-lbl" x="{cx:.1f}" y="{cy + 4:.1f}" text-anchor="middle">{_esc(short_label)}</text>'
             )
         elif cls in ("Circle", "Ellipse"):
             rx = bw / 2.0
@@ -137,7 +145,7 @@ def _render_single_wireframe_svg(
                 f'  <ellipse class="oz-hmi-circle" cx="{cx:.1f}" cy="{cy:.1f}" rx="{rx:.1f}" ry="{ry:.1f}"/>'
             )
             lines.append(
-                f'  <text class="oz-hmi-lbl" x="{cx:.1f}" y="{cy + 4:.1f}" text-anchor="middle">{_esc(short_name)}</text>'
+                f'  <text class="oz-hmi-lbl" x="{cx:.1f}" y="{cy + 4:.1f}" text-anchor="middle">{_esc(short_label)}</text>'
             )
         elif cls in ("TextField", "IOField", "SymbolicIOField"):
             rect_cls = "oz-hmi-io" if cls in ("IOField", "SymbolicIOField") else "oz-hmi-text"
@@ -150,7 +158,7 @@ def _render_single_wireframe_svg(
                     f'  <text class="oz-hmi-cls" x="{x + 5:.1f}" y="{y + 11:.1f}">{badge}</text>'
                 )
             lines.append(
-                f'  <text class="oz-hmi-lbl" x="{cx:.1f}" y="{cy + 4:.1f}" text-anchor="middle">{_esc(short_name)}</text>'
+                f'  <text class="oz-hmi-lbl" x="{cx:.1f}" y="{cy + 4:.1f}" text-anchor="middle">{_esc(short_label)}</text>'
             )
         else:
             lines.append(
@@ -161,11 +169,11 @@ def _render_single_wireframe_svg(
                     f'  <text class="oz-hmi-cls" x="{cx:.1f}" y="{cy - 4:.1f}" text-anchor="middle">{_esc(_truncate_label(cls, bw))}</text>'
                 )
                 lines.append(
-                    f'  <text class="oz-hmi-lbl" x="{cx:.1f}" y="{cy + 10:.1f}" text-anchor="middle">{_esc(short_name)}</text>'
+                    f'  <text class="oz-hmi-lbl" x="{cx:.1f}" y="{cy + 10:.1f}" text-anchor="middle">{_esc(short_label)}</text>'
                 )
             else:
                 lines.append(
-                    f'  <text class="oz-hmi-lbl" x="{cx:.1f}" y="{cy + 4:.1f}" text-anchor="middle">{_esc(short_name)}</text>'
+                    f'  <text class="oz-hmi-lbl" x="{cx:.1f}" y="{cy + 4:.1f}" text-anchor="middle">{_esc(short_label)}</text>'
                 )
         lines.append("</g>")
 

@@ -1020,13 +1020,159 @@ _RT_VIEW_CLASS_MAP: dict[str, str] = {
     "VIEW_STDCTRLS": "Control",
 }
 _PE_SCREEN_HANDLE_PREFIX = b"\x05\x10\xcb\x00"
+_PE_WIDGET_HANDLE_PREFIX = b"\x0a\x10\xcb\x00"
+_PE_CAPTION_WIDGET_TAG = b"\x05\x20\x01\x00\x0a\x10\xcb\x00"
 _PE_PARENT_HANDLE_TAGS: tuple[bytes, ...] = (
     b"\x02\x20\xb0\x00\x05\x10\xcb\x00",
     b"\x27\x20\xcb\x00\x05\x10\xcb\x00",
 )
 
 
-def _parse_rt_widget_rec(rec: bytes, tname: str) -> dict[str, Any] | None:
+def _normalize_caption_text(raw: str) -> str:
+    cleaned = raw.replace("\x00", "").replace("\r\n", " ").replace("\r", " ").replace("\n", " ")
+    cleaned = re.sub(r"\s+", " ", cleaned).strip()
+    if not cleaned or not cleaned.isprintable():
+        return ""
+    return cleaned
+
+
+def _extract_rt_text_map(r_blobs: list[tuple[int, int, bytes]]) -> dict[int, str]:
+    """Resolve RtData.plf text_id -> caption via '\\x05Start' directory and 47-char GUID payload pages."""
+    if not r_blobs:
+        return {}
+
+    tid_to_langs: dict[int, list[tuple[int, bytes]]] = {}
+    dir_blob_indices: set[int] = set()
+
+    for bidx, (_, _, d) in enumerate(r_blobs):
+        if len(d) < 0x1B or d[0x10:0x16] != b"\x05Start" or d[0x16] != 0x1A:
+            continue
+        dir_blob_indices.add(bidx)
+        count = int.from_bytes(d[0x17:0x1B], "little")
+        pos = 0x1B
+        for _ in range(count):
+            if pos >= len(d):
+                break
+            klen = d[pos]
+            pos += 1 + klen
+            if pos + 8 > len(d):
+                break
+            text_id = int.from_bytes(d[pos : pos + 4], "little")
+            n_langs = int.from_bytes(d[pos + 4 : pos + 8], "little")
+            pos += 8
+            if n_langs > 64:
+                break
+            lang_entries: list[tuple[int, bytes]] = []
+            ok = True
+            for _ in range(n_langs):
+                if pos + 5 > len(d):
+                    ok = False
+                    break
+                lcid = int.from_bytes(d[pos : pos + 4], "little")
+                glen = d[pos + 4]
+                pos += 5
+                if pos + glen > len(d):
+                    ok = False
+                    break
+                guid_bytes = d[pos : pos + glen]
+                pos += glen
+                if glen == 0x2F:
+                    lang_entries.append((lcid, guid_bytes))
+            if not ok:
+                break
+            if lang_entries:
+                tid_to_langs[text_id] = lang_entries
+
+    if not tid_to_langs:
+        return {}
+
+    needed_guids: set[bytes] = {
+        guid_bytes for entries in tid_to_langs.values() for _, guid_bytes in entries
+    }
+    guid_to_text: dict[bytes, str] = {}
+
+    for bidx, (_, _, d) in enumerate(r_blobs):
+        if bidx in dir_blob_indices or len(d) < 55:
+            continue
+        for guid_bytes in needed_guids:
+            start = 0
+            while True:
+                gi = d.find(guid_bytes, start)
+                if gi < 0:
+                    break
+                len_off = gi + 47
+                if len_off + 4 <= len(d):
+                    byte_len = int.from_bytes(d[len_off : len_off + 4], "little")
+                    if 2 <= byte_len <= 4096 and (byte_len % 2 == 0) and len_off + 4 + byte_len <= len(d):
+                        try:
+                            decoded = d[len_off + 4 : len_off + 4 + byte_len].decode("utf-16-le")
+                        except UnicodeDecodeError:
+                            decoded = ""
+                        norm = _normalize_caption_text(decoded)
+                        if norm:
+                            guid_to_text[guid_bytes] = norm
+                start = gi + 47
+
+    out: dict[int, str] = {}
+    for text_id, entries in tid_to_langs.items():
+        preferred = ""
+        fallback = ""
+        for lcid, guid_bytes in entries:
+            txt = guid_to_text.get(guid_bytes, "")
+            if not txt:
+                continue
+            if lcid == 0x0409 and not preferred:
+                preferred = txt
+                break
+            if not fallback:
+                fallback = txt
+        chosen = preferred or fallback
+        if chosen:
+            out[text_id] = chosen
+    return out
+
+
+def _extract_rt_widget_caption(
+    rec: bytes,
+    tname: str,
+    after_name_off: int,
+    rt_text_map: dict[int, str] | None,
+) -> str:
+    if not rt_text_map or after_name_off >= len(rec):
+        return ""
+    body = rec[after_name_off:]
+    if tname == "VIEW_BUTTONS":
+        pos = 0
+        while True:
+            i = body.find(b"\x04\x00\x00\x00", pos)
+            if i < 0 or i + 16 > len(body):
+                break
+            if body[i + 8 : i + 12] == b"\x03\x00\x00\x00":
+                tid_off = int.from_bytes(body[i + 4 : i + 8], "little")
+                tid_on = int.from_bytes(body[i + 12 : i + 16], "little")
+                cap = rt_text_map.get(tid_off) or rt_text_map.get(tid_on) or ""
+                if cap:
+                    return cap
+            pos = i + 4
+    elif tname == "VIEW_OUT":
+        pos = 0
+        while True:
+            i = body.find(b"\xfa\xfd\xff\x0f", pos)
+            if i < 0 or i + 8 > len(body):
+                break
+            tid = int.from_bytes(body[i + 4 : i + 8], "little")
+            cap = rt_text_map.get(tid) or ""
+            if cap:
+                return cap
+            pos = i + 4
+    return ""
+
+
+def _parse_rt_widget_rec(
+    rec: bytes,
+    tname: str,
+    rt_text_map: dict[int, str] | None = None,
+) -> dict[str, Any] | None:
     """Parse a WinCC RT VIEW_* widget record: 03 00 <len:u16> <name_u16> ... <00..03> 50 <L,T,R,B>."""
     if len(rec) < 20 or rec[:2] != b"\x03\x00":
         return None
@@ -1039,7 +1185,8 @@ def _parse_rt_widget_rec(rec: bytes, tname: str) -> dict[str, Any] | None:
         return None
     if not name or not name.isprintable():
         return None
-    tail = rec[4 + slen * 2 : 4 + slen * 2 + 48]
+    after_name_off = 4 + slen * 2
+    tail = rec[after_name_off : after_name_off + 48]
     geom: dict[str, int] | None = None
     for marker in (b"\x00\x50", b"\x01\x50", b"\x02\x50", b"\x03\x50"):
         mi = tail.find(marker)
@@ -1056,7 +1203,11 @@ def _parse_rt_widget_rec(rec: bytes, tname: str) -> dict[str, Any] | None:
     if geom is None:
         return None
     cls_name = _RT_VIEW_CLASS_MAP.get(tname) or _infer_hmi_widget_class(name)
-    return {"name": name, "class": cls_name, **geom}
+    out: dict[str, Any] = {"name": name, "class": cls_name, **geom}
+    caption = _extract_rt_widget_caption(rec, tname, after_name_off, rt_text_map)
+    if caption:
+        out["caption"] = caption
+    return out
 
 
 def _extract_rt_screen_layouts_from_blobs(
@@ -1103,6 +1254,8 @@ def _extract_rt_screen_layouts_from_blobs(
 
     if "SCREEN" not in tables:
         return [], []
+
+    rt_text_map = _extract_rt_text_map(r_blobs)
 
     type_to_table: dict[int, tuple[str, list[bytes]]] = {
         tid: (tname, recs) for tname, (tid, recs) in tables.items()
@@ -1160,7 +1313,7 @@ def _extract_rt_screen_layouts_from_blobs(
                 continue
             tname, trecs = tbl_entry
             if tname.startswith("VIEW_") and ridx < len(trecs):
-                w = _parse_rt_widget_rec(trecs[ridx], tname)
+                w = _parse_rt_widget_rec(trecs[ridx], tname, rt_text_map=rt_text_map)
                 if w is not None:
                     children.append(w)
 
@@ -1233,10 +1386,71 @@ def _extract_pe_author_name(buf: bytes, needle_pos: int, cls_text: str) -> str |
     return None
 
 
-def _extract_pe_screen_layouts(plf: bytes) -> list[dict[str, Any]]:
+def _find_pe_widget_handle_before(buf: bytes, off: int, max_back: int = 400) -> bytes | None:
+    """Search backwards before a PEData widget record for its 8-byte '0a 10 cb 00 <oid:u32>' self-handle."""
+    start = max(0, off - max_back)
+    win = buf[start:off]
+    pos = len(win)
+    while True:
+        i = win.rfind(_PE_WIDGET_HANDLE_PREFIX, 0, pos)
+        if i < 0:
+            break
+        if i >= 2 and i + 12 <= len(win):
+            if win[i - 2 : i] == b"\x00\x00" and win[i + 8 : i + 12] == b"\x00\x00\x00\x00":
+                return win[i : i + 8]
+        pos = i
+    return None
+
+
+def _extract_pe_caption_by_widget_handle(plf: bytes) -> dict[bytes, str]:
+    """Map PEData 8-byte widget handle ('0a 10 cb 00 <oid:u32>') -> latest non-empty caption string."""
+    if not plf:
+        return {}
+    out: dict[bytes, str] = {}
+    marker = b"\x04\x00\x00\x00Text"
+    pos = 0
+    while True:
+        idx = plf.find(marker, pos)
+        if idx < 0:
+            break
+        tail_base = idx + len(marker) + 4
+        is_caption_rec = (
+            plf[tail_base : tail_base + 17] == b"\x0d\x00\x00\x00TextFieldText"
+            or plf[tail_base : tail_base + 19] == b"\x0f\x00\x00\x00FormattedText01"
+        )
+        if is_caption_rec:
+            caption = ""
+            for back in range(1, min(121, idx - 3)):
+                len_pos = idx - back - 4
+                if len_pos < 0:
+                    break
+                clen = int.from_bytes(plf[len_pos : len_pos + 4], "little")
+                if clen == back:
+                    raw = plf[len_pos + 4 : idx]
+                    try:
+                        caption = _normalize_caption_text(raw.decode("utf-8"))
+                    except UnicodeDecodeError:
+                        caption = ""
+                    break
+            if caption:
+                fwd = plf[idx + len(marker) : idx + len(marker) + 250]
+                ti = fwd.find(_PE_CAPTION_WIDGET_TAG)
+                if ti >= 0 and ti + 12 <= len(fwd):
+                    handle = fwd[ti + 4 : ti + 12]
+                    out[handle] = caption
+        pos = idx + len(marker)
+    return out
+
+
+def _extract_pe_screen_layouts(
+    plf: bytes,
+    caption_by_handle: dict[bytes, str] | None = None,
+) -> list[dict[str, Any]]:
     """Group positioned PEData.plf widgets by parent '05 10 cb 00 <screen_oid>' handle."""
     if not plf:
         return []
+    if caption_by_handle is None:
+        caption_by_handle = _extract_pe_caption_by_widget_handle(plf)
 
     scr_map: dict[bytes, str] = {}
     for cls_tok in (b"ScreenView", b"Overview", b"PopupScreen", b"Template"):
@@ -1304,20 +1518,18 @@ def _extract_pe_screen_layouts(plf: bytes) -> list[dict[str, Any]]:
                                 parent_h = fwd[ti + 4 : ti + 12]
                                 break
                         if parent_h and parent_h in scr_map:
-                            widget_hits.append(
-                                (
-                                    i,
-                                    parent_h,
-                                    {
-                                        "name": wname,
-                                        "class": cls_text,
-                                        "left": left,
-                                        "top": top,
-                                        "width": width,
-                                        "height": height,
-                                    },
-                                )
-                            )
+                            wentry: dict[str, Any] = {
+                                "name": wname,
+                                "class": cls_text,
+                                "left": left,
+                                "top": top,
+                                "width": width,
+                                "height": height,
+                            }
+                            whandle = _find_pe_widget_handle_before(plf, i, max_back=400)
+                            if whandle and whandle in caption_by_handle:
+                                wentry["caption"] = caption_by_handle[whandle]
+                            widget_hits.append((i, parent_h, wentry))
             pos = i + len(needle)
 
     widget_hits.sort(key=lambda item: item[0])
@@ -1594,7 +1806,36 @@ def extract_hmi_inventory(plf: bytes, rt_plf: bytes | None) -> dict[str, Any]:
     rt_screen_layouts: list[dict[str, Any]] = []
     if r_blobs:
         rt_screen_names, rt_screen_layouts = _extract_rt_screen_layouts_from_blobs(r_blobs)
-    screen_layouts = rt_screen_layouts if rt_screen_layouts else _extract_pe_screen_layouts(plf_all)
+    pe_screen_layouts = _extract_pe_screen_layouts(plf_all) if plf_all else []
+    if rt_screen_layouts:
+        screen_layouts = rt_screen_layouts
+        if pe_screen_layouts:
+            pe_cap_by_pair: dict[tuple[str, str], str] = {}
+            pe_caps_by_name: dict[str, set[str]] = {}
+            for lay in pe_screen_layouts:
+                sname = str(lay.get("name") or "")
+                for w in lay.get("widgets") or []:
+                    cap = str(w.get("caption") or "").strip()
+                    if not cap:
+                        continue
+                    wn = str(w.get("name") or "")
+                    pe_cap_by_pair[(sname, wn)] = cap
+                    pe_caps_by_name.setdefault(wn, set()).add(cap)
+            for lay in screen_layouts:
+                sname = str(lay.get("name") or "")
+                for w in lay.get("widgets") or []:
+                    if w.get("caption"):
+                        continue
+                    wn = str(w.get("name") or "")
+                    cap = pe_cap_by_pair.get((sname, wn), "")
+                    if not cap:
+                        cands = pe_caps_by_name.get(wn)
+                        if cands and len(cands) == 1:
+                            cap = next(iter(cands))
+                    if cap:
+                        w["caption"] = cap
+    else:
+        screen_layouts = pe_screen_layouts
 
     # Screens: PEData ScreenView! (preceding-name + variant-B after[32:]) + Screen_<N> + RT/layout names
     screen_set: set[str] = set(_extract_pe_hmi_objects(plf_all, b"ScreenView"))
@@ -1646,28 +1887,67 @@ def extract_hmi_inventory(plf: bytes, rt_plf: bytes | None) -> dict[str, Any]:
                 entry.update(geom)
                 widget_details_map[(rname, rcls)] = entry
 
-    # Tag optional "screen" on matching widget_details entries from screen_layouts.
+    # Tag optional "screen" and "caption" on matching widget_details entries from screen_layouts,
+    # and ensure positioned widgets discovered in screen_layouts are also present in widget_details.
     if screen_layouts:
         exact_screen_by_geom: dict[tuple[str, int, int, int, int], str] = {}
+        exact_cap_by_geom: dict[tuple[str, int, int, int, int], str] = {}
+        cap_by_screen_name: dict[tuple[str, str], str] = {}
+        caps_by_name: dict[str, set[str]] = {}
         name_to_screens: dict[str, set[str]] = {}
+        existing_w_names: set[str] = {wn for wn, _ in widget_details_map}
         for lay in screen_layouts:
             sname = str(lay.get("name") or "")
             for w in lay.get("widgets") or []:
                 wn = str(w.get("name") or "")
+                wcls = str(w.get("class") or "Widget")
+                if wn:
+                    widget_names.add(wn)
                 name_to_screens.setdefault(wn, set()).add(sname)
-                exact_screen_by_geom[
-                    (wn, int(w["left"]), int(w["top"]), int(w["width"]), int(w["height"]))
-                ] = sname
+                gkey = (wn, int(w["left"]), int(w["top"]), int(w["width"]), int(w["height"]))
+                exact_screen_by_geom[gkey] = sname
+                cap = str(w.get("caption") or "").strip()
+                if cap:
+                    exact_cap_by_geom[gkey] = cap
+                    cap_by_screen_name[(sname, wn)] = cap
+                    caps_by_name.setdefault(wn, set()).add(cap)
+                if wn and wn not in existing_w_names and (wn, wcls) not in widget_details_map:
+                    seeded: dict[str, Any] = {
+                        "name": wn,
+                        "class": wcls,
+                        "left": int(w["left"]),
+                        "top": int(w["top"]),
+                        "width": int(w["width"]),
+                        "height": int(w["height"]),
+                    }
+                    if sname:
+                        seeded["screen"] = sname
+                    if cap:
+                        seeded["caption"] = cap
+                    widget_details_map[(wn, wcls)] = seeded
+                    existing_w_names.add(wn)
         for wd in widget_details_map.values():
             wn = str(wd.get("name") or "")
+            gkey_wd: tuple[str, int, int, int, int] | None = None
             if "left" in wd and "top" in wd and "width" in wd and "height" in wd:
-                gkey = (wn, int(wd["left"]), int(wd["top"]), int(wd["width"]), int(wd["height"]))
-                if gkey in exact_screen_by_geom:
-                    wd["screen"] = exact_screen_by_geom[gkey]
-                    continue
-            owners = name_to_screens.get(wn)
-            if owners and len(owners) == 1:
-                wd["screen"] = next(iter(owners))
+                gkey_wd = (wn, int(wd["left"]), int(wd["top"]), int(wd["width"]), int(wd["height"]))
+                if gkey_wd in exact_screen_by_geom:
+                    wd["screen"] = exact_screen_by_geom[gkey_wd]
+            if "screen" not in wd:
+                owners = name_to_screens.get(wn)
+                if owners and len(owners) == 1:
+                    wd["screen"] = next(iter(owners))
+            cap_val = ""
+            if gkey_wd is not None and gkey_wd in exact_cap_by_geom:
+                cap_val = exact_cap_by_geom[gkey_wd]
+            elif "screen" in wd and (str(wd["screen"]), wn) in cap_by_screen_name:
+                cap_val = cap_by_screen_name[(str(wd["screen"]), wn)]
+            else:
+                cands = caps_by_name.get(wn)
+                if cands and len(cands) == 1:
+                    cap_val = next(iter(cands))
+            if cap_val:
+                wd["caption"] = cap_val
 
     widget_details = [
         widget_details_map[k]
@@ -1765,22 +2045,32 @@ def render_markdown_report(data: dict[str, Any]) -> str:
         widget_details = hmi.get("widget_details") or []
         if widget_details:
             has_geom = any("left" in wd and "top" in wd and "width" in wd and "height" in wd for wd in widget_details)
+            has_cap = any(bool(str(wd.get("caption") or "").strip()) for wd in widget_details)
             lines.append("- **Widgets:**")
             lines.append("")
+            hdr_cols = ["Widget", "Class"]
+            if has_cap:
+                hdr_cols.append("Caption")
             if has_geom:
-                lines.append("| Widget | Class | Bounds (L, T, W×H) |")
-                lines.append("| --- | --- | --- |")
-                for wd in widget_details:
+                hdr_cols.append("Bounds (L, T, W×H)")
+            lines.append("| " + " | ".join(hdr_cols) + " |")
+            lines.append("| " + " | ".join("---" for _ in hdr_cols) + " |")
+            for wd in widget_details:
+                row_cols = [f"`{wd['name']}`", f"`{wd['class']}`"]
+                if has_cap:
+                    cap_val = str(wd.get("caption") or "").strip()
+                    if cap_val:
+                        safe_cap = cap_val.replace("|", "\\|")
+                        row_cols.append(f"`{safe_cap}`")
+                    else:
+                        row_cols.append("—")
+                if has_geom:
                     if "left" in wd and "top" in wd and "width" in wd and "height" in wd:
                         bstr = f"{wd['left']}, {wd['top']}, {wd['width']}×{wd['height']}"
                     else:
                         bstr = "—"
-                    lines.append(f"| `{wd['name']}` | `{wd['class']}` | `{bstr}` |")
-            else:
-                lines.append("| Widget | Class |")
-                lines.append("| --- | --- |")
-                for wd in widget_details:
-                    lines.append(f"| `{wd['name']}` | `{wd['class']}` |")
+                    row_cols.append(f"`{bstr}`")
+                lines.append("| " + " | ".join(row_cols) + " |")
             extra_widgets = [w for w in (hmi.get("widgets") or []) if w not in {wd["name"] for wd in widget_details}]
             if extra_widgets:
                 lines.append("")
