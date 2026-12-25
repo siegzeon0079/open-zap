@@ -160,17 +160,47 @@ def _load_from_zipfile(zf: zipfile.ZipFile, source_label: str, default_name: str
         if loaded_list:
             return loaded_list
 
-    raise FileNotFoundError(f"No System/PEData.plf (or nested .zap* archives) found inside: {source_label}")
+    # Check for standalone HMI runtime backup (RtData.plf without PEData.plf)
+    rt_files = [n for n in names if n.endswith("RtData.plf")]
+    if rt_files:
+        ap_files = [n for n in names if re.search(r"\.ap\d+(?:_\d+)?$", n, re.I)]
+        return [
+            {
+                "source": source_label,
+                "out_slug": safe_filename(default_name),
+                "project_name": Path(ap_files[0]).stem if ap_files else default_name,
+                "ap_file": Path(ap_files[0]).name if ap_files else None,
+                "ap_xml": zf.read(ap_files[0]) if ap_files else None,
+                "plf": b"",
+                "rt_plf": zf.read(rt_files[0]),
+                "is_hmi_only": True,
+            }
+        ]
+
+    raise FileNotFoundError(f"No System/PEData.plf, RtData.plf, or nested .zap* archives found inside: {source_label}")
 
 
 def load_project_inputs(input_path: Path) -> list[dict[str, Any]]:
-    """Load one or more TIA Portal projects from a .zap*, .zip (including nested bundles), folder, or PEData.plf."""
+    """Load one or more TIA Portal projects from a .zap*, .zip (including nested bundles), folder, PEData.plf, or RtData.plf."""
     if input_path.is_dir():
         plf_candidates = list(input_path.rglob("PEData.plf"))
-        if not plf_candidates:
-            raise FileNotFoundError(f"No PEData.plf found inside directory: {input_path}")
         ap_candidates = [p for p in input_path.rglob("*.ap*") if re.search(r"\.ap\d+(?:_\d+)?$", p.name, re.I)]
         rt_candidates = list(input_path.rglob("RtData.plf"))
+        if not plf_candidates:
+            if rt_candidates:
+                return [
+                    {
+                        "source": str(input_path),
+                        "out_slug": safe_filename(input_path.stem),
+                        "project_name": ap_candidates[0].stem if ap_candidates else input_path.stem,
+                        "ap_file": ap_candidates[0].name if ap_candidates else None,
+                        "ap_xml": ap_candidates[0].read_bytes() if ap_candidates else None,
+                        "plf": b"",
+                        "rt_plf": rt_candidates[0].read_bytes(),
+                        "is_hmi_only": True,
+                    }
+                ]
+            raise FileNotFoundError(f"No PEData.plf or RtData.plf found inside directory: {input_path}")
         return [
             {
                 "source": str(input_path),
@@ -194,6 +224,21 @@ def load_project_inputs(input_path: Path) -> list[dict[str, Any]]:
                 "ap_xml": None,
                 "plf": input_path.read_bytes(),
                 "rt_plf": None,
+            }
+        ]
+
+    if input_path.name.lower() == "rtdata.plf":
+        proj_name = input_path.parent.parent.name or "RtData"
+        return [
+            {
+                "source": str(input_path),
+                "out_slug": safe_filename(proj_name),
+                "project_name": proj_name,
+                "ap_file": None,
+                "ap_xml": None,
+                "plf": b"",
+                "rt_plf": input_path.read_bytes(),
+                "is_hmi_only": True,
             }
         ]
 
@@ -516,6 +561,7 @@ def parse_flgnets(
 
             parts_by_uid: dict[str, dict[str, Any]] = {}
             orefs_by_uid: dict[str, dict[str, Any]] = {}
+            open_oref_uids: set[str] = set()
 
             for el in root.iter():
                 tag = _local_tag(el.tag)
@@ -664,6 +710,8 @@ def parse_flgnets(
                             "scope": res.get("scope", "") if res else "",
                             "kind": res.get("kind", "") if res else "",
                         }
+                    elif uid:
+                        open_oref_uids.add(uid)
 
             # Parse <Wire> topology graph
             wires: list[dict[str, Any]] = []
@@ -699,15 +747,28 @@ def parse_flgnets(
                     elif st == "OCon" and sub.attrib.get("UId"):
                         o_uid = sub.attrib["UId"]
                         oinfo = orefs_by_uid.get(o_uid)
-                        entry = {
-                            "kind": "OCon",
-                            "uid": o_uid,
-                            "symbol": oinfo["symbol"] if oinfo else f"Ref#{o_uid}",
-                            "data_type": oinfo["data_type"] if oinfo else "",
-                            "is_literal": oinfo["is_literal"] if oinfo else False,
-                        }
-                        connections.append(entry)
-                        if oinfo:
+                        if oinfo is not None:
+                            entry = {
+                                "kind": "OCon",
+                                "uid": o_uid,
+                                "symbol": oinfo["symbol"],
+                                "data_type": oinfo["data_type"],
+                                "is_literal": oinfo["is_literal"],
+                            }
+                            connections.append(entry)
+                            ocon_items.append(entry)
+                        elif o_uid in open_oref_uids:
+                            connections.append({"kind": "OpenCon", "uid": o_uid})
+                        else:
+                            total_refs += 1
+                            entry = {
+                                "kind": "OCon",
+                                "uid": o_uid,
+                                "symbol": f"Ref#{o_uid}",
+                                "data_type": "",
+                                "is_literal": False,
+                            }
+                            connections.append(entry)
                             ocon_items.append(entry)
                     elif st == "PCon" and sub.attrib.get("UId"):
                         p_uid = sub.attrib["UId"]
@@ -1024,25 +1085,31 @@ def process_loaded_project(
     from .sysmac_migration import write_sysmac_migration
 
     plf: bytes = loaded["plf"]
-    blobs, n_chunks = reconstruct_plf_blobs(plf)
+    rt_plf: bytes | None = loaded.get("rt_plf")
+    is_hmi_only = bool(loaded.get("is_hmi_only")) or (not plf and rt_plf is not None)
+    blobs, n_chunks = reconstruct_plf_blobs(plf) if plf else ([], 0)
 
-    sources: list[tuple[str, bytes]] = [("RAW", plf)] + [(f"BLOB@{hex(s)}", d) for s, _, d in blobs]
+    sources: list[tuple[str, bytes]] = ([("RAW", plf)] if plf else []) + [(f"BLOB@{hex(s)}", d) for s, _, d in blobs]
     all_bytes = plf + b"".join(d for _, _, d in blobs)
 
     metadata = parse_ap_metadata(loaded["ap_file"], loaded["ap_xml"])
-    by_rid, ident_count = parse_ident_xml_parts(sources)
-    if ident_count == 0:
+    if is_hmi_only:
+        metadata["hmi_only"] = True
+        if metadata.get("tia_version") is None:
+            metadata["tia_version"] = "unknown (HMI runtime backup)"
+    by_rid, ident_count = parse_ident_xml_parts(sources) if sources else ({}, 0)
+    if ident_count == 0 and sources:
         for rid_k, entries in parse_v13_binary_idents(sources).items():
             by_rid.setdefault(rid_k, []).extend(entries)
-    networks, resolved_refs, total_refs = parse_flgnets(sources, by_rid)
-    scl_blocks = parse_scl_sources(sources)
-    graph_sequences = extract_graph_sequences_from_sources(
-        sources, by_rid=by_rid, networks=networks
+    networks, resolved_refs, total_refs = parse_flgnets(sources, by_rid) if sources else ([], 0, 0)
+    scl_blocks = parse_scl_sources(sources) if sources else []
+    graph_sequences = (
+        extract_graph_sequences_from_sources(sources, by_rid=by_rid, networks=networks) if sources else []
     )
-    hardware_mlfbs = extract_hardware_mlfbs(all_bytes)
-    tech_objects = extract_technology_objects(all_bytes)
-    tag_addresses = extract_watch_table_addresses(sources)
-    hmi_inventory = extract_hmi_inventory(plf, loaded["rt_plf"])
+    hardware_mlfbs = extract_hardware_mlfbs(all_bytes) if all_bytes else []
+    tech_objects = extract_technology_objects(all_bytes) if all_bytes else {"types": [], "instances": []}
+    tag_addresses = extract_watch_table_addresses(sources) if sources else []
+    hmi_inventory = extract_hmi_inventory(plf, rt_plf)
 
     res_pct = (100.0 * resolved_refs / total_refs) if total_refs else 100.0
     json_networks = [{k: v for k, v in nw.items() if k != "raw_xml"} for nw in networks]

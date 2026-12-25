@@ -8,4 +8,5 @@
 
 ## Wave 2 — TIA V13 SP1 Fidelity & Release Polish (`Z6.8.1 -> Z6.8.2`)
 - [x] **Z6.8.1** — Resolve TIA V13 SP1 `PEData.plf` binary Ident records in `src/open_zap/extractor.py` so `<LRef>` and `<CRef CallType="GlobalCall">` calls resolve to canonical block/instance names instead of `Block#<ref_id>`, plus clean-room unit tests.
+- [x] **Z6.8.1c** — Support standalone `RtData.plf` HMI runtime backups in `src/open_zap/extractor.py` (`_load_from_zipfile()`, `load_project_inputs()`, `process_loaded_project()`) and fix `<ORef/>` / dangling `<OCon>` `Ref#` accounting in `parse_flgnets()`.
 - [ ] **Z6.8.2** — Bilingual docs sync, release verification, and `v0.6.4` cut.

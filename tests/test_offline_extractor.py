@@ -348,3 +348,79 @@ def test_v13_sp1_binary_ident_block_call_resolution() -> None:
     assert els["30"]["instance"] == "PID_Loop_DB"
     # Genuine unknown RefId still falls back honestly to Block#999
     assert els["40"]["name"] == "Block#999"
+
+
+def test_standalone_rtdata_hmi_backup_zip(tmp_path: Path) -> None:
+    """Standalone RtData.plf-only .zip loads cleanly as HMI-only without raising FileNotFoundError."""
+    from open_zap.extractor import load_project_inputs
+    from open_zap.html_dossier import render_html_dossier
+
+    rt_bytes = b"HDR\x00Screen_1\x00Button_1\x00IO field_2\x00END"
+    zip_path = tmp_path / "hmi_runtime_backup.zip"
+    with zipfile.ZipFile(zip_path, "w") as zf:
+        zf.writestr("RtData.idx", b"\x00\x01\x02")
+        zf.writestr("RtData.plf", rt_bytes)
+
+    loaded_list = load_project_inputs(zip_path)
+    assert len(loaded_list) == 1
+    loaded = loaded_list[0]
+    assert loaded["is_hmi_only"] is True
+    assert loaded["plf"] == b""
+    assert loaded["rt_plf"] == rt_bytes
+
+    proj = process_loaded_project(loaded, None)
+    assert proj["metadata"]["hmi_only"] is True
+    assert proj["metadata"]["tia_version"] == "unknown (HMI runtime backup)"
+    assert proj["networks"] == []
+    assert proj["hmi_inventory"]["has_hmi_runtime_file"] is True
+    assert "Screen_1" in proj["hmi_inventory"]["screens"]
+    assert "Button_1" in proj["hmi_inventory"]["widgets"]
+    assert "IO field_2" in proj["hmi_inventory"]["widgets"]
+
+    dossier = render_html_dossier(proj, theme="light", lang="en")
+    assert "hmi_runtime_backup" in dossier
+    assert "<html" in dossier.lower()
+
+
+def test_open_oref_vs_dangling_ocon_ref_accounting() -> None:
+    """Empty <ORef UId='...'/> becomes OpenCon (no fake Ref#), while dangling <OCon> counts as unresolved."""
+    ident_page = b"""
+<IdentXmlPart>
+  <GlobalAccess>
+    <ID RID="1" N="Start_PB" S="Global"><CS><C NID="1" UID="10"/></CS></ID>
+    <TD T="Elementary:BOOL"/>
+  </GlobalAccess>
+</IdentXmlPart>
+"""
+    flg_page = b"""
+<FlgNet Lang="LAD_CLASSIC">
+  <Parts>
+    <Part UId="20" Name="Contact"/>
+    <ORef UId="10" RefId="1"/>
+    <ORef UId="26"/>
+  </Parts>
+  <Wires>
+    <Wire UId="30"><Powerrail/><PCon UId="20" PinName="in"/></Wire>
+    <Wire UId="31"><OCon UId="10"/><PCon UId="20" PinName="operand"/></Wire>
+    <Wire UId="32"><OCon UId="26"/><PCon UId="20" PinName="opt_pin"/></Wire>
+    <Wire UId="33"><OCon UId="99"/><PCon UId="20" PinName="dangling_pin"/></Wire>
+  </Wires>
+</FlgNet>
+"""
+    sources = [("RAW", ident_page + flg_page)]
+    by_rid, _ = parse_ident_xml_parts(sources)
+    networks, resolved, total = parse_flgnets(sources, by_rid)
+
+    assert len(networks) == 1
+    nw = networks[0]
+    wires_by_uid = {w["uid"]: w for w in nw["wires"]}
+
+    # UId 10 resolved normally
+    assert any(c.get("symbol") == "Start_PB" for c in wires_by_uid["31"]["connections"])
+    # Empty <ORef UId="26"/> becomes OpenCon with NO fake Ref#26 token
+    assert any(c.get("kind") == "OpenCon" and c.get("uid") == "26" for c in wires_by_uid["32"]["connections"])
+    assert "Ref#26" not in str(wires_by_uid["32"])
+    # Genuinely dangling <OCon UId="99"/> keeps honest Ref#99 and increments total_refs
+    assert any(c.get("symbol") == "Ref#99" for c in wires_by_uid["33"]["connections"])
+    assert resolved == 1
+    assert total == 2

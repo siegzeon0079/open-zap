@@ -8,9 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Standalone `RtData.plf` HMI Runtime Backup Support (`Z6.8.1c`):** Extended `_load_from_zipfile()`, `load_project_inputs()`, and `process_loaded_project()` in `extractor.py` to load HMI-only backups containing `RtData.plf` without `PEData.plf` (`hmi_only=True`, `tia_version="unknown (HMI runtime backup)"`), extracting `hmi_inventory` and generating reports / HTML dossiers cleanly with 0 PLC networks.
 - **Bilingual Clean-Room Trademark Disclaimer Footer & Iframe Dedup (`Z6.7.9`):** Added a compact bilingual EN/ES `<footer>` covering Siemens AG, OMRON Corporation / Sysmac Studio, and PLCopen trademarks to both `scripts/build_pages.py` and `open_zap.html_dossier`, with `.in-iframe footer { display: none; }` and a `window.self !== window.top` boot guard so the inner dossier footer is hidden inside the Pages iframe.
 
 ### Fixed
+- **Empty `<ORef/>` & Dangling `<OCon>` `Ref#` Accounting (`Z6.8.1c`):** In `parse_flgnets()` (`extractor.py`), treated unconnected `<ORef UId="..."/>` placeholders (no `RefId`) as `OpenCon` instead of emitting fake `Ref#<uid>` tokens, and incremented `total_refs` for genuinely dangling `<OCon>` references without a matching `<ORef>` so `resolution_pct` is never masked behind a false `100.0%`.
 - **TIA V13 SP1 `PEData.plf` Block Call Resolution (`Z6.8.1`):** Added a clean-room fallback binary Ident record parser (`parse_v13_binary_idents()`) in `extractor.py` (invoked when `<IdentXmlPart>` XML is absent) and direct child `<ORef>` resolution on `<LRef>` and `<CRef CallType="GlobalCall">`, resolving TIA V13 SP1 instruction, user FB, and instance DB call names while preserving honest `Block#<ref_id>` fallbacks for genuinely unnamed references.
 - **IEC Timer/Counter Row-0 Pin Alignment (`Z6.7.8`):** Pinned primary power-flow pins (`IN`/`CU`/`CD`/`CLK`/`S`/`S1` and `Q`/`QU`/`QD`/`OUT`) to row 0 above `PT`/`PV`/`ET`/`CV` in `svg_renderer.py` (`_split_block_pins()` / `_render_rung_svg()`) for straight horizontal power flow.
 - **Comparator `pre`/`out` Row-0 Alignment (`Z6.7.7`):** Omitted synthetic `EN`/`ENO` and pinned `pre` / `out` to row 0 in `svg_renderer.py` (`_split_block_pins()` / `_render_rung_svg()`) so LAD comparators pass power straight across row 0 above `in1`/`in2`.
