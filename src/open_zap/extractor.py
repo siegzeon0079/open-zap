@@ -2006,6 +2006,341 @@ def extract_hmi_inventory(plf: bytes, rt_plf: bytes | None) -> dict[str, Any]:
 
 
 # ---------------------------------------------------------------------------
+# TIA Portal DB Inventory & <Root> Interface Start Values
+# ---------------------------------------------------------------------------
+
+_TIA_RID_TYPES: dict[str, str] = {
+    "0x02000001": "Bool",
+    "0x02000002": "Byte",
+    "0x02000003": "Char",
+    "0x02000004": "Word",
+    "0x02000005": "Int",
+    "0x02000006": "DWord",
+    "0x02000007": "DInt",
+    "0x02000008": "Real",
+    "0x02000009": "S5Time",
+    "0x0200000a": "Date",
+    "0x0200000b": "Time",
+    "0x0200000c": "TOD",
+    "0x0200000d": "DT",
+    "0x0200000e": "String",
+    "0x02000030": "LReal",
+    "0x02000031": "SInt",
+    "0x02000032": "USInt",
+    "0x02000033": "WChar",
+    "0x02000034": "UInt",
+    "0x02000035": "UDInt",
+    "0x02000036": "LInt",
+    "0x02000037": "ULInt",
+    "0x02000038": "LWord",
+    "0x02000039": "LTime",
+    "0x0200003e": "WString",
+    "0x0200003f": "LTime",
+}
+
+_SECTION_NAMES = frozenset({"Input", "Output", "InOut", "Static", "Temp", "Constant"})
+_ARRAY_SEG_RE = re.compile(r"^([^[\]]+)(\[[^\]]+\])$")
+
+
+def _format_bit_offset(raw: str | None) -> str:
+    if raw is None or not str(raw).strip():
+        return ""
+    try:
+        bits = int(str(raw).strip(), 10)
+    except ValueError:
+        return ""
+    if bits < 0:
+        return ""
+    return f"{bits // 8}.{bits % 8}"
+
+
+def _resolve_tia_member_type(node: ET.Element) -> str:
+    explicit = (node.attrib.get("Type") or "").strip()
+    rid = (node.attrib.get("RID") or "").strip()
+    if explicit and explicit != "Section":
+        return explicit
+    if rid:
+        mapped = _TIA_RID_TYPES.get(rid.lower())
+        if mapped:
+            return mapped
+        return rid
+    return explicit if explicit != "Section" else ""
+
+
+def _clean_db_parent_type(raw_t: str) -> str:
+    raw_t = (raw_t or "").strip()
+    if not raw_t:
+        return ""
+    parts = raw_t.split(":")
+    if len(parts) >= 3:
+        return parts[-1].strip()
+    return raw_t
+
+
+def extract_db_inventory(sources: list[tuple[str, bytes]]) -> list[dict[str, Any]]:
+    """Parse <AufDBBlock> and <DepDBBlock> records from <IdentXmlPart> documents."""
+    pat = re.compile(rb"<IdentXmlPart\b.*?</IdentXmlPart>", re.S)
+    by_name: dict[str, dict[str, Any]] = {}
+
+    for _src_name, buf in sources:
+        for m in pat.finditer(buf):
+            try:
+                root = ET.fromstring(m.group(0))
+            except Exception:
+                continue
+            for child in root:
+                tag = _local_tag(child.tag)
+                if tag not in ("AufDBBlock", "DepDBBlock"):
+                    continue
+                id_el = child.find("{*}ID")
+                if id_el is None:
+                    continue
+                name = (id_el.attrib.get("N") or "").strip()
+                if not name:
+                    continue
+                is_inst = False
+                parent_type = ""
+                td_el = child.find(".//{*}TD")
+                if td_el is not None:
+                    t_attr = (td_el.attrib.get("T") or "").strip()
+                    if "Block_FB" in t_attr or "Multi_FB" in t_attr:
+                        is_inst = True
+                        parent_type = _clean_db_parent_type(t_attr)
+                ref_keys: set[tuple[str, str]] = set()
+                for c_el in child.findall(".//{*}C"):
+                    if c_el.attrib.get("AK") == "InstanceDB":
+                        is_inst = True
+                    nid = c_el.attrib.get("NID") or ""
+                    uid = c_el.attrib.get("UID") or ""
+                    if nid or uid:
+                        ref_keys.add((nid, uid))
+                entry = by_name.get(name)
+                if entry is None:
+                    by_name[name] = {
+                        "name": name,
+                        "kind": "instance" if is_inst else "shared",
+                        "parent_type": parent_type,
+                        "ref_keys": ref_keys,
+                    }
+                else:
+                    if is_inst:
+                        entry["kind"] = "instance"
+                    if parent_type and not entry["parent_type"]:
+                        entry["parent_type"] = parent_type
+                    entry["ref_keys"].update(ref_keys)
+
+    result: list[dict[str, Any]] = []
+    for name in sorted(by_name, key=lambda s: s.lower()):
+        e = by_name[name]
+        result.append(
+            {
+                "name": e["name"],
+                "kind": e["kind"],
+                "parent_type": e["parent_type"],
+                "refs": len(e["ref_keys"]),
+            }
+        )
+    return result
+
+
+def extract_interface_start_values(sources: list[tuple[str, bytes]]) -> list[dict[str, Any]]:
+    """
+    Parse TIA Portal internal <Root> interface XML fragments and join <Values><V p="..." v="..."/></Values>
+    start values onto matching <Member> declarations (including nested structs and array indices).
+    Returns deduplicated rows sorted with non-empty start values first.
+    """
+    root_re = re.compile(rb"<Root\b.*?</Root>", re.S)
+    seen: set[tuple[str, str, str, str, str]] = set()
+    rows: list[dict[str, Any]] = []
+
+    def _emit(row: dict[str, Any]) -> None:
+        key = (
+            row["section"],
+            row["member_path"],
+            row["data_type"],
+            row["offset"],
+            row["start_value"],
+        )
+        if key in seen:
+            return
+        seen.add(key)
+        rows.append(row)
+
+    for _src_name, buf in sources:
+        for m in root_re.finditer(buf):
+            try:
+                el = ET.fromstring(m.group(0))
+            except Exception:
+                continue
+
+            # Map id_path -> member info for this <Root>
+            members_by_id: dict[str, dict[str, str]] = {}
+            id_to_name: dict[str, str] = {}
+            leaf_id_paths: list[str] = []
+
+            def _walk(
+                parent: ET.Element,
+                section: str,
+                name_parts: list[str],
+                id_parts: list[str],
+                rem_inherited: str,
+                acc_inherited: str,
+            ) -> None:
+                # Collect direct <Offsets><o .../></Offsets> for fallback bit offsets
+                child_members = [c for c in parent if _local_tag(c.tag) == "Member"]
+                offset_list: list[str] = []
+                for c in parent:
+                    if _local_tag(c.tag) == "Offsets":
+                        for o_el in c:
+                            if _local_tag(o_el.tag) == "o":
+                                offset_list.append(o_el.attrib.get("o") or "")
+                        break
+
+                for idx, mem in enumerate(child_members):
+                    mname = (mem.attrib.get("Name") or "").strip()
+                    mid = (mem.attrib.get("ID") or "").strip()
+                    rem = (mem.attrib.get("Remanence") or rem_inherited).strip()
+                    acc = (mem.attrib.get("Accessibility") or acc_inherited).strip()
+
+                    if not name_parts and mname in _SECTION_NAMES:
+                        _walk(mem, mname, [], [], rem, acc)
+                        continue
+
+                    next_names = name_parts + ([mname] if mname else [])
+                    next_ids = id_parts + ([mid] if mid else [])
+                    id_path = ":".join(next_ids)
+                    member_path = ".".join(next_names)
+                    dtype = _resolve_tia_member_type(mem)
+                    raw_off = mem.attrib.get("StdO")
+                    if raw_off is None and idx < len(offset_list) and offset_list[idx]:
+                        raw_off = offset_list[idx]
+                    off_str = _format_bit_offset(raw_off)
+
+                    if mid:
+                        id_to_name[mid] = mname
+                    if id_path:
+                        members_by_id[id_path] = {
+                            "section": section,
+                            "member_path": member_path,
+                            "name": mname or member_path,
+                            "data_type": dtype,
+                            "offset": off_str,
+                            "remanence": rem,
+                            "accessibility": acc,
+                        }
+
+                    sub_members = [c for c in mem if _local_tag(c.tag) == "Member"]
+                    if sub_members:
+                        _walk(mem, section, next_names, next_ids, rem, acc)
+                    elif id_path and member_path:
+                        leaf_id_paths.append(id_path)
+
+            _walk(el, "", [], [], "", "")
+
+            # Parse <Values><V p="..." v="..."/></Values>
+            matched_ids: set[str] = set()
+            for v_el in el.iter():
+                if _local_tag(v_el.tag) != "V":
+                    continue
+                v_path = (v_el.attrib.get("p") or "").strip()
+                v_val = v_el.attrib.get("v")
+                if not v_path or v_val is None:
+                    continue
+
+                if v_path in members_by_id:
+                    info = members_by_id[v_path]
+                    matched_ids.add(v_path)
+                    _emit(
+                        {
+                            "section": info["section"],
+                            "member_path": info["member_path"],
+                            "name": info["name"],
+                            "data_type": info["data_type"],
+                            "offset": info["offset"],
+                            "remanence": info["remanence"],
+                            "accessibility": info["accessibility"],
+                            "start_value": str(v_val),
+                        }
+                    )
+                    continue
+
+                # Handle array-element paths like "59[1]:59:51"
+                segs = v_path.split(":")
+                base_segs: list[str] = []
+                display_parts: list[str] = []
+                has_array = False
+                for seg in segs:
+                    am = _ARRAY_SEG_RE.match(seg)
+                    if am:
+                        has_array = True
+                        base_id = am.group(1)
+                        arr_idx = am.group(2)
+                        base_segs.append(base_id)
+                        display_parts.append(f"{id_to_name.get(base_id, base_id)}{arr_idx}")
+                    else:
+                        base_segs.append(seg)
+                        display_parts.append(id_to_name.get(seg, seg))
+
+                base_key = ":".join(base_segs)
+                info = members_by_id.get(base_key)
+                if info is not None:
+                    matched_ids.add(base_key)
+                    disp_path = ".".join(display_parts) if has_array else info["member_path"]
+                    _emit(
+                        {
+                            "section": info["section"],
+                            "member_path": disp_path,
+                            "name": info["name"],
+                            "data_type": info["data_type"],
+                            "offset": info["offset"],
+                            "remanence": info["remanence"],
+                            "accessibility": info["accessibility"],
+                            "start_value": str(v_val),
+                        }
+                    )
+                elif has_array:
+                    _emit(
+                        {
+                            "section": "",
+                            "member_path": ".".join(display_parts),
+                            "name": display_parts[-1] if display_parts else v_path,
+                            "data_type": "",
+                            "offset": "",
+                            "remanence": "",
+                            "accessibility": "",
+                            "start_value": str(v_val),
+                        }
+                    )
+
+            # Include leaf members without explicit start values as metadata rows
+            for lid in leaf_id_paths:
+                if lid in matched_ids:
+                    continue
+                info = members_by_id[lid]
+                _emit(
+                    {
+                        "section": info["section"],
+                        "member_path": info["member_path"],
+                        "name": info["name"],
+                        "data_type": info["data_type"],
+                        "offset": info["offset"],
+                        "remanence": info["remanence"],
+                        "accessibility": info["accessibility"],
+                        "start_value": "",
+                    }
+                )
+
+    rows.sort(
+        key=lambda r: (
+            0 if r["start_value"] else 1,
+            r["section"].lower(),
+            r["member_path"].lower(),
+        )
+    )
+    return rows
+
+
+# ---------------------------------------------------------------------------
 # Report Rendering & Processing
 # ---------------------------------------------------------------------------
 
@@ -2132,6 +2467,35 @@ def render_markdown_report(data: dict[str, Any]) -> str:
             lines.append(f"| `{t['name']}` | `{t['address']}` |")
         lines.append("")
 
+    db_inv = data.get("db_inventory") or []
+    db_vals = data.get("db_start_values") or []
+    if db_inv or db_vals:
+        lines.append("## Data Blocks & Start Values")
+        lines.append("> Note: Online snapshots and actual values are not stored offline in `PEData.plf`.")
+        lines.append("")
+        if db_inv:
+            lines.append("### DB Inventory")
+            lines.append("| Block | Kind | Parent | Refs |")
+            lines.append("| --- | --- | --- | ---: |")
+            for db in db_inv:
+                parent = f"`{db['parent_type']}`" if db.get("parent_type") else "—"
+                lines.append(f"| `{db['name']}` | `{db['kind']}` | {parent} | {db.get('refs', 0)} |")
+            lines.append("")
+        if db_vals:
+            val_rows = [r for r in db_vals if r.get("start_value")]
+            if val_rows:
+                lines.append(f"### Interface Start Values ({len(val_rows)} with start values, {len(db_vals)} total members)")
+                lines.append("| Section | Member | Type | Offset | Remanence | Start Value |")
+                lines.append("| --- | --- | --- | --- | --- | --- |")
+                for r in val_rows[:200]:
+                    sec = f"`{r['section']}`" if r.get("section") else "—"
+                    typ = f"`{r['data_type']}`" if r.get("data_type") else "—"
+                    off = f"`{r['offset']}`" if r.get("offset") else "—"
+                    rem = f"`{r['remanence']}`" if r.get("remanence") else "—"
+                    sval = str(r["start_value"]).replace("|", "\\|")
+                    lines.append(f"| {sec} | `{r['member_path']}` | {typ} | {off} | {rem} | `{sval}` |")
+                lines.append("")
+
     if data.get("scl_blocks"):
         lines.append("## SCL Blocks")
         for blk in data["scl_blocks"]:
@@ -2215,6 +2579,8 @@ def process_loaded_project(
     hardware_mlfbs = extract_hardware_mlfbs(all_bytes) if all_bytes else []
     tech_objects = extract_technology_objects(all_bytes) if all_bytes else {"types": [], "instances": []}
     tag_addresses = extract_watch_table_addresses(sources) if sources else []
+    db_inventory = extract_db_inventory(sources) if sources else []
+    db_start_values = extract_interface_start_values(sources) if sources else []
     hmi_inventory = extract_hmi_inventory(plf, rt_plf)
 
     res_pct = (100.0 * resolved_refs / total_refs) if total_refs else 100.0
@@ -2243,6 +2609,8 @@ def process_loaded_project(
         "technology_objects": tech_objects,
         "hmi_inventory": hmi_inventory,
         "tag_addresses": tag_addresses,
+        "db_inventory": db_inventory,
+        "db_start_values": db_start_values,
         "networks": json_networks,
         "scl_blocks": scl_blocks,
         "graph_blocks": [g.to_dict() for g in graph_sequences],

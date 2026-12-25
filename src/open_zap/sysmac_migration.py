@@ -1263,13 +1263,32 @@ def generate_sysmac_migration(project: dict[str, Any]) -> dict[str, str]:
         chk.append("- *(No manual TODO items flagged)*")
     chk.append("")
 
-    return {
+    artifacts: dict[str, str] = {
         "sysmac_program.st": sysmac_st,
         "local_variables.csv": local_csv,
         "global_variables.csv": global_csv,
         "sysmac_ladder_guide.md": "\n".join(ld_guide_lines).rstrip() + "\n",
         "migration_checklist.md": "\n".join(chk),
     }
+
+    db_start_values = project.get("db_start_values") or []
+    if db_start_values:
+        db_buf = io.StringIO()
+        dwriter = csv.writer(db_buf, lineterminator="\n")
+        dwriter.writerow(["Section", "Member", "Type", "Offset", "Remanence", "Accessibility", "StartValue"])
+        for row in db_start_values:
+            dwriter.writerow([
+                row.get("section", ""),
+                row.get("member_path", ""),
+                row.get("data_type", ""),
+                row.get("offset", ""),
+                row.get("remanence", ""),
+                row.get("accessibility", ""),
+                row.get("start_value", ""),
+            ])
+        artifacts["db_values.csv"] = db_buf.getvalue()
+
+    return artifacts
 
 
 def render_network_st(network: dict[str, Any]) -> str:

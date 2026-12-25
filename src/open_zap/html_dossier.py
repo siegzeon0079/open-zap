@@ -549,6 +549,65 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
     else:
         hmi_wireframe_section = ""
 
+    db_inventory = project.get("db_inventory") or []
+    db_start_values = project.get("db_start_values") or []
+    db_start_only = [r for r in db_start_values if r.get("start_value")]
+    if db_inventory or db_start_values:
+        db_parts: list[str] = [
+            '<div class="card pad" style="margin-top:14px">',
+            '<h3 data-i18n="hw_db_title">Data Blocks &amp; Start Values</h3>',
+            '<p class="small muted" data-i18n="hw_db_note">Online snapshots and actual values are not stored offline in PEData.plf.</p>',
+        ]
+        if db_inventory:
+            db_inv_rows = "".join(
+                f"<tr><td><code>{_esc(db.get('name', ''))}</code></td>"
+                f"<td><code>{_esc(db.get('kind', ''))}</code></td>"
+                f"<td><code>{_esc(db.get('parent_type') or '—')}</code></td>"
+                f"<td>{int(db.get('refs') or 0)}</td></tr>"
+                for db in db_inventory
+            )
+            db_parts.append(
+                f'<h4><span data-i18n="hw_db_inv">DB Inventory</span> ({len(db_inventory)})</h4>'
+                f'<table class="data-table"><thead><tr>'
+                f'<th data-i18n="hw_db_col_block">Block</th>'
+                f'<th data-i18n="hw_db_col_kind">Kind</th>'
+                f'<th data-i18n="hw_db_col_parent">Parent</th>'
+                f'<th data-i18n="hw_db_col_refs">Refs</th>'
+                f'</tr></thead><tbody>{db_inv_rows}</tbody></table>'
+            )
+        if db_start_only:
+            cap_rows = db_start_only[:200]
+            sv_rows = "".join(
+                f"<tr><td><code>{_esc(r.get('section') or '—')}</code></td>"
+                f"<td><code>{_esc(r.get('member_path', ''))}</code></td>"
+                f"<td><code>{_esc(r.get('data_type') or '—')}</code></td>"
+                f"<td><code>{_esc(r.get('offset') or '—')}</code></td>"
+                f"<td><code>{_esc(r.get('remanence') or '—')}</code></td>"
+                f"<td><code>{_esc(r.get('start_value', ''))}</code></td></tr>"
+                for r in cap_rows
+            )
+            trunc_note = (
+                f' <span class="small muted">(showing {len(cap_rows)} of {len(db_start_only)})</span>'
+                if len(db_start_only) > len(cap_rows)
+                else ""
+            )
+            db_parts.append(
+                f'<h4 style="margin-top:12px"><span data-i18n="hw_db_start_vals">Interface Start Values</span> '
+                f'({len(db_start_only)} / {len(db_start_values)}){trunc_note}</h4>'
+                f'<div style="overflow-x:auto"><table class="data-table"><thead><tr>'
+                f'<th data-i18n="hw_db_col_section">Section</th>'
+                f'<th data-i18n="hw_db_col_member">Member</th>'
+                f'<th data-i18n="hw_db_col_type">Type</th>'
+                f'<th data-i18n="hw_db_col_offset">Offset</th>'
+                f'<th data-i18n="hw_db_col_rem">Remanence</th>'
+                f'<th data-i18n="hw_db_col_start">Start Value</th>'
+                f'</tr></thead><tbody>{sv_rows}</tbody></table></div>'
+            )
+        db_parts.append('</div>')
+        db_section_html = "".join(db_parts)
+    else:
+        db_section_html = ""
+
     # Sysmac Migration sub-tabs
     sysmac_order = [
         ("sysmac_program.st", "sysmac_program.st"),
@@ -557,6 +616,8 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
         ("local_variables.csv", "local_variables.csv"),
         ("migration_checklist.md", "migration_checklist.md"),
     ]
+    if "db_values.csv" in sysmac_files:
+        sysmac_order.append(("db_values.csv", "db_values.csv"))
     sysmac_btns: list[str] = []
     sysmac_panels: list[str] = []
     for i, (fname, label) in enumerate(sysmac_order):
@@ -1003,6 +1064,7 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
         {hmi_plc_links_section}
       </div>
     </div>
+    {db_section_html}
   </section>
 
   <section id="tab-sysmac" class="tab-panel">
@@ -1094,6 +1156,20 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
       hw_hmi_plc_links: 'HMI ↔ PLC Tag Cross-Reference',
       hw_col_hmi_tag: 'HMI Tag',
       hw_col_plc_nws: 'PLC Networks',
+      hw_db_title: 'Data Blocks & Start Values',
+      hw_db_note: 'Online snapshots and actual values are not stored offline in PEData.plf.',
+      hw_db_inv: 'DB Inventory',
+      hw_db_start_vals: 'Interface Start Values',
+      hw_db_col_block: 'Block',
+      hw_db_col_kind: 'Kind',
+      hw_db_col_parent: 'Parent',
+      hw_db_col_refs: 'Refs',
+      hw_db_col_section: 'Section',
+      hw_db_col_member: 'Member',
+      hw_db_col_type: 'Type',
+      hw_db_col_offset: 'Offset',
+      hw_db_col_rem: 'Remanence',
+      hw_db_col_start: 'Start Value',
       none_detected: 'None detected',
       empty_lad: 'No LAD networks extracted.',
       empty_scl: 'No SCL blocks extracted.',
@@ -1184,6 +1260,20 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
       hw_hmi_plc_links: 'Referencia Cruzada HMI ↔ PLC',
       hw_col_hmi_tag: 'Etiqueta HMI',
       hw_col_plc_nws: 'Redes PLC',
+      hw_db_title: 'Bloques de Datos y Valores Iniciales',
+      hw_db_note: 'Las instantáneas y valores actuales en línea no se almacenan sin conexión en PEData.plf.',
+      hw_db_inv: 'Inventario DB',
+      hw_db_start_vals: 'Valores Iniciales de Interfaz',
+      hw_db_col_block: 'Bloque',
+      hw_db_col_kind: 'Tipo',
+      hw_db_col_parent: 'Padre',
+      hw_db_col_refs: 'Refs',
+      hw_db_col_section: 'Sección',
+      hw_db_col_member: 'Miembro',
+      hw_db_col_type: 'Tipo',
+      hw_db_col_offset: 'Desplazamiento',
+      hw_db_col_rem: 'Remanencia',
+      hw_db_col_start: 'Valor Inicial',
       none_detected: 'Ninguno detectado',
       empty_lad: 'No se extrajeron redes LAD.',
       empty_scl: 'No se extrajeron bloques SCL.',
