@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.9] - 2026-12-24
+
+### Added
+- **TIA Portal DB Inventory & Start-Value Decoding (`Z6.13.1`–`Z6.13.2`):** Inventories offline TIA Portal DB objects from `<AufDBBlock>`/`<DepDBBlock>` records in `<IdentXmlPart>` and decodes `<Root>` interface `<Member>` declarations plus `<Values><V p="..." v="..."/></Values>` start values, including nested structs, array paths, `StdO`/`Offsets`, `Remanence`, `Accessibility`, and `RID` type mapping. Online snapshots/actual values are not stored offline in `PEData.plf`.
+- **DB Reporting & Bilingual Release Sync (`Z6.13.3`):** Added **Data Blocks & Start Values** sections to bilingual HTML dossiers and Markdown reports, optional `db_values.csv` Sysmac export, synchronized bilingual documentation, and raised documented test count to 97.
+
 ## [0.6.8] - 2026-12-24
 
 ### Added
