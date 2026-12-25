@@ -56,7 +56,7 @@ Zero-dependency, offline Siemens TIA Portal & SimaticML project inspector, LAD/S
 - **Static PLC Linter (`open-zap lint` / `--lint`):** Detects `OZ001`–`OZ008` across both LAD and SCL with text, JSON, and **SARIF 2.1.0** output for GitHub Code Scanning.
 - **Omron Sysmac Studio Migration Pack (`open-zap sysmac` / `--sysmac`):** Generates `sysmac_program.st`, `local_variables.csv`, `global_variables.csv`, `sysmac_ladder_guide.md`, and `migration_checklist.md` — including native IEC ST translation for LAD/FBD math (`Add`/`Sub`/`Mul`/`Div`/`Mod`), `PBox`/`NBox` edge boxes, `Convert`, `LIMIT`, `ResetIECTimerCoil`, inline `Not`, and FBD timer/counter/`Call` blocks.
 - **ISA-101 Interactive HTML Dossier (`--html`) & Localhost Browser UI (`open-zap ui`):** Self-contained single-file HTML viewer (zero external URLs) with a global **`Default | All LAD | All FBD | All ST`** toolbar switcher plus pure Ladder and FBD tabs featuring per-network **`LAD | FBD | ST`** view switchers (dynamic Copy/Download for `_lad.svg`, `_fbd.svg`, and `.st`), SCL Blocks (`.scl` Copy/Download), GRAPH SFC (`.svg` Copy/Download), Cross-Reference, Lint, Hardware & TOs, Sysmac Migration, and PLCopen XML tabs, plus a `127.0.0.1` drag-and-drop & local-path web shell with 2-file Semantic Diff and `HTML` / `PLCopen XML` / `Ladder SVG` / `GRAPH SVG` / `SARIF` / `Sysmac ZIP` downloads.
-- **Hardware, Technology Objects & HMI Inventory:** Extracts MLFB order numbers, TO types/instances (`PositioningAxis`, `PID_Compact`, etc.), watch-table tag addresses, and WinCC HMI screens/widgets (including standalone `RtData.plf`-only HMI runtime backups).
+- **Hardware, Technology Objects & HMI Inventory:** Extracts MLFB order numbers, TO types/instances (`PositioningAxis`, `PID_Compact`, etc.), watch-table tag addresses, and structured WinCC HMI data — custom/non-English `ScreenView!` screen names, popup screen counts, typed widget classes (`Button`, `TextField`, `IOField`, etc.), `TextFieldText` captions, and `RtData.plf` `GeneratorHmiTag` tags (including standalone `RtData.plf`-only HMI runtime backups).
 
 ---
 
@@ -166,7 +166,7 @@ Siemens, SIMATIC, STEP 7, TIA Portal, and SINAMICS are trademarks of Siemens AG.
 
 ## Documentation & Contributing
 
-- **Current release:** `v0.6.4` (`80` passing stdlib-only `pytest` unit tests).
+- **Current release:** `v0.6.5` (`83` passing stdlib-only `pytest` unit tests).
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — pipeline architecture, `PEData.plf` / `<FlgNet>` recovery, GRAPH SFC + `TrCoil` linking, SVG layout, and Pyodide WASM deployment.
 - [CONTRIBUTING.md](CONTRIBUTING.md) — local setup, verification checks, Python 3.11 compatibility, and clean-room rules.
 - [SECURITY.md](SECURITY.md) — offline threat model and private vulnerability reporting.

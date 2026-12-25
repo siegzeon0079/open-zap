@@ -14,4 +14,4 @@
 ## Wave 3 — Structured WinCC HMI Metadata (`Z6.9.1 -> Z6.9.2 -> Z6.9.3`)
 - [x] **Z6.9.1** — Read-only HMI deep recon across `Samples/` and `Samples/PLCs.backup/` confirming `PEData.plf` `ScreenView!`/`<Class>!`/`TextFieldText` framing and `RtData.plf` `GeneratorHmiTag`/UTF-16LE widget records.
 - [x] **Z6.9.2** — Enrich `extract_hmi_inventory()` with custom/non-English screens, `widget_details`, `captions`, `hmi_tags`, and `popup_screens`, and render them in Markdown reports and the ISA-101 HTML dossier.
-- [ ] **Z6.9.3** — Bilingual docs sync and `v0.6.5` release cut.
+- [x] **Z6.9.3** — Bilingual docs sync and `v0.6.5` release cut.

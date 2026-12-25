@@ -56,7 +56,7 @@ Inspector offline de proyectos Siemens TIA Portal y SimaticML sin dependencias e
 - **Linter Estático PLC (`open-zap lint` / `--lint`):** Detecta reglas `OZ001`–`OZ008` en LAD y SCL con salida en texto, JSON y **SARIF 2.1.0** para GitHub Code Scanning.
 - **Paquete de Migración Omron Sysmac Studio (`open-zap sysmac` / `--sysmac`):** Genera `sysmac_program.st`, `local_variables.csv`, `global_variables.csv`, `sysmac_ladder_guide.md` y `migration_checklist.md` — incluyendo traducción nativa a ST IEC para operaciones matemáticas LAD/FBD (`Add`/`Sub`/`Mul`/`Div`/`Mod`), bloques de flanco `PBox`/`NBox`, `Convert`, `LIMIT`, `ResetIECTimerCoil`, `Not` en línea y bloques temporizador/contador/`Call` en FBD.
 - **Dossier HTML Interactivo ISA-101 (`--html`) e Interfaz Local (`open-zap ui`):** Visor HTML autónomo de un solo archivo (sin URLs externas) con selector global **`Default | All LAD | All FBD | All ST`** en la barra superior además de pestañas de Escalera pura y FBD que incluyen selector **`LAD | FBD | ST`** por red (Copiar/Descargar dinámico para `_lad.svg`, `_fbd.svg` y `.st`), Bloques SCL (Copiar/Descargar `.scl`), GRAPH SFC (Copiar/Descargar `.svg`), Referencias Cruzadas, Lint, Hardware y TOs, Migración Sysmac y PLCopen XML, además de un servidor local `127.0.0.1` con arrastrar y soltar, inspector de rutas locales, Diff Semántico (2 archivos) y descargas `HTML` / `PLCopen XML` / `Ladder SVG` / `GRAPH SVG` / `SARIF` / `Sysmac ZIP`.
-- **Inventario de Hardware, Technology Objects y HMI:** Extrae números de pedido MLFB, tipos/instancias TO (`PositioningAxis`, `PID_Compact`, etc.), direcciones de tablas de observación y pantallas/widgets WinCC HMI (incluyendo respaldos HMI independientes que solo contienen `RtData.plf`).
+- **Inventario de Hardware, Technology Objects y HMI:** Extrae números de pedido MLFB, tipos/instancias TO (`PositioningAxis`, `PID_Compact`, etc.), direcciones de tablas de observación y datos WinCC HMI estructurados — pantallas `ScreenView!` personalizadas/no inglesas, conteo de pantallas emergentes, clases de widgets tipados (`Button`, `TextField`, `IOField`, etc.), textos `TextFieldText` y etiquetas `GeneratorHmiTag` desde `RtData.plf` (incluyendo respaldos HMI independientes que solo contienen `RtData.plf`).
 
 ---
 
@@ -166,7 +166,7 @@ Siemens, SIMATIC, STEP 7, TIA Portal y SINAMICS son marcas registradas de Siemen
 
 ## Documentación y Contribuciones
 
-- **Versión actual:** `v0.6.4` (`80` pruebas unitarias `pytest` aprobadas, solo stdlib).
+- **Versión actual:** `v0.6.5` (`83` pruebas unitarias `pytest` aprobadas, solo stdlib).
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — arquitectura del pipeline, recuperación `PEData.plf` / `<FlgNet>`, enlace GRAPH SFC + `TrCoil`, separación SVG y despliegue Pyodide WASM.
 - [CONTRIBUTING.md](CONTRIBUTING.md) — configuración local, verificación, compatibilidad Python 3.11 y reglas *clean-room*.
 - [SECURITY.md](SECURITY.md) — modelo de seguridad offline y reporte privado de vulnerabilidades.

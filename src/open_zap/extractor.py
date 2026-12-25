@@ -976,11 +976,43 @@ _HMI_GEN_TAG_RE = re.compile(
 )
 
 
-def _extract_pe_hmi_objects(buf: bytes, cls_name: bytes) -> list[str]:
-    """Extract UTF-8 object names from PEData len+1 prefixed '<name> <cls>!' records."""
+_HMI_TOOLBOX_DEFAULTS: frozenset[str] = frozenset(
+    {
+        "Alarm view",
+        "Bar",
+        "Button",
+        "Circle",
+        "Ellipse",
+        "Gauge",
+        "Graphic view",
+        "I/O field",
+        "IO field",
+        "Recipe view",
+        "Rectangle",
+        "Switch",
+        "Symbolic I/O field",
+        "Text field",
+        "Trend view",
+    }
+)
+
+
+def _extract_pe_hmi_objects(
+    buf: bytes,
+    cls_name: bytes,
+    *,
+    filter_toolbox_defaults: bool = False,
+) -> list[str]:
+    """Extract UTF-8 object names from PEData '<u32> <author_lp> <name_lp> <cls_lp>!' records.
+
+    Requiring the preceding length-prefixed author field prevents unnamed
+    records (e.g. '<u32> <author_lp> ScreenView!') from leaking author
+    usernames into the extracted screen or widget lists.
+    """
     if not buf:
         return []
     needle = bytes([len(cls_name) + 1]) + cls_name + b"!"
+    cls_text = cls_name.decode("ascii")
     out: set[str] = set()
     pos = 0
     while True:
@@ -989,15 +1021,39 @@ def _extract_pe_hmi_objects(buf: bytes, cls_name: bytes) -> list[str]:
             break
         for slen in range(2, 80):
             start = i - (slen - 1)
-            if start >= 1 and buf[start - 1] == slen:
-                cand = buf[start:i]
+            if start < 6 or buf[start - 1] != slen:
+                continue
+            cand = buf[start:i]
+            try:
+                s = cand.decode("utf-8")
+            except UnicodeDecodeError:
+                continue
+            if not (s and s.isprintable() and not s.startswith("Siemens.") and s != cls_text):
+                continue
+            # Verify there is a valid len+1-prefixed author field immediately before <name_lp>.
+            # Unnamed records have a little-endian u32 (ending in \x00\x00\x00) instead of an author string.
+            name_lp_pos = start - 1
+            has_author = False
+            for alen in range(2, 64):
+                auth_start = name_lp_pos - (alen - 1)
+                if auth_start < 5 or buf[auth_start - 1] != alen:
+                    continue
+                auth_bytes = buf[auth_start:name_lp_pos]
+                if auth_bytes[-3:] == b"\x00\x00\x00":
+                    continue
                 try:
-                    s = cand.decode("utf-8")
+                    auth = auth_bytes.decode("utf-8")
                 except UnicodeDecodeError:
                     continue
-                if s and s.isprintable() and not s.startswith("Siemens.") and s != cls_name.decode("ascii"):
-                    out.add(s)
+                if auth and auth.isprintable() and buf[auth_start - 4 : auth_start - 1] == b"\x00\x00\x00":
+                    has_author = True
                     break
+            if not has_author:
+                continue
+            if filter_toolbox_defaults and s in _HMI_TOOLBOX_DEFAULTS:
+                break
+            out.add(s)
+            break
         pos = i + len(needle)
     return sorted(out)
 
@@ -1086,7 +1142,7 @@ def extract_hmi_inventory(plf: bytes, rt_plf: bytes | None) -> dict[str, Any]:
     widget_names: set[str] = set()
     for cls_bytes in _HMI_WIDGET_CLASSES:
         cls_name = cls_bytes.decode("ascii")
-        for wname in _extract_pe_hmi_objects(plf_all, cls_bytes):
+        for wname in _extract_pe_hmi_objects(plf_all, cls_bytes, filter_toolbox_defaults=True):
             widget_names.add(wname)
             widget_details_set.add((wname, cls_name))
 

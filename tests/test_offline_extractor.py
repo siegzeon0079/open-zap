@@ -430,10 +430,17 @@ def test_extract_hmi_inventory_structured_pedata_and_rtdata() -> None:
     """extract_hmi_inventory extracts custom ScreenView! names, widget classes, captions, popup counts, and RtData tags."""
     from open_zap.extractor import extract_hmi_inventory, render_markdown_report
 
-    def _lp_obj(name: str, cls_name: str) -> bytes:
+    def _lp_obj(name: str, cls_name: str, author: str = "engineer") -> bytes:
+        ab = author.encode("utf-8")
         nb = name.encode("utf-8")
         cb = cls_name.encode("utf-8")
-        return bytes([len(nb) + 1]) + nb + bytes([len(cb) + 1]) + cb + b"!"
+        return (
+            (0x2C).to_bytes(4, "little")
+            + (0x35).to_bytes(4, "little")
+            + bytes([len(ab) + 1]) + ab
+            + bytes([len(nb) + 1]) + nb
+            + bytes([len(cb) + 1]) + cb + b"!"
+        )
 
     def _caption(text: str) -> bytes:
         tb = text.encode("utf-8")
@@ -519,3 +526,52 @@ def test_extract_hmi_inventory_structured_pedata_and_rtdata() -> None:
     assert "| `Start_PB` | `Button` |" in md
     assert "`Cycle Start`" in md
     assert "`SystemStartPB`" in md
+
+
+def test_hmi_filters_author_only_screenview_and_toolbox_defaults() -> None:
+    """Author usernames from unnamed ScreenView! records and un-numbered toolbox defaults are excluded."""
+    from open_zap.extractor import extract_hmi_inventory
+
+    def _named_obj(name: str, cls_name: str, author: str = "opsuser") -> bytes:
+        ab = author.encode("utf-8")
+        nb = name.encode("utf-8")
+        cb = cls_name.encode("utf-8")
+        return (
+            (0x2C).to_bytes(4, "little")
+            + (0x35).to_bytes(4, "little")
+            + bytes([len(ab) + 1]) + ab
+            + bytes([len(nb) + 1]) + nb
+            + bytes([len(cb) + 1]) + cb + b"!"
+        )
+
+    def _unnamed_screenview(author: str) -> bytes:
+        ab = author.encode("utf-8")
+        cb = b"ScreenView"
+        return (
+            (0x58).to_bytes(4, "little")
+            + (0x2C).to_bytes(4, "little")
+            + bytes([len(ab) + 1]) + ab
+            + bytes([len(cb) + 1]) + cb + b"!"
+        )
+
+    plf = b"".join([
+        _named_obj("Main_Screen", "ScreenView"),
+        _unnamed_screenview("author_only_user"),
+        _named_obj("I/O field", "IOField"),
+        _named_obj("Text field", "TextField"),
+        _named_obj("Alarm view", "AlarmView"),
+        _named_obj("Recipe view", "RecipeView"),
+        _named_obj("Symbolic I/O field", "SymbolicIOField"),
+        _named_obj("Trend view", "TrendView"),
+        _named_obj("I/O field_1", "IOField"),
+        _named_obj("Text field_2", "TextField"),
+    ])
+
+    inv = extract_hmi_inventory(plf, None)
+    assert inv["screens"] == ["Main_Screen"]
+    assert "author_only_user" not in inv["screens"]
+    assert inv["widgets"] == ["I/O field_1", "Text field_2"]
+    assert inv["widget_details"] == [
+        {"name": "I/O field_1", "class": "IOField"},
+        {"name": "Text field_2", "class": "TextField"},
+    ]
