@@ -7,8 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.7] - 2026-12-24
+
 ### Added
 - **Per-Screen HMI Layouts & Multi-Screen SVG Wireframe Selector (`Z6.11.2`):** Extended `extract_hmi_inventory(plf, rt_plf)` in `extractor.py` to add deterministic `screen_layouts` (`[{"name", "width", "height", "widgets"}]`) — preferring compiled `RtData.plf` `SCREEN` (`0x0007`) / `VIEW_*` relational tables (with real panel dimensions and standalone `RtData.plf` support) and falling back to `PEData.plf` `05 10 cb 00` parent-screen handles (`02 20 b0 00` / `27 20 cb 00`) deduplicated by `(parent_handle, name)` keeping the last revision. Added `render_hmi_screen_wireframes()` in `hmi_svg.py` (re-exported from `open_zap`) and wired a segmented multi-screen selector bar into the `html_dossier.py` HMI Screen Wireframe Preview card with per-screen Copy SVG / Download `<screen>_wireframe.svg`.
+
+### Changed
+- **Bilingual Docs Sync & Release (`Z6.11.3`):** Synced `README.md`, `README.es.md`, and `docs/ARCHITECTURE.md` with per-screen HMI layout extraction, `render_hmi_screen_wireframes()`, the multi-screen SVG wireframe selector, and `v0.6.7`.
 
 ## [0.6.6] - 2026-12-24
 

@@ -24,4 +24,4 @@
 ## Wave 5 — Per-Screen HMI Layouts & Multi-Screen Wireframe Selector (`Z6.11.1 -> Z6.11.2 -> Z6.11.3`)
 - [x] **Z6.11.1** — Read-only multi-screen widget ownership recon across `Samples/` and `Samples/PLCs.backup/` confirming `RtData.plf` `SCREEN`/`VIEW_*` relational tables and `PEData.plf` `05 10 cb 00` parent-screen handles.
 - [x] **Z6.11.2** — Extract deterministic `screen_layouts` from `RtData.plf` and `PEData.plf`, add `render_hmi_screen_wireframes()`, and wire the multi-screen SVG selector bar into `html_dossier.py`.
-- [ ] **Z6.11.3** — Bilingual docs sync and `v0.6.7` release cut.
+- [x] **Z6.11.3** — Bilingual docs sync and `v0.6.7` release cut.
