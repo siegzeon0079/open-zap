@@ -383,3 +383,32 @@ def test_dossier_persists_theme_in_localstorage() -> None:
     assert "localStorage.getItem('open_zap_theme')" in doc
     assert "localStorage.setItem('open_zap_theme', nextTheme)" in doc
 
+
+def test_disclaimer_footer_and_iframe_dedup(tmp_path: Path) -> None:
+    import sys
+
+    proj = {
+        "project_name": "FooterTestCell",
+        "metadata": {"tia_version": "V21"},
+        "networks": [],
+        "scl_blocks": [],
+        "graph_blocks": [],
+    }
+    doc = render_html_dossier(proj)
+    assert ".in-iframe footer" in doc
+    assert "window.self !== window.top" in doc
+    assert "Generated locally by open-zap. Not affiliated with or endorsed by Siemens AG, OMRON Corporation, or PLCopen." in doc
+    assert "Generado localmente por open-zap. No afiliado ni respaldado por Siemens AG, OMRON Corporation ni PLCopen." in doc
+
+    scripts_dir = str(Path(__file__).resolve().parent.parent / "scripts")
+    if scripts_dir not in sys.path:
+        sys.path.insert(0, scripts_dir)
+    from build_pages import build_pages
+
+    site_dir = tmp_path / "_site"
+    build_pages(site_dir)
+    index_txt = (site_dir / "index.html").read_text(encoding="utf-8")
+    assert '<footer data-i18n="footer"></footer>' in index_txt
+    assert "open-zap is an independent clean-room open-source project and is not affiliated with or endorsed by Siemens AG, OMRON Corporation, or PLCopen. Siemens, SIMATIC, STEP 7, TIA Portal, OMRON, Sysmac Studio, and PLCopen are trademarks of their respective owners." in index_txt
+    assert "open-zap es un proyecto independiente de código abierto (clean-room) y no está afiliado ni respaldado por Siemens AG, OMRON Corporation ni PLCopen. Siemens, SIMATIC, STEP 7, TIA Portal, OMRON, Sysmac Studio y PLCopen son marcas comerciales de sus respectivos propietarios." in index_txt
+

@@ -566,6 +566,13 @@ def _index_html() -> str:
     border: none;
     background: var(--bg-canvas);
   }
+  footer {
+    padding: 8px 16px;
+    font-size: 11px;
+    color: var(--ink-secondary);
+    background: var(--bg-surface);
+    border-top: 1px solid var(--border);
+  }
 </style>
 </head>
 <body>
@@ -622,6 +629,8 @@ def _index_html() -> str:
 
 <iframe id="dossier-frame" src="./demos/servo_station.html?v=__OPEN_AWL_ZAP_HASH__" title="open-zap ISA-101 Dossier"></iframe>
 
+<footer data-i18n="footer"></footer>
+
 <script>
 (function() {
   const PYODIDE_URL = "https://cdn.jsdelivr.net/pyodide/v0.27.5/full/pyodide.js";
@@ -662,7 +671,8 @@ def _index_html() -> str:
       diff_need_two: "Please select both Old and New files for semantic diff.",
       diffing: "Diffing ",
       diff_complete: "Diff complete.",
-      diff_error: "Diff error."
+      diff_error: "Diff error.",
+      footer: "open-zap is an independent clean-room open-source project and is not affiliated with or endorsed by Siemens AG, OMRON Corporation, or PLCopen. Siemens, SIMATIC, STEP 7, TIA Portal, OMRON, Sysmac Studio, and PLCopen are trademarks of their respective owners."
     },
     es: {
       privacy_pill: "100% Local en tu Navegador (WebAssembly) — Tus archivos nunca salen de tu equipo",
@@ -692,7 +702,8 @@ def _index_html() -> str:
       diff_need_two: "Selecciona los archivos Anterior y Nuevo para comparar.",
       diffing: "Comparando ",
       diff_complete: "Comparación completada.",
-      diff_error: "Error al comparar."
+      diff_error: "Error al comparar.",
+      footer: "open-zap es un proyecto independiente de código abierto (clean-room) y no está afiliado ni respaldado por Siemens AG, OMRON Corporation ni PLCopen. Siemens, SIMATIC, STEP 7, TIA Portal, OMRON, Sysmac Studio y PLCopen son marcas comerciales de sus respectivos propietarios."
     }
   };
 

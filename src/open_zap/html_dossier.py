@@ -730,10 +730,19 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
   }}
   .hidden {{ display: none !important; }}
   html.embedded #lang-toggle, html.embedded #theme-toggle {{ display: none; }}
+  footer {{
+    padding: 12px 18px;
+    color: var(--ink-secondary);
+    font-size: 11px;
+    border-top: 1px solid var(--border);
+    margin-top: 16px;
+  }}
+  .in-iframe footer {{ display: none; }}
   .svg-slot text {{ cursor: pointer; }}
 </style>
 </head>
 <body>
+<script>try {{ if (window.self !== window.top) document.documentElement.classList.add('in-iframe'); }} catch (_) {{}}</script>
 <header class="topbar">
   <div class="brand">
     <h1>{_esc(proj_name)}</h1>
@@ -852,6 +861,8 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
   </section>
 </main>
 
+<footer data-i18n="footer"></footer>
+
 <script>
 (function() {{
   if (window.self !== window.top) {{
@@ -933,7 +944,8 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
       bulk_view_st_title: 'Show all networks as ST',
       highlighting_prefix: 'Highlighting tag "',
       highlighting_mid: '" (',
-      highlighting_suffix: ' network(s))'
+      highlighting_suffix: ' network(s))',
+      footer: 'Generated locally by open-zap. Not affiliated with or endorsed by Siemens AG, OMRON Corporation, or PLCopen.'
     }},
     es: {{
       subtitle: 'Dossier ISA-101 open-zap',
@@ -1008,7 +1020,8 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
       bulk_view_st_title: 'Mostrar todas las redes como ST',
       highlighting_prefix: 'Resaltando etiqueta "',
       highlighting_mid: '" (',
-      highlighting_suffix: ' red(es))'
+      highlighting_suffix: ' red(es))',
+      footer: 'Generado localmente por open-zap. No afiliado ni respaldado por Siemens AG, OMRON Corporation ni PLCopen.'
     }}
   }};
 

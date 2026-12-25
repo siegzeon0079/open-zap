@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Bilingual Clean-Room Trademark Disclaimer Footer & Iframe Dedup (`Z6.7.9`):** Added a compact bilingual EN/ES `<footer>` covering Siemens AG, OMRON Corporation / Sysmac Studio, and PLCopen trademarks to both `scripts/build_pages.py` and `open_zap.html_dossier`, with `.in-iframe footer { display: none; }` and a `window.self !== window.top` boot guard so the inner dossier footer is hidden inside the Pages iframe.
+
 ### Fixed
 - **IEC Timer/Counter Row-0 Pin Alignment (`Z6.7.8`):** Pinned primary power-flow pins (`IN`/`CU`/`CD`/`CLK`/`S`/`S1` and `Q`/`QU`/`QD`/`OUT`) to row 0 above `PT`/`PV`/`ET`/`CV` in `svg_renderer.py` (`_split_block_pins()` / `_render_rung_svg()`) for straight horizontal power flow.
 - **Comparator `pre`/`out` Row-0 Alignment (`Z6.7.7`):** Omitted synthetic `EN`/`ENO` and pinned `pre` / `out` to row 0 in `svg_renderer.py` (`_split_block_pins()` / `_render_rung_svg()`) so LAD comparators pass power straight across row 0 above `in1`/`in2`.
