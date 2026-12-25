@@ -1037,44 +1037,75 @@ def _normalize_caption_text(raw: str) -> str:
 
 
 def _extract_rt_text_map(r_blobs: list[tuple[int, int, bytes]]) -> dict[int, str]:
-    """Resolve RtData.plf text_id -> caption via '\\x05Start' directory and 47-char GUID payload pages."""
+    """Resolve RtData.plf text_id -> caption from (possibly multi-page) '\\x05Start' text stores.
+
+    Each '\\x05Start' stream carries:
+    - total byte length at d[0:4] (may span consecutive 128 KB r_blobs)
+    - directory at 0x17: <count:u32> entries of
+      <klen:u8> <key> <text_id:u32> <n_langs:u32> [<lcid:u32> <glen:u8=0x2f> <47-char GUID>] * n_langs
+    - payload section immediately after directory: <n_payloads:u32> records of
+      <byte_len:u32> <UTF-16LE text> <ref_count:u32> <glen:u8=0x2f> <47-char GUID>
+    """
     if not r_blobs:
         return {}
 
-    tid_to_langs: dict[int, list[tuple[int, bytes]]] = {}
-    dir_blob_indices: set[int] = set()
-
-    for bidx, (_, _, d) in enumerate(r_blobs):
+    out: dict[int, str] = {}
+    i = 0
+    while i < len(r_blobs):
+        _, _, d = r_blobs[i]
         if len(d) < 0x1B or d[0x10:0x16] != b"\x05Start" or d[0x16] != 0x1A:
+            i += 1
             continue
-        dir_blob_indices.add(bidx)
-        count = int.from_bytes(d[0x17:0x1B], "little")
+
+        total_len = int.from_bytes(d[0:4], "little")
+        buf = bytearray(d)
+        j = i + 1
+        if total_len > len(buf):
+            while len(buf) < total_len and j < len(r_blobs):
+                _, _, nxt = r_blobs[j]
+                if len(nxt) >= 0x1B and nxt[0x10:0x16] == b"\x05Start" and nxt[0x16] == 0x1A:
+                    break
+                if (
+                    len(nxt) >= 10
+                    and int.from_bytes(nxt[2:4], "little") == 0x0064
+                    and int.from_bytes(nxt[4:6], "little") == 0x0001
+                ):
+                    break
+                buf += nxt
+                j += 1
+        stream = bytes(buf[:total_len]) if 0x1B <= total_len <= len(buf) else bytes(buf)
+
+        count = int.from_bytes(stream[0x17:0x1B], "little")
         pos = 0x1B
+        tid_to_langs: dict[int, list[tuple[int, bytes]]] = {}
+        ok = True
         for _ in range(count):
-            if pos >= len(d):
+            if pos >= len(stream):
+                ok = False
                 break
-            klen = d[pos]
+            klen = stream[pos]
             pos += 1 + klen
-            if pos + 8 > len(d):
+            if pos + 8 > len(stream):
+                ok = False
                 break
-            text_id = int.from_bytes(d[pos : pos + 4], "little")
-            n_langs = int.from_bytes(d[pos + 4 : pos + 8], "little")
+            text_id = int.from_bytes(stream[pos : pos + 4], "little")
+            n_langs = int.from_bytes(stream[pos + 4 : pos + 8], "little")
             pos += 8
             if n_langs > 64:
+                ok = False
                 break
             lang_entries: list[tuple[int, bytes]] = []
-            ok = True
             for _ in range(n_langs):
-                if pos + 5 > len(d):
+                if pos + 5 > len(stream):
                     ok = False
                     break
-                lcid = int.from_bytes(d[pos : pos + 4], "little")
-                glen = d[pos + 4]
+                lcid = int.from_bytes(stream[pos : pos + 4], "little")
+                glen = stream[pos + 4]
                 pos += 5
-                if pos + glen > len(d):
+                if pos + glen > len(stream):
                     ok = False
                     break
-                guid_bytes = d[pos : pos + glen]
+                guid_bytes = stream[pos : pos + glen]
                 pos += glen
                 if glen == 0x2F:
                     lang_entries.append((lcid, guid_bytes))
@@ -1083,52 +1114,52 @@ def _extract_rt_text_map(r_blobs: list[tuple[int, int, bytes]]) -> dict[int, str
             if lang_entries:
                 tid_to_langs[text_id] = lang_entries
 
-    if not tid_to_langs:
-        return {}
-
-    needed_guids: set[bytes] = {
-        guid_bytes for entries in tid_to_langs.values() for _, guid_bytes in entries
-    }
-    guid_to_text: dict[bytes, str] = {}
-
-    for bidx, (_, _, d) in enumerate(r_blobs):
-        if bidx in dir_blob_indices or len(d) < 55:
-            continue
-        for guid_bytes in needed_guids:
-            start = 0
-            while True:
-                gi = d.find(guid_bytes, start)
-                if gi < 0:
+        if ok and tid_to_langs and pos + 4 <= len(stream):
+            n_payloads = int.from_bytes(stream[pos : pos + 4], "little")
+            pos += 4
+            guid_to_text: dict[bytes, str] = {}
+            for _ in range(n_payloads):
+                if pos + 4 > len(stream):
                     break
-                len_off = gi + 47
-                if len_off + 4 <= len(d):
-                    byte_len = int.from_bytes(d[len_off : len_off + 4], "little")
-                    if 2 <= byte_len <= 4096 and (byte_len % 2 == 0) and len_off + 4 + byte_len <= len(d):
-                        try:
-                            decoded = d[len_off + 4 : len_off + 4 + byte_len].decode("utf-16-le")
-                        except UnicodeDecodeError:
-                            decoded = ""
-                        norm = _normalize_caption_text(decoded)
-                        if norm:
-                            guid_to_text[guid_bytes] = norm
-                start = gi + 47
+                byte_len = int.from_bytes(stream[pos : pos + 4], "little")
+                pos += 4
+                if byte_len > 65536 or (byte_len % 2 != 0) or pos + byte_len + 5 > len(stream):
+                    break
+                try:
+                    decoded = stream[pos : pos + byte_len].decode("utf-16-le")
+                except UnicodeDecodeError:
+                    decoded = ""
+                norm = _normalize_caption_text(decoded)
+                pos += byte_len
+                # Skip u32 ref_count, then read single <glen:u8> <guid>.
+                pos += 4
+                glen = stream[pos]
+                pos += 1
+                if pos + glen > len(stream):
+                    break
+                guid_bytes = stream[pos : pos + glen]
+                pos += glen
+                if norm and glen == 0x2F:
+                    guid_to_text[guid_bytes] = norm
 
-    out: dict[int, str] = {}
-    for text_id, entries in tid_to_langs.items():
-        preferred = ""
-        fallback = ""
-        for lcid, guid_bytes in entries:
-            txt = guid_to_text.get(guid_bytes, "")
-            if not txt:
-                continue
-            if lcid == 0x0409 and not preferred:
-                preferred = txt
-                break
-            if not fallback:
-                fallback = txt
-        chosen = preferred or fallback
-        if chosen:
-            out[text_id] = chosen
+            for text_id, entries in tid_to_langs.items():
+                preferred = ""
+                fallback = ""
+                for lcid, guid_bytes in entries:
+                    txt = guid_to_text.get(guid_bytes, "")
+                    if not txt:
+                        continue
+                    if lcid == 0x0409:
+                        preferred = txt
+                        break
+                    if not fallback:
+                        fallback = txt
+                chosen = preferred or fallback
+                if chosen:
+                    out[text_id] = chosen
+
+        i = j
+
     return out
 
 

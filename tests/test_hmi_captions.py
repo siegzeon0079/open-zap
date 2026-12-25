@@ -81,8 +81,14 @@ def _make_rt_screen_rec(name: str, w: int, h: int, children: list[tuple[int, int
     return bytes(rec)
 
 
-def _make_rt_dir_blob(entries: list[tuple[str, int, list[tuple[int, bytes]]]]) -> bytes:
-    """Build a synthetic '\\x05Start' text directory page."""
+def _make_rt_start_stream(
+    entries: list[tuple[str, int, list[tuple[int, bytes]]]],
+    payloads: list[tuple[bytes, str, int]],
+) -> bytes:
+    """Build a synthetic '\\x05Start' text store with exact directory + payload framing.
+
+    Payload records use: <byte_len:u32> <UTF-16LE> <ref_count:u32> <glen:u8=0x2f> <47-char GUID>.
+    """
     buf = bytearray(0x10)
     buf += b"\x05Start\x1a"
     buf += struct.pack("<I", len(entries))
@@ -96,19 +102,16 @@ def _make_rt_dir_blob(entries: list[tuple[str, int, list[tuple[int, bytes]]]]) -
             buf += struct.pack("<I", lcid)
             buf.append(len(guid))
             buf += guid
-    return bytes(buf)
-
-
-def _make_rt_payload_blob(items: list[tuple[bytes, str]]) -> bytes:
-    """Build a synthetic UTF-16LE caption payload page keyed by 47-char ASCII hex GUIDs."""
-    buf = bytearray(b"\x00" * 32)
-    for guid, text in items:
+    buf += struct.pack("<I", len(payloads))
+    for guid, text, ref_count in payloads:
         assert len(guid) == 47
         enc = text.encode("utf-16-le")
-        buf += guid
         buf += struct.pack("<I", len(enc))
         buf += enc
-        buf += b"\x00" * 8
+        buf += struct.pack("<I", ref_count)
+        buf.append(len(guid))
+        buf += guid
+    struct.pack_into("<I", buf, 0, len(buf))
     return bytes(buf)
 
 
@@ -212,24 +215,29 @@ def test_pe_caption_handle_join_and_revision_overwrite() -> None:
 
 
 def test_rt_text_directory_lcid_preference_and_payload_join() -> None:
-    """RtData \\x05Start directory prefers 0x0409 en-US, falls back to other LCID, and joins VIEW_BUTTONS & VIEW_OUT."""
+    """RtData \\x05Start multi-page stream prefers 0x0409 en-US, handles ref_count>1, and joins VIEW_BUTTONS & VIEW_OUT."""
+    g_diag = b"00000000000000000000000000000000000000000000000"
     g_btn_de = b"00000000000000000000000000000000000000000000001"
     g_btn_en = b"00000000000000000000000000000000000000000000002"
     g_lbl_es = b"00000000000000000000000000000000000000000000003"
 
-    dir_blob = _make_rt_dir_blob(
-        [
-            ("BTN_1", 101, [(0x0407, g_btn_de), (0x0409, g_btn_en)]),
-            ("LBL_1", 202, [(0x0C0A, g_lbl_es)]),
-        ]
+    start_stream = _make_rt_start_stream(
+        entries=[
+            ("{15732786-1000}", 99, [(0x0409, g_diag)]),
+            ("{15732786-1001}", 101, [(0x0407, g_btn_de), (0x0409, g_btn_en)]),
+            ("{15732786-1002}", 202, [(0x0C0A, g_lbl_es)]),
+        ],
+        payloads=[
+            (g_diag, "System diagnostic message\x00", 4),
+            (g_btn_de, "STARTEN\x00", 1),
+            (g_btn_en, "POWER\nON\x00", 2),
+            (g_lbl_es, "ESTADO MOTOR\x00", 1),
+        ],
     )
-    payload_blob = _make_rt_payload_blob(
-        [
-            (g_btn_de, "STARTEN\x00"),
-            (g_btn_en, "POWER\nON\x00"),
-            (g_lbl_es, "ESTADO MOTOR\x00"),
-        ]
-    )
+    # Split the \x05Start stream across two consecutive r_blobs to test multi-page reassembly.
+    mid = len(start_stream) // 2
+    page1 = start_stream[:mid]
+    page2 = start_stream[mid:]
 
     btn_extra = b"\x04\x00\x00\x00" + struct.pack("<I", 101) + b"\x03\x00\x00\x00" + struct.pack("<I", 0)
     out_extra = b"\xfa\xfd\xff\x0f" + struct.pack("<I", 202)
@@ -252,9 +260,9 @@ def test_rt_text_directory_lcid_preference_and_payload_join() -> None:
 
     rt_plf = (
         b"\x00" * 16
-        + _wrap_plf_blob(dir_blob)
+        + _wrap_plf_blob(page1)
         + b"\x00" * 8
-        + _wrap_plf_blob(payload_blob)
+        + _wrap_plf_blob(page2)
         + b"\x00" * 8
         + _wrap_plf_blob(btn_tbl)
         + b"\x00" * 8
