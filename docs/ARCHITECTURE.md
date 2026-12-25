@@ -26,7 +26,7 @@ flowchart LR
 
 | Module | Responsibility |
 | --- | --- |
-| `extractor.py` | Opens `.zap*`, `.zip` (including nested `.zap*` bundles), unzipped TIA Portal project folders, and direct `System/PEData.plf` paths. Recovers UTF-8 / `\x00`-padded XML blobs, parses `<FlgNet>` networks with `(RID, UID, NID)` operand and `<Wire>` topology resolution, and extracts `<SCLSource>` blocks. |
+| `extractor.py` | Opens `.zap*`, `.zip` (including nested `.zap*` bundles), unzipped TIA Portal project folders, direct `System/PEData.plf` paths, and standalone `RtData.plf` HMI runtime backups (`hmi_only=True`). Recovers UTF-8 / `\x00`-padded XML blobs, parses `<FlgNet>` networks with `(RID, UID, NID)` operand and `<Wire>` topology resolution (including TIA V13 SP1 binary Ident fallback parsing via `parse_v13_binary_idents()`, `OpenCon` handling for empty `<ORef/>` placeholders, and accurate dangling `<OCon>` `Ref#` accounting), and extracts `<SCLSource>` blocks. |
 | `simaticml.py` | Zero-dependency SimaticML / TIA Openness / VCI `.xml` loader supporting `SW.Blocks.OB`/`FB`/`FC`/`GlobalDB`/`InstanceDB`, `<FlgNet>`, `<StructuredText>`, and `<Graph>` exports. |
 | `scl.py` | Parses and summarizes Structured Control Language (SCL) source blocks extracted from `<SCLSource>` or `<StructuredText>`. |
 | `graph.py` | Clean-room TIA Portal GRAPH (SFC) parser and ISA-101 SVG/Markdown renderer. Handles both offline `PEData.plf` `<GraphStructure>` XML blobs (BOM + `\x00`-padded) and SimaticML `<Graph>` XML exports, linking `G7_StepPlus` steps/actions and `TrCoil` (`---( # )---`) transition networks. |
@@ -36,14 +36,14 @@ flowchart LR
 | `diff.py` | Computes semantic diffs between two extracted projects or dossiers. |
 | `linter.py` | Runs static PLC analysis rules (`OZ001`–`OZ008`) with Markdown, JSON, and SARIF 2.1.0 output. |
 | `sysmac_migration.py` | Generates Omron Sysmac Studio migration artifacts (ST/CSV/ladder guides) and exposes `render_network_st()` for single-network IEC 61131-3 ST translation covering LAD/FBD math (`Add`/`Sub`/`Mul`/`Div`/`Mod`), `PBox`/`NBox`, `Convert`, `LIMIT`, `ResetIECTimerCoil`, inline `Not`, and FBD timer/counter/`Call` blocks. |
-| `html_dossier.py` | Builds the standalone, offline, ISA-101 interactive HTML dossier with embedded SVGs, global `Default | All LAD | All FBD | All ST` toolbar switcher, per-network `LAD | FBD | ST` view switchers (dynamic Copy/Download), search, Ladder, FBD, SCL, GRAPH SFC, xref, and lint views. |
+| `html_dossier.py` | Builds the standalone, offline, ISA-101 interactive HTML dossier with embedded SVGs, global `Default | All LAD | All FBD | All ST` toolbar switcher, per-network `LAD | FBD | ST` view switchers (dynamic Copy/Download), search, Ladder, FBD, SCL, GRAPH SFC, xref, lint views, theme persistence (`open_zap_theme`), and a bilingual EN/ES Siemens/OMRON/PLCopen disclaimer footer (hidden via `.in-iframe footer` when embedded inside Pages). |
 | `web_ui.py` | Zero-dependency localhost HTTP inspector server (`open-zap ui`). |
 | `cli.py` / `__main__.py` | CLI entrypoint for inspection, extraction, linting, diffing, cross-referencing, PLCopen/Sysmac export, HTML dossier generation, and `open-zap ui`. |
 
 ## Offline `PEData.plf` & SimaticML Recovery
 
 - **`PEData.plf` XML extraction (`extractor.py`):** Scans binary blobs in `System/PEData.plf` (using backwards LEB128 varint length matching and zlib decompression where applicable) to recover embedded UTF-8 XML payloads that may carry leading BOMs and trailing `\x00` padding.
-- **`<FlgNet>` topology resolution:** Resolves operand names and references via `(RID, UID, NID)` attributes inside `<Parts>` and `<Access>`, while preserving exact `<Wire>` connections across power rails, contacts, coils, and multi-pin function blocks.
+- **`<FlgNet>` topology resolution:** Resolves operand names and references via `(RID, UID, NID)` attributes inside `<Parts>` and `<Access>` (falling back to `parse_v13_binary_idents()` when TIA V13 SP1 archives omit `<IdentXmlPart>` XML), emits `OpenCon` for empty `<ORef/>` placeholders while counting genuinely dangling `<OCon>` references in `total_refs`, and preserves exact `<Wire>` connections across power rails, contacts, coils, and multi-pin function blocks.
 - **`<SCLSource>` decoding:** Unescapes TIA XML sequences (e.g., `_x000D_`, `_x000A_`, `_xXXXX_`) to restore clean Structured Control Language text.
 - **GRAPH SFC & `TrCoil` linking (`graph.py`):** Parses `<GraphStructure>` XML blobs, resolves `G7_StepPlus` step/transition metadata from `IdentXmlPart`, and links `<FlgNet RefId="...">` transition rungs containing `TrCoil` (`---( # )---`) coils back to their owning transitions.
 

@@ -16,7 +16,7 @@ from .svg_renderer import render_network_svg, render_project_svg, write_project_
 from .sysmac_migration import generate_sysmac_migration, render_network_st, write_sysmac_migration
 from .xref import build_xref, format_xref_markdown
 
-__version__ = "0.6.3"
+__version__ = "0.6.4"
 
 __all__ = [
     "__version__",

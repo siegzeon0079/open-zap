@@ -37,7 +37,7 @@ Inspector offline de proyectos Siemens TIA Portal y SimaticML sin dependencias e
   - Archivos de proyecto TIA Portal `.zap15`–`.zap21`
   - Archivos `.zip` y paquetes anidados `.zip`-con-`.zap*`
   - Carpetas descomprimidas de proyectos TIA Portal (que contengan `*.ap*` y `System/PEData.plf`)
-  - Archivos directos `System/PEData.plf`
+  - Archivos directos `System/PEData.plf` y respaldos independientes de runtime HMI (`RtData.plf` / `RtData.idx` sin `PEData.plf`)
   - Archivos y carpetas **SimaticML / TIA Openness / VCI `.xml`** (tanto LAD `<FlgNet>` como SCL `<StructuredText>`)
 - **Alcance:**
   - Estrictamente **Siemens TIA Portal** (lógica LAD `<FlgNet>`, FBD `<FlgNet Lang="FBD_CLASSIC">`, SCL `<SCLSource>` y GRAPH SFC: verificada offline en **V13 SP1–V21**; referencias de hardware MLFB: **V10.5–V21**).
@@ -47,7 +47,7 @@ Inspector offline de proyectos Siemens TIA Portal y SimaticML sin dependencias e
 
 ## Características
 
-- **Extracción 100% Offline de LAD (`<FlgNet>`) y SCL (`<SCLSource>`):** Reconstruye redes LAD preservando la topología completa `<Wire>` y la resolución de operandos `(RID, UID, NID)`, además de bloques SCL textuales (`scl/block_XX.scl`) con comentarios, sangría, operadores, palabras clave, símbolos y llamadas.
+- **Extracción 100% Offline de LAD (`<FlgNet>`) y SCL (`<SCLSource>`):** Reconstruye redes LAD preservando la topología completa `<Wire>` y la resolución de operandos `(RID, UID, NID)` — incluyendo **resolución binaria de Ident en `PEData.plf` de TIA V13 SP1** para llamadas `<LRef>`/`<CRef>` y conteo preciso de `OpenCon` vs. `<OCon>` sin resolver (`Ref#`) — además de bloques SCL textuales (`scl/block_XX.scl`) con comentarios, sangría, operadores, palabras clave, símbolos y llamadas.
 - **Ingesta SimaticML / VCI XML:** Carga archivos `.xml` individuales o carpetas completas exportadas desde TIA Openness / VCI con el mismo flujo de trabajo.
 - **Renderizador SVG IEC Nativo de Escalera, FBD y GRAPH (`--svg`):** Paletas clara y oscura con salidas separadas: escalera pura (`svg/network_XX.svg` + `svg/ladder_all.svg`), FBD IEC 61131-3 nativo (`svg/fbd/fbd_XX.svg`), GRAPH SFC (`svg/graph/graph_<slug>.svg` + `svg/graph/graph_all.svg`) y escalones de transición `TrCoil` `---( # )---` (`svg/graph_transitions/transition_XX.svg`).
 - **Exportación PLCopen TC6 XML 2.01 (`--plcopen`):** Salida IEC 61131-10 (`plcopen.xml`) que incluye POUs `<LD>` (LAD), `<FBD>` (FBD), `<ST>` (SCL) y `<SFC>` (GRAPH).
@@ -56,7 +56,7 @@ Inspector offline de proyectos Siemens TIA Portal y SimaticML sin dependencias e
 - **Linter Estático PLC (`open-zap lint` / `--lint`):** Detecta reglas `OZ001`–`OZ008` en LAD y SCL con salida en texto, JSON y **SARIF 2.1.0** para GitHub Code Scanning.
 - **Paquete de Migración Omron Sysmac Studio (`open-zap sysmac` / `--sysmac`):** Genera `sysmac_program.st`, `local_variables.csv`, `global_variables.csv`, `sysmac_ladder_guide.md` y `migration_checklist.md` — incluyendo traducción nativa a ST IEC para operaciones matemáticas LAD/FBD (`Add`/`Sub`/`Mul`/`Div`/`Mod`), bloques de flanco `PBox`/`NBox`, `Convert`, `LIMIT`, `ResetIECTimerCoil`, `Not` en línea y bloques temporizador/contador/`Call` en FBD.
 - **Dossier HTML Interactivo ISA-101 (`--html`) e Interfaz Local (`open-zap ui`):** Visor HTML autónomo de un solo archivo (sin URLs externas) con selector global **`Default | All LAD | All FBD | All ST`** en la barra superior además de pestañas de Escalera pura y FBD que incluyen selector **`LAD | FBD | ST`** por red (Copiar/Descargar dinámico para `_lad.svg`, `_fbd.svg` y `.st`), Bloques SCL (Copiar/Descargar `.scl`), GRAPH SFC (Copiar/Descargar `.svg`), Referencias Cruzadas, Lint, Hardware y TOs, Migración Sysmac y PLCopen XML, además de un servidor local `127.0.0.1` con arrastrar y soltar, inspector de rutas locales, Diff Semántico (2 archivos) y descargas `HTML` / `PLCopen XML` / `Ladder SVG` / `GRAPH SVG` / `SARIF` / `Sysmac ZIP`.
-- **Inventario de Hardware, Technology Objects y HMI:** Extrae números de pedido MLFB, tipos/instancias TO (`PositioningAxis`, `PID_Compact`, etc.), direcciones de tablas de observación y pantallas/widgets WinCC HMI.
+- **Inventario de Hardware, Technology Objects y HMI:** Extrae números de pedido MLFB, tipos/instancias TO (`PositioningAxis`, `PID_Compact`, etc.), direcciones de tablas de observación y pantallas/widgets WinCC HMI (incluyendo respaldos HMI independientes que solo contienen `RtData.plf`).
 
 ---
 
@@ -160,12 +160,13 @@ Siemens, SIMATIC, STEP 7, TIA Portal y SINAMICS son marcas registradas de Siemen
 
 ### Privacidad y Desarrollo Limpio
 
-`open-zap` no contiene telemetría, no tiene dependencias externas de Python en tiempo de ejecución ni incluye binarios o DLLs de fabricantes. Al usar la aplicación web de GitHub Pages, todo el análisis se ejecuta 100% de forma local en tu navegador mediante WebAssembly (Pyodide).
+`open-zap` no contiene telemetría, no tiene dependencias externas de Python en tiempo de ejecución ni incluye binarios o DLLs de fabricantes. Al usar la aplicación web de GitHub Pages, todo el análisis se ejecuta 100% de forma local en tu navegador mediante WebAssembly (Pyodide). Tanto la shell de Pages como los dossiers HTML independientes incluyen un pie de página bilingüe EN/ES de exención de marcas Siemens/OMRON/PLCopen (deduplicado automáticamente dentro del iframe de Pages).
 
 ---
 
 ## Documentación y Contribuciones
 
+- **Versión actual:** `v0.6.4` (`80` pruebas unitarias `pytest` aprobadas, solo stdlib).
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — arquitectura del pipeline, recuperación `PEData.plf` / `<FlgNet>`, enlace GRAPH SFC + `TrCoil`, separación SVG y despliegue Pyodide WASM.
 - [CONTRIBUTING.md](CONTRIBUTING.md) — configuración local, verificación, compatibilidad Python 3.11 y reglas *clean-room*.
 - [SECURITY.md](SECURITY.md) — modelo de seguridad offline y reporte privado de vulnerabilidades.

@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.4] - 2026-12-24
+
 ### Added
 - **Standalone `RtData.plf` HMI Runtime Backup Support (`Z6.8.1c`):** Extended `_load_from_zipfile()`, `load_project_inputs()`, and `process_loaded_project()` in `extractor.py` to load HMI-only backups containing `RtData.plf` without `PEData.plf` (`hmi_only=True`, `tia_version="unknown (HMI runtime backup)"`), extracting `hmi_inventory` and generating reports / HTML dossiers cleanly with 0 PLC networks.
 - **Bilingual Clean-Room Trademark Disclaimer Footer & Iframe Dedup (`Z6.7.9`):** Added a compact bilingual EN/ES `<footer>` covering Siemens AG, OMRON Corporation / Sysmac Studio, and PLCopen trademarks to both `scripts/build_pages.py` and `open_zap.html_dossier`, with `.in-iframe footer { display: none; }` and a `window.self !== window.top` boot guard so the inner dossier footer is hidden inside the Pages iframe.
