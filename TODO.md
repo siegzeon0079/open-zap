@@ -25,3 +25,9 @@
 - [x] **Z6.11.1** — Read-only multi-screen widget ownership recon across `Samples/` and `Samples/PLCs.backup/` confirming `RtData.plf` `SCREEN`/`VIEW_*` relational tables and `PEData.plf` `05 10 cb 00` parent-screen handles.
 - [x] **Z6.11.2** — Extract deterministic `screen_layouts` from `RtData.plf` and `PEData.plf`, add `render_hmi_screen_wireframes()`, and wire the multi-screen SVG selector bar into `html_dossier.py`.
 - [x] **Z6.11.3** — Bilingual docs sync and `v0.6.7` release cut.
+
+## Wave 6 — 1-to-1 HMI Captions & Multi-Page Runtime Text (`Z6.12.1 -> Z6.12.2 -> Z6.12.2b -> Z6.12.3`)
+- [x] **Z6.12.1** — Verify `PEData.plf` widget OID caption handles and `RtData.plf` multi-page `\x05Start` text-store framing.
+- [x] **Z6.12.2** — Join HMI captions 1-to-1 to widgets and render them on SVG wireframes, `<title>` tooltips, HTML dossiers, and Markdown `Caption` columns.
+- [x] **Z6.12.2b** — Reassemble and parse exact multi-page `RtData.plf` `\x05Start` payload records.
+- [x] **Z6.12.3** — Document the verified binary framing, synchronize bilingual docs, verify `0.6.8`, and cut the release.

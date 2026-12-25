@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.8] - 2026-12-24
+
+### Added
+- **1-to-1 HMI Widget Captions & Multi-Page Runtime Text (`Z6.12.1 -> Z6.12.2 -> Z6.12.2b -> Z6.12.3`):** Joined `PEData.plf` widget self-handles and `TextFieldText` / `FormattedText01` caption records 1-to-1 by widget OID with append-only last-wins deduplication. Reassembled consecutive 128 KB `RtData.plf` `r_blobs` for multi-page `\x05Start` text stores, resolved text IDs through runtime directories and payload records, and linked runtime button/output text to widget records. Rendered captions on SVG wireframes with `<title>` tooltips and exposed the joined text in HTML dossier output and the Markdown `Caption` column.
+
+### Changed
+- **HMI Binary Framing Documentation & Bilingual Release Sync (`Z6.12.3`):** Permanently documented the verified `PEData.plf` caption/OID and `RtData.plf` multi-page text framing in `docs/ARCHITECTURE.md`, synchronized `README.md`, `README.es.md`, and `TODO.md`, and cut `v0.6.8`.
+
 ## [0.6.7] - 2026-12-24
 
 ### Added
