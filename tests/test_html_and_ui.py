@@ -424,9 +424,13 @@ def test_dossier_renders_enriched_hmi_inventory() -> None:
             "has_hmi_runtime_file": True,
             "screens": ["Alarm_Screen", "Menú_Principal"],
             "widgets": ["Button_9", "Start_PB"],
-            "widget_details": [{"name": "Start_PB", "class": "Button"}],
-            "captions": ["Alarm Active", "Cycle Start"],
+            "widget_details": [
+                {"name": "Start_PB", "class": "Button", "left": 214, "top": 57, "width": 130, "height": 54}
+            ],
+            "captions": ["Alarm Active", "Cycle Start", "POWER"],
+            "button_captions": ["POWER"],
             "hmi_tags": ["ConveyorSpeed", "SystemStartPB"],
+            "plc_tag_links": [{"tag": "SystemStartPB", "networks": [1, 4]}],
             "popup_screens": 2,
         },
     }
@@ -434,9 +438,16 @@ def test_dossier_renders_enriched_hmi_inventory() -> None:
     assert "Menú_Principal" in doc
     assert "hw_popup_screens" in doc
     assert "<strong>2</strong>" in doc
-    assert "<td><code>Start_PB</code></td><td><code>Button</code></td>" in doc
+    assert "<td><code>Start_PB</code></td><td><code>Button</code></td><td><code>214, 57, 130×54</code></td>" in doc
+    assert "Bounds (L, T, W×H)" in doc
+    assert "Button Captions" in doc
+    assert "POWER" in doc
     assert "Cycle Start" in doc
     assert "SystemStartPB" in doc
+    assert "NW01, NW04" in doc
+    assert "HMI ↔ PLC Tag Cross-Reference" in doc
+    assert "Referencia Cruzada HMI ↔ PLC" in doc
+    assert "Textos de Botones" in doc
     assert "Textos de Pantalla" in doc
     assert "Etiquetas HMI" in doc
     assert "Pantallas emergentes" in doc

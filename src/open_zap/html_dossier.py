@@ -394,7 +394,9 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
     hmi_widgets = list(hmi_obj.get("widgets") or [])
     hmi_widget_details = list(hmi_obj.get("widget_details") or [])
     hmi_captions = list(hmi_obj.get("captions") or [])
+    hmi_btn_captions = list(hmi_obj.get("button_captions") or [])
     hmi_tags = list(hmi_obj.get("hmi_tags") or [])
+    hmi_plc_links = list(hmi_obj.get("plc_tag_links") or [])
     hmi_popup_count = int(hmi_obj.get("popup_screens") or 0)
 
     hw_html = "".join(f"<li><code>{_esc(m)}</code></li>" for m in hw_list) or '<li class="muted" data-i18n="none_detected">None detected</li>'
@@ -407,17 +409,43 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
         else ""
     )
     if hmi_widget_details:
-        hmi_widget_rows = "".join(
-            f"<tr><td><code>{_esc(wd.get('name', ''))}</code></td><td><code>{_esc(wd.get('class', ''))}</code></td></tr>"
+        hmi_has_geom = any(
+            "left" in wd and "top" in wd and "width" in wd and "height" in wd
             for wd in hmi_widget_details
         )
-        hmi_widgets_section = (
-            f'<h4 data-i18n="hw_widgets_label">Widgets</h4>'
-            f'<table class="data-table"><thead><tr>'
-            f'<th data-i18n="hw_col_widget">Widget</th>'
-            f'<th data-i18n="hw_col_class">Class</th>'
-            f'</tr></thead><tbody>{hmi_widget_rows}</tbody></table>'
-        )
+        if hmi_has_geom:
+            rows_list: list[str] = []
+            for wd in hmi_widget_details:
+                if "left" in wd and "top" in wd and "width" in wd and "height" in wd:
+                    bounds_txt = f"{wd['left']}, {wd['top']}, {wd['width']}×{wd['height']}"
+                else:
+                    bounds_txt = "—"
+                rows_list.append(
+                    f"<tr><td><code>{_esc(wd.get('name', ''))}</code></td>"
+                    f"<td><code>{_esc(wd.get('class', ''))}</code></td>"
+                    f"<td><code>{_esc(bounds_txt)}</code></td></tr>"
+                )
+            hmi_widget_rows = "".join(rows_list)
+            hmi_widgets_section = (
+                f'<h4 data-i18n="hw_widgets_label">Widgets</h4>'
+                f'<table class="data-table"><thead><tr>'
+                f'<th data-i18n="hw_col_widget">Widget</th>'
+                f'<th data-i18n="hw_col_class">Class</th>'
+                f'<th data-i18n="hw_col_bounds">Bounds (L, T, W×H)</th>'
+                f'</tr></thead><tbody>{hmi_widget_rows}</tbody></table>'
+            )
+        else:
+            hmi_widget_rows = "".join(
+                f"<tr><td><code>{_esc(wd.get('name', ''))}</code></td><td><code>{_esc(wd.get('class', ''))}</code></td></tr>"
+                for wd in hmi_widget_details
+            )
+            hmi_widgets_section = (
+                f'<h4 data-i18n="hw_widgets_label">Widgets</h4>'
+                f'<table class="data-table"><thead><tr>'
+                f'<th data-i18n="hw_col_widget">Widget</th>'
+                f'<th data-i18n="hw_col_class">Class</th>'
+                f'</tr></thead><tbody>{hmi_widget_rows}</tbody></table>'
+            )
     elif hmi_widgets:
         hmi_widgets_section = (
             f'<h4 data-i18n="hw_widgets_label">Widgets</h4>'
@@ -425,6 +453,12 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
         )
     else:
         hmi_widgets_section = ""
+    hmi_btn_captions_section = (
+        f'<h4 data-i18n="hw_btn_captions">Button Captions</h4>'
+        f'<ul>{"".join(f"<li><code>{_esc(c)}</code></li>" for c in hmi_btn_captions)}</ul>'
+        if hmi_btn_captions
+        else ""
+    )
     hmi_captions_section = (
         f'<h4 data-i18n="hw_captions">Screen Captions</h4>'
         f'<ul>{"".join(f"<li><code>{_esc(c)}</code></li>" for c in hmi_captions)}</ul>'
@@ -437,6 +471,21 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
         if hmi_tags
         else ""
     )
+    if hmi_plc_links:
+        link_rows = "".join(
+            f"<tr><td><code>{_esc(lnk.get('tag', ''))}</code></td>"
+            f"<td><code>{_esc(', '.join(f'NW{int(n):02d}' for n in (lnk.get('networks') or [])))}</code></td></tr>"
+            for lnk in hmi_plc_links
+        )
+        hmi_plc_links_section = (
+            f'<h4 data-i18n="hw_hmi_plc_links">HMI ↔ PLC Tag Cross-Reference</h4>'
+            f'<table class="data-table"><thead><tr>'
+            f'<th data-i18n="hw_col_hmi_tag">HMI Tag</th>'
+            f'<th data-i18n="hw_col_plc_nws">PLC Networks</th>'
+            f'</tr></thead><tbody>{link_rows}</tbody></table>'
+        )
+    else:
+        hmi_plc_links_section = ""
 
     # Sysmac Migration sub-tabs
     sysmac_order = [
@@ -885,8 +934,10 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
         {hmi_popup_html}
         <ul>{hmi_html}</ul>
         {hmi_widgets_section}
+        {hmi_btn_captions_section}
         {hmi_captions_section}
         {hmi_tags_section}
+        {hmi_plc_links_section}
       </div>
     </div>
   </section>
@@ -970,8 +1021,13 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
       hw_widgets_label: 'Widgets',
       hw_col_widget: 'Widget',
       hw_col_class: 'Class',
+      hw_col_bounds: 'Bounds (L, T, W×H)',
+      hw_btn_captions: 'Button Captions',
       hw_captions: 'Screen Captions',
       hw_hmi_tags: 'HMI Tags',
+      hw_hmi_plc_links: 'HMI ↔ PLC Tag Cross-Reference',
+      hw_col_hmi_tag: 'HMI Tag',
+      hw_col_plc_nws: 'PLC Networks',
       none_detected: 'None detected',
       empty_lad: 'No LAD networks extracted.',
       empty_scl: 'No SCL blocks extracted.',
@@ -1052,8 +1108,13 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
       hw_widgets_label: 'Widgets',
       hw_col_widget: 'Widget',
       hw_col_class: 'Clase',
+      hw_col_bounds: 'Coordenadas (I, S, A×Al)',
+      hw_btn_captions: 'Textos de Botones',
       hw_captions: 'Textos de Pantalla',
       hw_hmi_tags: 'Etiquetas HMI',
+      hw_hmi_plc_links: 'Referencia Cruzada HMI ↔ PLC',
+      hw_col_hmi_tag: 'Etiqueta HMI',
+      hw_col_plc_nws: 'Redes PLC',
       none_detected: 'Ninguno detectado',
       empty_lad: 'No se extrajeron redes LAD.',
       empty_scl: 'No se extrajeron bloques SCL.',

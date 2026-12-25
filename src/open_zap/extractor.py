@@ -997,23 +997,43 @@ _HMI_TOOLBOX_DEFAULTS: frozenset[str] = frozenset(
 )
 
 
-def _extract_pe_hmi_objects(
+_HMI_WIDGET_CLASS_FROM_PREFIX: tuple[tuple[str, str], ...] = (
+    ("Symbolic I/O field", "SymbolicIOField"),
+    ("Graphic view", "GraphicView"),
+    ("Text field", "TextField"),
+    ("IO field", "IOField"),
+    ("O field", "IOField"),
+    ("Rectangle", "Rectangle"),
+    ("Ellipse", "Ellipse"),
+    ("Button", "Button"),
+    ("Circle", "Circle"),
+    ("Switch", "Switch"),
+    ("Gauge", "Gauge"),
+    ("Bar", "Bar"),
+)
+_HMI_GEOM_HEADER = b"\x20\x00\x00\x00\x10\x00\x00\x00\xff\xff\xff\xff"
+
+
+def _infer_hmi_widget_class(widget_name: str) -> str:
+    low = widget_name.lower()
+    for prefix, cls_name in _HMI_WIDGET_CLASS_FROM_PREFIX:
+        if low.startswith(prefix.lower()):
+            return cls_name
+    return "Widget"
+
+
+def _extract_pe_hmi_objects_with_geom(
     buf: bytes,
     cls_name: bytes,
     *,
     filter_toolbox_defaults: bool = False,
-) -> list[str]:
-    """Extract UTF-8 object names from PEData '<u32> <author_lp> <name_lp> <cls_lp>!' records.
-
-    Requiring the preceding length-prefixed author field prevents unnamed
-    records (e.g. '<u32> <author_lp> ScreenView!') from leaking author
-    usernames into the extracted screen or widget lists.
-    """
+) -> dict[str, dict[str, int]]:
+    """Extract UTF-8 object names (and optional PEData geometry) from '<u32> <author_lp> <name_lp> <cls_lp>!' records."""
     if not buf:
-        return []
+        return {}
     needle = bytes([len(cls_name) + 1]) + cls_name + b"!"
     cls_text = cls_name.decode("ascii")
-    out: set[str] = set()
+    out: dict[str, dict[str, int]] = {}
     pos = 0
     while True:
         i = buf.find(needle, pos)
@@ -1052,27 +1072,83 @@ def _extract_pe_hmi_objects(
                 continue
             if filter_toolbox_defaults and s in _HMI_TOOLBOX_DEFAULTS:
                 break
-            out.add(s)
+            geom: dict[str, int] = {}
+            after = buf[i + len(needle) : i + len(needle) + 60]
+            if len(after) >= 56 and after[:12] == _HMI_GEOM_HEADER:
+                height = int.from_bytes(after[36:40], "little")
+                left = int.from_bytes(after[44:48], "little")
+                top = int.from_bytes(after[48:52], "little")
+                width = int.from_bytes(after[52:56], "little")
+                if 0 <= left <= 10000 and 0 <= top <= 10000 and 1 <= width <= 10000 and 1 <= height <= 10000:
+                    geom = {"left": left, "top": top, "width": width, "height": height}
+            if s not in out or (geom and not out[s]):
+                out[s] = geom
             break
+        pos = i + len(needle)
+    return dict(sorted(out.items()))
+
+
+def _extract_pe_hmi_objects(
+    buf: bytes,
+    cls_name: bytes,
+    *,
+    filter_toolbox_defaults: bool = False,
+) -> list[str]:
+    """Extract UTF-8 object names from PEData '<u32> <author_lp> <name_lp> <cls_lp>!' records."""
+    return sorted(_extract_pe_hmi_objects_with_geom(buf, cls_name, filter_toolbox_defaults=filter_toolbox_defaults))
+
+
+def _extract_pe_screenview_variant_b(buf: bytes) -> list[str]:
+    """Extract custom ScreenView names stored at after[32:] as '<len+1:u8> <screen_name>'."""
+    if not buf:
+        return []
+    needle = bytes([len(b"ScreenView") + 1]) + b"ScreenView!"
+    out: set[str] = set()
+    pos = 0
+    while True:
+        i = buf.find(needle, pos)
+        if i < 0:
+            break
+        after = buf[i + len(needle) : i + len(needle) + 120]
+        if len(after) >= 34 and after[:12] == _HMI_GEOM_HEADER:
+            slen = after[32]
+            if 2 <= slen <= 80 and 33 + (slen - 1) <= len(after):
+                raw = after[33 : 33 + slen - 1]
+                try:
+                    name = raw.decode("utf-8")
+                except UnicodeDecodeError:
+                    name = ""
+                if (
+                    name
+                    and name.isprintable()
+                    and not name.startswith("Siemens.")
+                    and name != "ScreenView"
+                    and any(ch.isalpha() for ch in name)
+                ):
+                    out.add(name)
         pos = i + len(needle)
     return sorted(out)
 
 
-def _extract_pe_hmi_captions(buf: bytes) -> list[str]:
-    """Extract deduplicated UTF-8 captions from PEData u32-length-prefixed TextFieldText records."""
+def _extract_pe_hmi_captions_split(buf: bytes) -> tuple[list[str], list[str]]:
+    """Extract deduplicated UTF-8 captions from TextFieldText and FormattedText01 records."""
     if not buf:
-        return []
-    out: list[str] = []
-    seen: set[str] = set()
-    # Anchor directly on the trailing marker for fast scanning on large PLF files.
+        return [], []
+    tf_out: set[str] = set()
+    btn_out: set[str] = set()
     marker = b"\x04\x00\x00\x00Text"
     pos = 0
     while True:
         idx = buf.find(marker, pos)
         if idx < 0:
             break
-        tail = buf[idx + len(marker) + 4 : idx + len(marker) + 4 + 17]
-        if tail == b"\x0d\x00\x00\x00TextFieldText":
+        tail_base = idx + len(marker) + 4
+        target: set[str] | None = None
+        if buf[tail_base : tail_base + 17] == b"\x0d\x00\x00\x00TextFieldText":
+            target = tf_out
+        elif buf[tail_base : tail_base + 19] == b"\x0f\x00\x00\x00FormattedText01":
+            target = btn_out
+        if target is not None:
             for back in range(1, min(121, idx - 3)):
                 len_pos = idx - back - 4
                 if len_pos < 0:
@@ -1084,12 +1160,74 @@ def _extract_pe_hmi_captions(buf: bytes) -> list[str]:
                         text = raw.decode("utf-8").strip()
                     except UnicodeDecodeError:
                         break
-                    if text and all(ch.isprintable() or ch == " " for ch in text) and text not in seen:
-                        seen.add(text)
-                        out.append(text)
+                    if text and all(ch.isprintable() or ch == " " for ch in text):
+                        target.add(text)
                     break
         pos = idx + len(marker)
-    return sorted(out)
+    return sorted(tf_out), sorted(btn_out)
+
+
+def _extract_pe_hmi_captions(buf: bytes) -> list[str]:
+    tf_caps, btn_caps = _extract_pe_hmi_captions_split(buf)
+    return sorted(set(tf_caps) | set(btn_caps))
+
+
+def _extract_rt_hmi_widget_geoms(buf: bytes) -> dict[str, dict[str, int]]:
+    """Extract UTF-16LE runtime widget rects from RtData.plf '01 50 <L:u16><T:u16><R:u16><B:u16>' records."""
+    if not buf:
+        return {}
+    out: dict[str, dict[str, int]] = {}
+    for m in _HMI_WIDGET_U16_RE.finditer(buf):
+        name = m.group(0).decode("utf-16le", errors="ignore")
+        if not name:
+            continue
+        tail = buf[m.end() : m.end() + 48]
+        idx50 = tail.find(b"\x01\x50")
+        if idx50 >= 0 and idx50 + 10 <= len(tail):
+            left = int.from_bytes(tail[idx50 + 2 : idx50 + 4], "little")
+            top = int.from_bytes(tail[idx50 + 4 : idx50 + 6], "little")
+            right = int.from_bytes(tail[idx50 + 6 : idx50 + 8], "little")
+            bottom = int.from_bytes(tail[idx50 + 8 : idx50 + 10], "little")
+            width = right - left
+            height = bottom - top
+            if 0 <= left <= 10000 and 0 <= top <= 10000 and 1 <= width <= 10000 and 1 <= height <= 10000:
+                if name not in out:
+                    out[name] = {"left": left, "top": top, "width": width, "height": height}
+    return out
+
+
+def link_hmi_tags_to_plc_networks(
+    hmi_tags: list[str],
+    networks: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Cross-reference HMI tag names against PLC network operands (case-insensitive exact or suffix match)."""
+    if not hmi_tags or not networks:
+        return []
+    tag_map: dict[str, str] = {t.strip().lower(): t for t in hmi_tags if t and t.strip()}
+    if not tag_map:
+        return []
+    matches: dict[str, set[int]] = {t: set() for t in tag_map.values()}
+    for nw_pos, nw in enumerate(networks, start=1):
+        nw_idx = int(nw.get("index") or nw_pos)
+        for el in nw.get("elements") or []:
+            pins = el.get("pins") or {}
+            for raw_sym in pins.values():
+                if not isinstance(raw_sym, str):
+                    continue
+                cleaned = raw_sym.strip().strip('"')
+                if not cleaned:
+                    continue
+                low_full = cleaned.lower()
+                low_suffix = cleaned.rsplit(".", 1)[-1].strip('"').lower()
+                if low_full in tag_map:
+                    matches[tag_map[low_full]].add(nw_idx)
+                elif low_suffix in tag_map:
+                    matches[tag_map[low_suffix]].add(nw_idx)
+    return [
+        {"tag": tag, "networks": sorted(idxs)}
+        for tag, idxs in sorted(matches.items())
+        if idxs
+    ]
 
 
 def _extract_rt_hmi_tags(buf: bytes) -> list[str]:
@@ -1128,8 +1266,9 @@ def extract_hmi_inventory(plf: bytes, rt_plf: bytes | None) -> dict[str, Any]:
 
     combined = plf_all + rt_all
 
-    # Screens: PEData ScreenView! (supports custom/non-English names) + Screen_<N> fallback
+    # Screens: PEData ScreenView! (preceding-name + variant-B after[32:]) + Screen_<N> fallback
     screen_set: set[str] = set(_extract_pe_hmi_objects(plf_all, b"ScreenView"))
+    screen_set.update(_extract_pe_screenview_variant_b(plf_all))
     for m in re.finditer(rb"\bScreen_[0-9]+(?=[^0-9A-Za-z_]|b\x00)", combined):
         screen_set.add(m.group(0).decode("ascii", errors="ignore"))
     screens = sorted(screen_set)
@@ -1137,31 +1276,50 @@ def extract_hmi_inventory(plf: bytes, rt_plf: bytes | None) -> dict[str, Any]:
     # Popup screens count from PEData PopupScreen! object records
     popup_screens = len(_extract_pe_hmi_objects(plf_all, b"PopupScreen"))
 
-    # Widgets: PEData <Class>! structured details + ASCII <Widget>_<N> + RtData UTF-16LE <Widget>_<N>
-    widget_details_set: set[tuple[str, str]] = set()
+    # Widgets: PEData <Class>! structured details (+ geometry) + ASCII <Widget>_<N> + RtData UTF-16LE <Widget>_<N> (+ geometry)
+    widget_details_map: dict[tuple[str, str], dict[str, Any]] = {}
     widget_names: set[str] = set()
     for cls_bytes in _HMI_WIDGET_CLASSES:
         cls_name = cls_bytes.decode("ascii")
-        for wname in _extract_pe_hmi_objects(plf_all, cls_bytes, filter_toolbox_defaults=True):
+        for wname, geom in _extract_pe_hmi_objects_with_geom(
+            plf_all, cls_bytes, filter_toolbox_defaults=True
+        ).items():
             widget_names.add(wname)
-            widget_details_set.add((wname, cls_name))
+            entry: dict[str, Any] = {"name": wname, "class": cls_name}
+            entry.update(geom)
+            widget_details_map[(wname, cls_name)] = entry
 
     for m in _HMI_WIDGET_ASCII_RE.finditer(combined):
         widget_names.add(m.group(0).decode("ascii", errors="ignore"))
 
+    rt_geoms: dict[str, dict[str, int]] = {}
     if rt_all:
         for m in _HMI_WIDGET_U16_RE.finditer(rt_all):
             name = m.group(0).decode("utf-16le", errors="ignore")
             if name:
                 widget_names.add(name)
+        rt_geoms = _extract_rt_hmi_widget_geoms(rt_all)
+        existing_names: dict[str, dict[str, Any]] = {}
+        for (wname, _), entry in widget_details_map.items():
+            existing_names.setdefault(wname, entry)
+        for rname, geom in rt_geoms.items():
+            if rname in existing_names:
+                if "left" not in existing_names[rname]:
+                    existing_names[rname].update(geom)
+            else:
+                rcls = _infer_hmi_widget_class(rname)
+                entry = {"name": rname, "class": rcls}
+                entry.update(geom)
+                widget_details_map[(rname, rcls)] = entry
 
     widget_details = [
-        {"name": name, "class": cls}
-        for name, cls in sorted(widget_details_set, key=lambda pair: (pair[0], pair[1]))
+        widget_details_map[k]
+        for k in sorted(widget_details_map, key=lambda pair: (pair[0], pair[1]))
     ]
     widgets = sorted(widget_names)
 
-    captions = _extract_pe_hmi_captions(plf_all)
+    text_field_captions, button_captions = _extract_pe_hmi_captions_split(plf_all)
+    captions = sorted(set(text_field_captions) | set(button_captions))
     hmi_tags = _extract_rt_hmi_tags(rt_all)
 
     return {
@@ -1170,8 +1328,11 @@ def extract_hmi_inventory(plf: bytes, rt_plf: bytes | None) -> dict[str, Any]:
         "widgets": widgets,
         "widget_details": widget_details,
         "captions": captions,
+        "text_field_captions": text_field_captions,
+        "button_captions": button_captions,
         "hmi_tags": hmi_tags,
         "popup_screens": popup_screens,
+        "plc_tag_links": [],
     }
 
 
@@ -1233,22 +1394,43 @@ def render_markdown_report(data: dict[str, Any]) -> str:
             lines.append(f"- **Popup Screens:** `{hmi['popup_screens']}`")
         widget_details = hmi.get("widget_details") or []
         if widget_details:
+            has_geom = any("left" in wd and "top" in wd and "width" in wd and "height" in wd for wd in widget_details)
             lines.append("- **Widgets:**")
             lines.append("")
-            lines.append("| Widget | Class |")
-            lines.append("| --- | --- |")
-            for wd in widget_details:
-                lines.append(f"| `{wd['name']}` | `{wd['class']}` |")
+            if has_geom:
+                lines.append("| Widget | Class | Bounds (L, T, W×H) |")
+                lines.append("| --- | --- | --- |")
+                for wd in widget_details:
+                    if "left" in wd and "top" in wd and "width" in wd and "height" in wd:
+                        bstr = f"{wd['left']}, {wd['top']}, {wd['width']}×{wd['height']}"
+                    else:
+                        bstr = "—"
+                    lines.append(f"| `{wd['name']}` | `{wd['class']}` | `{bstr}` |")
+            else:
+                lines.append("| Widget | Class |")
+                lines.append("| --- | --- |")
+                for wd in widget_details:
+                    lines.append(f"| `{wd['name']}` | `{wd['class']}` |")
             extra_widgets = [w for w in (hmi.get("widgets") or []) if w not in {wd["name"] for wd in widget_details}]
             if extra_widgets:
                 lines.append("")
                 lines.append("- **Additional Runtime Widgets:** " + ", ".join(f"`{w}`" for w in extra_widgets))
         else:
             lines.append("- **Widgets:** " + (", ".join(f"`{w}`" for w in hmi.get("widgets") or []) or "None"))
+        if hmi.get("button_captions"):
+            lines.append("- **Button Captions:** " + ", ".join(f"`{c}`" for c in hmi["button_captions"]))
         if hmi.get("captions"):
             lines.append("- **Screen Captions:** " + ", ".join(f"`{c}`" for c in hmi["captions"]))
         if hmi.get("hmi_tags"):
             lines.append("- **HMI Tags:** " + ", ".join(f"`{t}`" for t in hmi["hmi_tags"]))
+        if hmi.get("plc_tag_links"):
+            lines.append("- **HMI ↔ PLC Tag Cross-Reference:**")
+            lines.append("")
+            lines.append("| HMI Tag | PLC Networks |")
+            lines.append("| --- | --- |")
+            for lnk in hmi["plc_tag_links"]:
+                nw_str = ", ".join(f"NW{n:02d}" for n in lnk["networks"])
+                lines.append(f"| `{lnk['tag']}` | `{nw_str}` |")
         lines.append("")
 
     if data["tag_addresses"]:
@@ -1346,6 +1528,10 @@ def process_loaded_project(
 
     res_pct = (100.0 * resolved_refs / total_refs) if total_refs else 100.0
     json_networks = [{k: v for k, v in nw.items() if k != "raw_xml"} for nw in networks]
+    hmi_inventory["plc_tag_links"] = link_hmi_tags_to_plc_networks(
+        hmi_inventory.get("hmi_tags") or [],
+        json_networks,
+    )
 
     data: dict[str, Any] = {
         "project_name": loaded["project_name"],

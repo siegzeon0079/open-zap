@@ -575,3 +575,135 @@ def test_hmi_filters_author_only_screenview_and_toolbox_defaults() -> None:
         {"name": "I/O field_1", "class": "IOField"},
         {"name": "Text field_2", "class": "TextField"},
     ]
+
+
+def test_hmi_button_captions_geometry_variant_b_and_plc_links() -> None:
+    """Verify FormattedText01 captions, PEData/RtData widget geometry, variant-B ScreenView!, and plc_tag_links."""
+    import struct
+    from open_zap.extractor import (
+        extract_hmi_inventory,
+        link_hmi_tags_to_plc_networks,
+        render_markdown_report,
+    )
+
+    def _named_obj_geom(name: str, cls_name: str, left: int, top: int, width: int, height: int, author: str = "ops") -> bytes:
+        ab = author.encode("utf-8")
+        nb = name.encode("utf-8")
+        cb = cls_name.encode("utf-8")
+        after = bytearray(56)
+        after[:12] = b"\x20\x00\x00\x00\x10\x00\x00\x00\xff\xff\xff\xff"
+        struct.pack_into("<I", after, 36, height)
+        struct.pack_into("<I", after, 44, left)
+        struct.pack_into("<I", after, 48, top)
+        struct.pack_into("<I", after, 52, width)
+        return (
+            struct.pack("<II", 0x2C, 0x35)
+            + bytes([len(ab) + 1]) + ab
+            + bytes([len(nb) + 1]) + nb
+            + bytes([len(cb) + 1]) + cb + b"!"
+            + bytes(after)
+        )
+
+    def _variant_b_screenview(screen_name: str, author: str = "ops") -> bytes:
+        ab = author.encode("utf-8")
+        sb = screen_name.encode("utf-8")
+        after = bytearray(48)
+        after[:12] = b"\x20\x00\x00\x00\x10\x00\x00\x00\xff\xff\xff\xff"
+        after[32] = len(sb) + 1
+        after[33 : 33 + len(sb)] = sb
+        return (
+            struct.pack("<II", 0x58, 0x2C)
+            + bytes([len(ab) + 1]) + ab
+            + bytes([len(b"ScreenView") + 1]) + b"ScreenView!"
+            + bytes(after)
+        )
+
+    def _cap(text: str, prop: bytes) -> bytes:
+        tb = text.encode("utf-8")
+        return (
+            struct.pack("<I", len(tb)) + tb
+            + struct.pack("<I", 4) + b"Text"
+            + b"\x08\x10\xc8\x00"
+            + struct.pack("<I", len(prop)) + prop
+        )
+
+    def _gen_tag(tag: str) -> bytes:
+        tb = tag.encode("utf-8")
+        return b"\x0fGeneratorHmiTag\x0cInvalidCycle\x01\x00\x00\x00\x00" + bytes([len(tb)]) + tb
+
+    plf = b"".join([
+        _variant_b_screenview("Pump_Overview"),
+        _named_obj_geom("Button_1", "Button", left=214, top=57, width=130, height=54),
+        _cap("SERVO 1", b"TextFieldText"),
+        _cap("POWER", b"FormattedText01"),
+        _cap("RUN", b"FormattedText01"),
+        _cap("", b"FormattedText01"),
+    ])
+    rt_plf = b"".join([
+        "Button_2".encode("utf-16le"),
+        b"\x00\x00\x01\x50",
+        struct.pack("<HHHH", 423, 129, 423 + 134, 129 + 55),
+        _gen_tag("M_Reset"),
+        b"\x00",
+        _gen_tag("Unused_Tag"),
+    ])
+
+    inv = extract_hmi_inventory(plf, rt_plf)
+    assert "Pump_Overview" in inv["screens"]
+    assert "ops" not in inv["screens"]
+    assert inv["text_field_captions"] == ["SERVO 1"]
+    assert inv["button_captions"] == ["POWER", "RUN"]
+    assert inv["captions"] == ["POWER", "RUN", "SERVO 1"]
+
+    by_name = {wd["name"]: wd for wd in inv["widget_details"]}
+    assert by_name["Button_1"] == {
+        "name": "Button_1",
+        "class": "Button",
+        "left": 214,
+        "top": 57,
+        "width": 130,
+        "height": 54,
+    }
+    assert by_name["Button_2"] == {
+        "name": "Button_2",
+        "class": "Button",
+        "left": 423,
+        "top": 129,
+        "width": 134,
+        "height": 55,
+    }
+
+    # Standalone RtData-only geometry check
+    inv_rt = extract_hmi_inventory(b"", rt_plf)
+    assert inv_rt["widget_details"] == [
+        {"name": "Button_2", "class": "Button", "left": 423, "top": 129, "width": 134, "height": 55}
+    ]
+
+    # HMI <-> PLC cross-reference (exact & DB suffix case-insensitive match)
+    fake_networks = [
+        {"index": 1, "source": "RAW", "elements": [{"name": "Contact", "instance": None, "pins": {"operand": '"DB_HMI".m_reset'}}]},
+        {"index": 3, "source": "RAW", "elements": [{"name": "Coil", "instance": None, "pins": {"operand": "M_Reset"}}]},
+    ]
+    links = link_hmi_tags_to_plc_networks(inv["hmi_tags"], fake_networks)
+    assert links == [{"tag": "M_Reset", "networks": [1, 3]}]
+    inv["plc_tag_links"] = links
+
+    md = render_markdown_report(
+        {
+            "project_name": "GeomCell",
+            "source": "synthetic://geom.zap18",
+            "metadata": {"tia_version": "V18", "ap_file": "GeomCell.ap18"},
+            "plf_stats": {"plf_bytes": len(plf), "chained_blobs": 0, "zlib_chunks": 0, "resolved_refs": 0, "total_refs": 0, "resolution_pct": 100.0},
+            "hardware_mlfbs": [],
+            "technology_objects": {"types": [], "instances": []},
+            "hmi_inventory": inv,
+            "tag_addresses": [],
+            "networks": fake_networks,
+            "scl_blocks": [],
+            "graph_blocks": [],
+        }
+    )
+    assert "Bounds (L, T, W×H)" in md
+    assert "214, 57, 130×54" in md
+    assert "**Button Captions:** `POWER`, `RUN`" in md
+    assert "| `M_Reset` | `NW01, NW03` |" in md

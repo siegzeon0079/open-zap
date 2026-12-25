@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **HMI Button Captions, Widget Geometry & HMI↔PLC Tag Links (`Z6.10.2`):** Extended `extract_hmi_inventory(plf, rt_plf)` in `extractor.py` to parse `FormattedText01` button captions (`button_captions` + `text_field_captions` alongside combined `captions`), variant-B `ScreenView!` screen names at `after[32:]`, pixel-exact `left`/`top`/`width`/`height` widget geometry from both `PEData.plf` (`after[36/44/48/52]`) and `RtData.plf` (`01 50 <L,T,R,B>`), and `link_hmi_tags_to_plc_networks()` cross-referencing `hmi_tags` against PLC network operands (`plc_tag_links`). Rendered `Bounds (L, T, W×H)`, button captions, and the HMI ↔ PLC table in Markdown reports and the bilingual EN/ES HTML dossier.
+
 ## [0.6.5] - 2026-12-24
 
 ### Added
