@@ -5,3 +5,7 @@
 - [x] **Z6.6.2** — Update `src/open_zap/sysmac_migration.py` to cleanly translate the top real-world blocks found in `Z6.6.1` + add unit tests in `tests/test_sysmac_migration.py` + update `CHANGELOG.md`.
 - [x] **Z6.7.1** — Add a dossier toolbar segmented control (`Default | All LAD | All FBD | All ST`) in `src/open_zap/html_dossier.py` that switches all cards in the active tab (`tab-ladder` / `tab-fbd`) simultaneously while keeping per-card overrides working, plus bilingual EN/ES labels and tests in `tests/test_html_and_ui.py`.
 - [x] **Z6.7.2** — Sync `README.md`, `README.es.md`, `docs/ARCHITECTURE.md`, and `CHANGELOG.md` (`Z6.6`, `Z6.7`), verify `pytest` and `build_pages.py`, and cut annotated tag `v0.6.3`.
+
+## Wave 2 — TIA V13 SP1 Fidelity & Release Polish (`Z6.8.1 -> Z6.8.2`)
+- [x] **Z6.8.1** — Resolve TIA V13 SP1 `PEData.plf` binary Ident records in `src/open_zap/extractor.py` so `<LRef>` and `<CRef CallType="GlobalCall">` calls resolve to canonical block/instance names instead of `Block#<ref_id>`, plus clean-room unit tests.
+- [ ] **Z6.8.2** — Bilingual docs sync, release verification, and `v0.6.4` cut.

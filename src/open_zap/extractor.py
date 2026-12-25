@@ -14,6 +14,7 @@ from __future__ import annotations
 import io
 import json
 import re
+import struct
 import xml.etree.ElementTree as ET
 import zipfile
 import zlib
@@ -324,6 +325,99 @@ def parse_ident_xml_parts(sources: list[tuple[str, bytes]]) -> tuple[dict[str, l
     return by_rid, part_count
 
 
+def parse_v13_binary_idents(sources: list[tuple[str, bytes]]) -> dict[str, list[dict[str, Any]]]:
+    """
+    Fallback parser for TIA Portal V13 SP1 binary Ident records in PEData.plf
+    (used when no <IdentXmlPart> XML documents are present).
+
+    Recognizes two binary record layouts:
+      - Format A: <1:u32> <0:u32> <29:u32> <rid:u32> <kind:u32> <slen:u8> <utf8[slen-1]> (<8,0>|<12,1>)
+      - Format B: <29:u32> <1:u32> <0:u32> <37:u32> <rid:u32> <kind:u32> <8:u32> <0:u32> <slen:u8> <utf8[slen-1]>
+    """
+    kind_map = {1: "GlobalAccess", 15: "Instruction"}
+    sig_a = struct.pack("<III", 1, 0, 29)
+    sig_b = struct.pack("<IIII", 29, 1, 0, 37)
+
+    by_rid: dict[str, list[dict[str, Any]]] = {}
+    seen: set[tuple[str, str, str]] = set()
+
+    def _record(rid_int: int, kind_int: int, raw_name: bytes, src_label: str) -> None:
+        mapped_kind = kind_map.get(kind_int)
+        if not mapped_kind:
+            return
+        try:
+            name = raw_name.decode("utf-8")
+        except UnicodeDecodeError:
+            return
+        if not name or not name.strip() or not all(ch.isprintable() for ch in name):
+            return
+        rid_str = str(rid_int)
+        key = (rid_str, mapped_kind, name)
+        if key in seen:
+            return
+        seen.add(key)
+        by_rid.setdefault(rid_str, []).append(
+            {
+                "rid": rid_str,
+                "kind": mapped_kind,
+                "scope": "Global",
+                "symbol": name,
+                "data_type": "",
+                "is_literal": False,
+                "bit_offset": None,
+                "is_watch_table": False,
+                "uids": set(),
+                "cs_pairs": set(),
+                "source": src_label,
+            }
+        )
+
+    for src_name, buf in sources:
+        n = len(buf)
+        # Format A
+        pos = 0
+        while True:
+            p = buf.find(sig_a, pos)
+            if p == -1:
+                break
+            pos = p + 4
+            if p + 21 > n:
+                continue
+            rid, kind = struct.unpack_from("<II", buf, p + 12)
+            slen = buf[p + 20]
+            if not (1 <= rid <= 100_000) or kind not in kind_map or not (2 <= slen <= 128):
+                continue
+            end_name = p + 21 + slen - 1
+            if end_name + 8 > n:
+                continue
+            t0, t1 = struct.unpack_from("<II", buf, end_name)
+            if not ((t0 == 8 and t1 == 0) or (t0 == 12 and t1 == 1)):
+                continue
+            _record(rid, kind, buf[p + 21 : end_name], f"{src_name}:V13A@{hex(p)}")
+
+        # Format B
+        pos = 0
+        while True:
+            p = buf.find(sig_b, pos)
+            if p == -1:
+                break
+            pos = p + 4
+            if p + 33 > n:
+                continue
+            rid, kind, t0, t1 = struct.unpack_from("<IIII", buf, p + 16)
+            slen = buf[p + 32]
+            if not (t0 == 8 and t1 == 0):
+                continue
+            if not (1 <= rid <= 100_000) or kind not in kind_map or not (2 <= slen <= 128):
+                continue
+            end_name = p + 33 + slen - 1
+            if end_name > n:
+                continue
+            _record(rid, kind, buf[p + 33 : end_name], f"{src_name}:V13B@{hex(p)}")
+
+    return by_rid
+
+
 def infer_network_nid(
     net_pairs: list[tuple[str, str]],
     by_rid: dict[str, list[dict[str, Any]]],
@@ -443,7 +537,10 @@ def parse_flgnets(
                     total_refs += 1 if ref_id else 0
                     has_instance = any(_local_tag(sub.tag) == "Instance" for sub in el)
                     res = resolve_rid(ref_id, by_rid, uid=uid, preferred_nid=nid)
-                    if res and not has_instance and res["kind"] in ("FBBlock", "DepDBBlock", "AufDBBlock"):
+                    if res and (
+                        res["kind"] == "GlobalAccess"
+                        or (not has_instance and res["kind"] in ("FBBlock", "DepDBBlock", "AufDBBlock"))
+                    ):
                         # Prefer FC/Instruction candidate if available for this RID
                         fc_cands = [
                             c for c in by_rid.get(ref_id, [])
@@ -465,6 +562,20 @@ def parse_flgnets(
                                 if ires:
                                     resolved_refs += 1
                                 inst_name = ires["symbol"] if ires else f"Inst#{irid}"
+                    if inst_name is None:
+                        child_oref = next(
+                            (sub for sub in el if _local_tag(sub.tag) == "ORef" and sub.attrib.get("RefId")),
+                            None,
+                        )
+                        if child_oref is not None:
+                            ires = resolve_rid(
+                                child_oref.attrib["RefId"],
+                                by_rid,
+                                uid=child_oref.attrib.get("UId", ""),
+                                preferred_nid=nid,
+                            )
+                            if ires:
+                                inst_name = ires["symbol"]
                     part_neg, neg_pins = _extract_part_negation(el)
                     parts_by_uid[uid] = {
                         "kind": "Call",
@@ -484,13 +595,26 @@ def parse_flgnets(
                     total_refs += 1 if ref_id else 0
                     has_instance = any(_local_tag(sub.tag) == "Instance" for sub in el)
                     res = resolve_rid(ref_id, by_rid, uid=lookup_uid, preferred_nid=nid)
-                    if res and not has_instance and res["kind"] in ("FBBlock", "DepDBBlock", "AufDBBlock"):
+                    if res and (
+                        res["kind"] == "GlobalAccess"
+                        or (not has_instance and res["kind"] in ("FBBlock", "DepDBBlock", "AufDBBlock"))
+                    ):
                         fc_cands = [
                             c for c in by_rid.get(ref_id, [])
                             if not c.get("is_watch_table") and c["kind"] in ("FCBlock", "Instruction", "SysFuncBlock")
                         ]
                         if fc_cands:
                             res = fc_cands[-1]
+                    child_orefs = [
+                        sub for sub in el if _local_tag(sub.tag) == "ORef" and sub.attrib.get("RefId")
+                    ]
+                    if res is None and code_block_el is None and child_orefs:
+                        res = resolve_rid(
+                            child_orefs[0].attrib["RefId"],
+                            by_rid,
+                            uid=child_orefs[0].attrib.get("UId", ""),
+                            preferred_nid=nid,
+                        )
                     if res:
                         resolved_refs += 1
                     call_name = res["symbol"] if res else f"Block#{ref_id}"
@@ -505,6 +629,15 @@ def parse_flgnets(
                                 if ires:
                                     resolved_refs += 1
                                 inst_name = ires["symbol"] if ires else f"Inst#{irid}"
+                    if inst_name is None and code_block_el is None and len(child_orefs) >= 2:
+                        ires = resolve_rid(
+                            child_orefs[1].attrib["RefId"],
+                            by_rid,
+                            uid=child_orefs[1].attrib.get("UId", ""),
+                            preferred_nid=nid,
+                        )
+                        if ires:
+                            inst_name = ires["symbol"]
                     part_neg, neg_pins = _extract_part_negation(el)
                     parts_by_uid[uid] = {
                         "kind": "Call",
@@ -898,6 +1031,9 @@ def process_loaded_project(
 
     metadata = parse_ap_metadata(loaded["ap_file"], loaded["ap_xml"])
     by_rid, ident_count = parse_ident_xml_parts(sources)
+    if ident_count == 0:
+        for rid_k, entries in parse_v13_binary_idents(sources).items():
+            by_rid.setdefault(rid_k, []).extend(entries)
     networks, resolved_refs, total_refs = parse_flgnets(sources, by_rid)
     scl_blocks = parse_scl_sources(sources)
     graph_sequences = extract_graph_sequences_from_sources(

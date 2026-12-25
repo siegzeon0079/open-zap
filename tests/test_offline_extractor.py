@@ -14,6 +14,8 @@ from open_zap.extractor import (
     parse_ap_metadata,
     parse_flgnets,
     parse_ident_xml_parts,
+    parse_v13_binary_idents,
+    process_loaded_project,
     reconstruct_plf_blobs,
 )
 from open_zap.plcopen import TC6_NS
@@ -271,3 +273,78 @@ def test_parse_flgnets_cref_user_fb_call_and_svg() -> None:
     assert svg_root.tag == "{http://www.w3.org/2000/svg}svg"
     assert "FB_Conveyor" in svg
     assert "FB_Conveyor_DB" in svg
+
+
+def test_v13_sp1_binary_ident_block_call_resolution() -> None:
+    """TIA V13 SP1 PEData.plf binary Ident records resolve LRef/CRef block calls without Block# fallbacks."""
+    import struct
+
+    def _v13_fmt_a(rid: int, kind: int, name: str, trail: tuple[int, int] = (8, 0)) -> bytes:
+        raw = name.encode("utf-8")
+        return struct.pack("<IIIII", 1, 0, 29, rid, kind) + bytes([len(raw) + 1]) + raw + struct.pack("<II", *trail)
+
+    def _v13_fmt_b(rid: int, kind: int, name: str) -> bytes:
+        raw = name.encode("utf-8")
+        return struct.pack("<IIIIIIII", 29, 1, 0, 37, rid, kind, 8, 0) + bytes([len(raw) + 1]) + raw
+
+    # Synthetic V13 SP1 binary Ident table (no <IdentXmlPart> XML):
+    # - RID 38 has both a CompileUnit (kind=3, ignored) and Instruction (kind=15, MB_SERVER)
+    # - RID 39 is its instance DB (kind=1, MB_SERVER_DB)
+    # - RID 14 is Format B Instruction (TONR)
+    # - RID 25 / RID 85 are GlobalCall target FB (PID_Loop) and instance DB (PID_Loop_DB)
+    bin_table = b"".join([
+        b"\x00\x00V13_HDR\x00",
+        _v13_fmt_a(38, 3, "CompileUnit 38"),
+        _v13_fmt_a(38, 15, "MB_SERVER"),
+        _v13_fmt_a(39, 1, "MB_SERVER_DB", trail=(12, 1)),
+        _v13_fmt_b(14, 15, "TONR"),
+        _v13_fmt_a(25, 1, "PID_Loop", trail=(12, 1)),
+        _v13_fmt_b(85, 1, "PID_Loop_DB"),
+        b"\x00\x00V13_END\x00",
+    ])
+
+    flg_page = b"""
+<FlgNet Lang="LAD_CLASSIC">
+  <Parts>
+    <LRef UId="10" RefId="38" EN="true" ENO="true"><ORef UId="11" RefId="39"/></LRef>
+    <LRef UId="20" RefId="14" EN="false" ENO="false"/>
+    <CRef UId="30" CallType="GlobalCall" RefId="86">
+      <ORef UId="31" RefId="25"/>
+      <ORef UId="32" RefId="85"/>
+    </CRef>
+    <LRef UId="40" RefId="999"/>
+  </Parts>
+  <Wires>
+    <Wire UId="50"><Powerrail/><PCon UId="10" PinName="EN"/></Wire>
+  </Wires>
+</FlgNet>
+"""
+    plf = _build_plf_from_pages([flg_page]) + bin_table
+    loaded = {
+        "source": "synthetic://v13.zap13",
+        "out_slug": "v13_synth",
+        "project_name": "V13Synth",
+        "ap_file": "V13Synth.ap13",
+        "ap_xml": b"<Document><ProductName>TIA Portal V13</ProductName></Document>",
+        "plf": plf,
+        "rt_plf": None,
+    }
+
+    # Direct helper check
+    v13_map = parse_v13_binary_idents([("RAW", plf)])
+    assert any(e["symbol"] == "MB_SERVER" and e["kind"] == "Instruction" for e in v13_map["38"])
+    assert all(e["symbol"] != "CompileUnit 38" for e in v13_map["38"])
+    assert any(e["symbol"] == "TONR" and e["kind"] == "Instruction" for e in v13_map["14"])
+
+    # Full pipeline check
+    proj = process_loaded_project(loaded, None)
+    assert len(proj["networks"]) == 1
+    els = {el["uid"]: el for el in proj["networks"][0]["elements"]}
+    assert els["10"]["kind"] == "Call"
+    assert els["10"]["name"] == "MB_SERVER"
+    assert els["10"]["instance"] == "MB_SERVER_DB"
+    assert els["20"]["name"] == "TONR"
+    assert els["30"]["name"] == "PID_Loop"
+    assert els["30"]["instance"] == "PID_Loop_DB"
+    # Genuine unknown RefId still falls back honestly to Block#999
+    assert els["40"]["name"] == "Block#999"
