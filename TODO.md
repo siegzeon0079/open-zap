@@ -51,3 +51,4 @@
 - [x] **Z6.21** — Lock Classic Tab Bar (`nav.tabs` / `.tab-btn` / `.tab-btn.active`) and `.view-toggle-btn` to the canonical ISA-101.01 spec matching `open-awl` `v0.6.20` and `open-smc2` `v0.5.10` (`v0.6.20`).
 - [x] **Z6.22** — Lock Text Code Visualizer (`pre.code-box` well, `Copy`/`Download` buttons, and single-pass stdlib `_highlight_scl_st()` with ISA-101.01 syntax palette) (`v0.6.21`).
 - [x] **Z6.23** — Lock Viewer Pane Header Bar (`.nw-head` / `.code-toolbar` `44px`, `8px 14px`, `14px` `700` UI sans title, `11px` `600` metadata pill, `4px 9px` toggle, Dark `#2563EB` Download specificity fix) (`v0.6.22`).
+- [x] **Z6.24** — ISA-101.01 Graphical Visualizer parity (`svg_renderer.py` `var(--svg-*)`, neutral-slate FB/FN, `MIN_LAD_WIDTH=960`, `<g class="svg-hdr">` inline crop, `Copy PNG`, SFC neutral-slate parity, `export.zip` in `build_pages.py`) (`v0.6.23`).

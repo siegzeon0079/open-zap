@@ -415,9 +415,10 @@ def test_graph_svg_css_variables_match_dossier_tokens() -> None:
     assert seq is not None
     svg = seq.to_svg()
 
-    for token in ("--bg-surface", "--bg-elevated", "--bg-canvas", "--border", "--accent-warn"):
+    for token in ("--svg-bg", "--svg-box", "--svg-box-stroke", "--svg-wire", "--svg-pin-lbl"):
         assert token in svg
-    for stale in ("--bg-panel", "--bg-card", "--border-strong", "--border-subtle"):
+    assert "#2563EB" in svg
+    for stale in ("--bg-panel", "--bg-card", "--border-strong", "--border-subtle", "#d97706"):
         assert stale not in svg
 
 

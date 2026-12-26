@@ -14,9 +14,9 @@ from typing import Any
 # Layout constants (px)
 _MARGIN_X = 24
 _HEADER_H = 44
-_RUNG_GAP = 14
-_RUNG_PAD_TOP = 32
-_RUNG_PAD_BOT = 16
+_RUNG_GAP = 12
+_RUNG_PAD_TOP = 14
+_RUNG_PAD_BOT = 12
 _GUTTER_W = 42
 _RAIL_PAD = 22
 _CONTACT_W = 128
@@ -26,10 +26,12 @@ _FB_HEADER_H = 26
 _FB_PAD_BOTTOM = 12
 _PIN_ROW_H = 22
 _WIRED_PIN_GAP = 48.0
-_ROW_H = 68
+_ROW_H = 56
 _COL_GAP = 26
 _CHAR_W = 7.2
 _PIN_LABEL_GAP = 10
+_MIN_LAD_WIDTH = 960.0
+_FONT_STACK = 'ui-monospace, "Cascadia Code", "JetBrains Mono", Consolas, monospace'
 
 _CONTACT_NAMES = {"contact", "pcontact", "ncontact", "nc_contact", "nocontact", "nccontact"}
 _COIL_NAMES = {
@@ -95,33 +97,33 @@ def _theme_css(theme: str) -> str:
     if t == "light":
         return "\n".join(
             [
-                "  .bg { fill: #f8fafc; }",
-                "  .hdr-bg { fill: #E8EEF5; }",
-                "  .hdr-line { stroke: #CFD5DE; stroke-width: 1; }",
-                "  .hdr-title { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 13px; font-weight: 700; fill: #1E242B; }",
-                "  .badge-bg { fill: #2563EB; }",
-                "  .badge-txt { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 10px; font-weight: 700; fill: #FFFFFF; }",
-                "  .rung-card { fill: #ffffff; stroke: #e2e8f0; stroke-width: 1; }",
-                "  .rung-hdr { fill: #f1f5f9; stroke: #e2e8f0; stroke-width: 1; }",
-                "  .rung-num-bg { fill: #e2e8f0; }",
-                "  .rung-num { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 11px; font-weight: bold; fill: #334155; }",
-                "  .rung-title { font-family: 'Segoe UI', Arial, sans-serif; font-size: 12px; font-weight: bold; fill: #1E242B; }",
-                "  .rung-nid { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 10.5px; fill: #64748b; }",
-                "  .rail { stroke: #1e293b; stroke-width: 3; stroke-linecap: square; }",
-                "  .wire { stroke: #334155; stroke-width: 1.8; fill: none; }",
-                "  .sym { stroke: #0f172a; stroke-width: 2; fill: none; }",
-                "  .sym-accent { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 11px; font-weight: bold; fill: #b91c1c; }",
-                "  .var-lbl { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 11px; font-weight: bold; fill: #0f172a; }",
-                "  .pin-var { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 10.5px; fill: #1d4ed8; }",
-                "  .pin-lbl { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 10px; fill: #475569; }",
-                "  .fb-box { fill: #ffffff; stroke: #1e3a8a; stroke-width: 1.8; }",
-                "  .fb-hdr { fill: #dbeafe; stroke: #1e3a8a; stroke-width: 1.2; }",
-                "  .fb-def { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 11.5px; font-weight: bold; fill: #1e3a8a; }",
-                "  .fb-inst { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 10.5px; font-weight: bold; fill: #7c2d12; }",
-                "  .fn-box { fill: #FFFFFF; stroke: #525D6B; stroke-width: 1.5; }",
-                "  .fn-hdr { fill: #E2E8F0; stroke: #525D6B; stroke-width: 1.2; }",
-                "  .fn-def, .fn-title { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 11.5px; font-weight: bold; fill: #1E242B; }",
-                "  .neg-dot { fill: #ffffff; stroke: #0f172a; stroke-width: 1.6; }",
+                "  .bg { fill: var(--svg-bg, #FFFFFF); }",
+                "  .hdr-bg { fill: var(--svg-hdr-bg, #E8EEF5); }",
+                "  .hdr-line { stroke: var(--svg-hdr-line, #CFD5DE); stroke-width: 1; }",
+                f"  .hdr-title {{ font-family: {_FONT_STACK}; font-size: 13px; font-weight: 700; fill: var(--svg-hdr-title, #1E242B); }}",
+                "  .badge-bg { fill: var(--svg-badge-bg, #2563EB); }",
+                f"  .badge-txt {{ font-family: {_FONT_STACK}; font-size: 10px; font-weight: 700; fill: var(--svg-badge-txt, #FFFFFF); }}",
+                "  .rung-card { fill: var(--svg-bg, #FFFFFF); stroke: var(--svg-hdr-line, #CFD5DE); stroke-width: 1; }",
+                "  .rung-hdr { fill: var(--svg-hdr-bg, #F1F5F9); stroke: var(--svg-hdr-line, #CFD5DE); stroke-width: 1; }",
+                "  .rung-num-bg { fill: var(--svg-box-hdr, #E2E8F0); }",
+                f"  .rung-num {{ font-family: {_FONT_STACK}; font-size: 11px; font-weight: 700; fill: var(--svg-pin-lbl, #525D6B); }}",
+                f"  .rung-title {{ font-family: {_FONT_STACK}; font-size: 11.5px; font-weight: 700; fill: var(--svg-var-lbl, #1E242B); }}",
+                f"  .rung-nid {{ font-family: {_FONT_STACK}; font-size: 10.5px; fill: var(--svg-pin-lbl, #525D6B); }}",
+                "  .rail { stroke: var(--svg-rail, #1E242B); stroke-width: 2.5; stroke-linecap: square; }",
+                "  .wire { stroke: var(--svg-wire, #525D6B); stroke-width: 1.6; fill: none; }",
+                "  .sym { stroke: var(--svg-sym, #1E242B); stroke-width: 2; fill: none; }",
+                f"  .sym-accent {{ font-family: {_FONT_STACK}; font-size: 12px; font-weight: 700; fill: var(--svg-sym-accent, #2563EB); }}",
+                f"  .var-lbl {{ font-family: {_FONT_STACK}; font-size: 11.5px; font-weight: 600; fill: var(--svg-var-lbl, #1E242B); }}",
+                f"  .pin-var {{ font-family: {_FONT_STACK}; font-size: 11.5px; font-weight: 600; fill: var(--svg-var-lbl, #1E242B); }}",
+                f"  .pin-lbl {{ font-family: {_FONT_STACK}; font-size: 10.5px; font-weight: 500; fill: var(--svg-pin-lbl, #525D6B); }}",
+                "  .fb-box { fill: var(--svg-box, #FFFFFF); stroke: var(--svg-box-stroke, #525D6B); stroke-width: 1.5; }",
+                "  .fb-hdr { fill: var(--svg-box-hdr, #E2E8F0); stroke: var(--svg-box-stroke, #525D6B); stroke-width: 1.2; }",
+                f"  .fb-def {{ font-family: {_FONT_STACK}; font-size: 11.5px; font-weight: 700; fill: var(--svg-box-title, #1E242B); }}",
+                f"  .fb-inst {{ font-family: {_FONT_STACK}; font-size: 10.5px; font-weight: 600; fill: var(--svg-inst-lbl, #525D6B); }}",
+                "  .fn-box { fill: var(--svg-box, #FFFFFF); stroke: var(--svg-box-stroke, #525D6B); stroke-width: 1.5; }",
+                "  .fn-hdr { fill: var(--svg-box-hdr, #E2E8F0); stroke: var(--svg-box-stroke, #525D6B); stroke-width: 1.2; }",
+                f"  .fn-def, .fn-title {{ font-family: {_FONT_STACK}; font-size: 11.5px; font-weight: 700; fill: var(--svg-box-title, #1E242B); }}",
+                "  .neg-dot { fill: var(--svg-neg-dot, #FFFFFF); stroke: var(--svg-sym, #1E242B); stroke-width: 1.6; }",
             ]
         )
     if t == "dark":
@@ -130,30 +132,30 @@ def _theme_css(theme: str) -> str:
                 "  .bg { fill: #2D3540; }",
                 "  .hdr-bg { fill: #252B33; }",
                 "  .hdr-line { stroke: #38414D; stroke-width: 1; }",
-                "  .hdr-title { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 13px; font-weight: 700; fill: #E2E6EC; }",
+                f"  .hdr-title {{ font-family: {_FONT_STACK}; font-size: 13px; font-weight: 700; fill: #E2E6EC; }}",
                 "  .badge-bg { fill: #2563EB; }",
-                "  .badge-txt { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 10px; font-weight: 700; fill: #FFFFFF; }",
-                "  .rung-card { fill: #1E242B; stroke: #38414D; stroke-width: 1; }",
+                f"  .badge-txt {{ font-family: {_FONT_STACK}; font-size: 10px; font-weight: 700; fill: #FFFFFF; }}",
+                "  .rung-card { fill: #252B33; stroke: #38414D; stroke-width: 1; }",
                 "  .rung-hdr { fill: #252B33; stroke: #38414D; stroke-width: 1; }",
-                "  .rung-num-bg { fill: #334155; }",
-                "  .rung-num { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 11px; font-weight: bold; fill: #e2e8f0; }",
-                "  .rung-title { font-family: 'Segoe UI', Arial, sans-serif; font-size: 12px; font-weight: bold; fill: #E2E6EC; }",
-                "  .rung-nid { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 10.5px; fill: #94a3b8; }",
-                "  .rail { stroke: #cbd5e1; stroke-width: 3; stroke-linecap: square; }",
-                "  .wire { stroke: #94a3b8; stroke-width: 1.8; fill: none; }",
-                "  .sym { stroke: #f8fafc; stroke-width: 2; fill: none; }",
-                "  .sym-accent { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 11px; font-weight: bold; fill: #f87171; }",
-                "  .var-lbl { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 11px; font-weight: bold; fill: #f8fafc; }",
-                "  .pin-var { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 10.5px; fill: #93c5fd; }",
-                "  .pin-lbl { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 10px; fill: #cbd5e1; }",
-                "  .fb-box { fill: #1E242B; stroke: #60a5fa; stroke-width: 1.8; }",
-                "  .fb-hdr { fill: #1e3a8a; stroke: #60a5fa; stroke-width: 1.2; }",
-                "  .fb-def { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 11.5px; font-weight: bold; fill: #dbeafe; }",
-                "  .fb-inst { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 10.5px; font-weight: bold; fill: #fdba74; }",
+                "  .rung-num-bg { fill: #333C48; }",
+                f"  .rung-num {{ font-family: {_FONT_STACK}; font-size: 11px; font-weight: 700; fill: #E2E6EC; }}",
+                f"  .rung-title {{ font-family: {_FONT_STACK}; font-size: 11.5px; font-weight: 700; fill: #E2E6EC; }}",
+                f"  .rung-nid {{ font-family: {_FONT_STACK}; font-size: 10.5px; fill: #98A2B3; }}",
+                "  .rail { stroke: #CBD5E1; stroke-width: 2.5; stroke-linecap: square; }",
+                "  .wire { stroke: #98A2B3; stroke-width: 1.6; fill: none; }",
+                "  .sym { stroke: #E2E6EC; stroke-width: 2; fill: none; }",
+                f"  .sym-accent {{ font-family: {_FONT_STACK}; font-size: 12px; font-weight: 700; fill: #60A5FA; }}",
+                f"  .var-lbl {{ font-family: {_FONT_STACK}; font-size: 11.5px; font-weight: 600; fill: #E2E6EC; }}",
+                f"  .pin-var {{ font-family: {_FONT_STACK}; font-size: 11.5px; font-weight: 600; fill: #E2E6EC; }}",
+                f"  .pin-lbl {{ font-family: {_FONT_STACK}; font-size: 10.5px; font-weight: 500; fill: #98A2B3; }}",
+                "  .fb-box { fill: #252B33; stroke: #98A2B3; stroke-width: 1.5; }",
+                "  .fb-hdr { fill: #333C48; stroke: #98A2B3; stroke-width: 1.2; }",
+                f"  .fb-def {{ font-family: {_FONT_STACK}; font-size: 11.5px; font-weight: 700; fill: #E2E6EC; }}",
+                f"  .fb-inst {{ font-family: {_FONT_STACK}; font-size: 10.5px; font-weight: 600; fill: #93C5FD; }}",
                 "  .fn-box { fill: #252B33; stroke: #98A2B3; stroke-width: 1.5; }",
                 "  .fn-hdr { fill: #333C48; stroke: #98A2B3; stroke-width: 1.2; }",
-                "  .fn-def, .fn-title { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 11.5px; font-weight: bold; fill: #E2E6EC; }",
-                "  .neg-dot { fill: #1E242B; stroke: #f8fafc; stroke-width: 1.6; }",
+                f"  .fn-def, .fn-title {{ font-family: {_FONT_STACK}; font-size: 11.5px; font-weight: 700; fill: #E2E6EC; }}",
+                "  .neg-dot { fill: #2D3540; stroke: #E2E6EC; stroke-width: 1.6; }",
             ]
         )
     raise ValueError(f"Unsupported SVG theme: {theme!r} (expected 'light' or 'dark')")
@@ -674,11 +676,13 @@ def _isa_header_parts(svg_w: float, title: str, badge: str) -> list[str]:
     badge_w = max(38, int(len(badge) * 7.5 + 16))
     badge_x = max(_MARGIN_X, svg_w - _MARGIN_X - badge_w)
     return [
+        '<g class="svg-hdr">',
         f'<rect class="hdr-bg" x="0" y="0" width="{svg_w:.0f}" height="{_HEADER_H}" />',
         f'<line class="hdr-line" x1="0" y1="{_HEADER_H}" x2="{svg_w:.0f}" y2="{_HEADER_H}" />',
         f'<text class="hdr-title" x="{_MARGIN_X}" y="27">{_esc(title)}</text>',
         f'<rect class="badge-bg" x="{badge_x:.0f}" y="12" width="{badge_w}" height="20" rx="3" />',
         f'<text class="badge-txt" x="{badge_x + badge_w / 2:.1f}" y="26" text-anchor="middle">{_esc(badge)}</text>',
+        '</g>',
     ]
 
 
@@ -1137,7 +1141,7 @@ def _render_svg_sheet(
 
     left_rail_x = float(_MARGIN_X + _GUTTER_W)
     right_rail_x = left_rail_x + _RAIL_PAD * 2 + max_content_w
-    svg_w = max(right_rail_x + _MARGIN_X + 18.0, 680.0)
+    svg_w = max(right_rail_x + _MARGIN_X + 18.0, _MIN_LAD_WIDTH)
 
     y_cursor = float(_HEADER_H + (12 if show_inner_hdr else 0))
     rung_tops: list[float] = []

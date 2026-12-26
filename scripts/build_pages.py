@@ -733,6 +733,7 @@ def _index_html() -> str:
     <button type="button" class="export-btn" id="dl-graph-svg" disabled>graph_all.svg</button>
     <button type="button" class="export-btn" id="dl-sarif" disabled>lint.sarif</button>
     <button type="button" class="export-btn" id="dl-sysmac" disabled>sysmac_migration.zip</button>
+    <button type="button" class="export-btn" id="dl-export-zip" disabled>export.zip</button>
   </div>
 </div>
 
@@ -959,7 +960,7 @@ def _index_html() -> str:
   }
 
   function setDownloadButtons(enabled, hasLad, hasGraph) {
-    ["dl-dossier", "dl-plcopen", "dl-sarif", "dl-sysmac"].forEach(id => {
+    ["dl-dossier", "dl-plcopen", "dl-sarif", "dl-sysmac", "dl-export-zip"].forEach(id => {
       document.getElementById(id).disabled = !enabled;
     });
     document.getElementById("dl-svg").disabled = !(enabled && (hasLad !== false));
@@ -998,7 +999,9 @@ from pathlib import Path
 from open_zap.extractor import process_project
 from open_zap.html_dossier import render_html_dossier
 from open_zap.plcopen import export_plcopen_xml
-from open_zap.svg_renderer import is_graph_transition_network, render_graph_sheet_svg, render_project_svg
+from open_zap.svg_renderer import is_graph_transition_network, render_graph_sheet_svg, render_network_svg, render_project_svg
+from open_zap.graph import graph_sequence_from_dict
+from open_zap.hmi_svg import render_hmi_screen_wireframes
 from open_zap.linter import lint_project, format_lint_sarif
 from open_zap.sysmac_migration import generate_sysmac_migration
 
@@ -1011,10 +1014,35 @@ _has_graph = bool(_proj.get("graph_blocks") or [])
 _svg = render_project_svg(_proj, theme=_oz_theme, include_graph_transitions=False)
 _graph_svg = render_graph_sheet_svg(_proj, theme=_oz_theme) if _has_graph else ""
 _sarif = json.dumps(format_lint_sarif(lint_project(_proj), source_uri=Path(_oz_path).name), indent=2)
+_sysmac_files = generate_sysmac_migration(_proj)
 _buf = io.BytesIO()
 with zipfile.ZipFile(_buf, "w", compression=zipfile.ZIP_DEFLATED) as _zf:
-    for _fn, _txt in generate_sysmac_migration(_proj).items():
+    for _fn, _txt in _sysmac_files.items():
         _zf.writestr(_fn, _txt)
+_exp_buf = io.BytesIO()
+with zipfile.ZipFile(_exp_buf, "w", compression=zipfile.ZIP_DEFLATED) as _ezf:
+    _ezf.writestr("dossier.html", _dossier)
+    _ezf.writestr("plcopen.xml", _plcopen)
+    _ezf.writestr("lint.sarif", _sarif)
+    _ezf.writestr("ladder_all.svg", _svg)
+    if _graph_svg:
+        _ezf.writestr("graph_all.svg", _graph_svg)
+    for _fn, _txt in _sysmac_files.items():
+        _ezf.writestr("sysmac_migration/" + _fn, _txt)
+    for _nw in (_proj.get("networks") or []):
+        if is_graph_transition_network(_nw) or not (_nw.get("elements") or []):
+            continue
+        _nidx = int(_nw.get("index") or 0)
+        _ezf.writestr(f"svg/lad/nw_{_nidx:02d}.svg", render_network_svg(_nw, theme="light", force_mode="lad"))
+        _ezf.writestr(f"svg/fbd/nw_{_nidx:02d}.svg", render_network_svg(_nw, theme="light", force_mode="fbd"))
+    for _gi, _gdict in enumerate((_proj.get("graph_blocks") or []), 1):
+        _seq = graph_sequence_from_dict(_gdict)
+        _gname = "".join(c if c.isalnum() or c in "_-" else "_" for c in str(_seq.name or f"graph_{_gi:02d}")).strip("_") or f"graph_{_gi:02d}"
+        _ezf.writestr(f"svg/graph/{_gname}.svg", _seq.to_svg())
+    for _hi, _wf in enumerate(render_hmi_screen_wireframes(_proj.get("hmi_inventory") or {}), 1):
+        _sname = "".join(c if c.isalnum() or c in "_-" else "_" for c in str(_wf.get("name") or f"screen_{_hi:02d}")).strip("_") or f"screen_{_hi:02d}"
+        if _wf.get("svg"):
+            _ezf.writestr(f"svg/hmi/{_sname}.svg", _wf["svg"])
 {
     "project_name": _proj.get("project_name", "project"),
     "dossier": _dossier,
@@ -1025,6 +1053,7 @@ with zipfile.ZipFile(_buf, "w", compression=zipfile.ZIP_DEFLATED) as _zf:
     "graph_svg": _graph_svg,
     "sarif": _sarif,
     "sysmac_zip": _buf.getvalue(),
+    "export_zip": _exp_buf.getvalue(),
 }
 `);
       const res = resProxy.toJs({ dict_converter: Object.fromEntries });
@@ -1079,6 +1108,7 @@ with zipfile.ZipFile(_buf, "w", compression=zipfile.ZIP_DEFLATED) as _zf:
   document.getElementById("dl-graph-svg").addEventListener("click", () => triggerDownload("graph_all.svg", exportsBlobMap.graph_svg, "image/svg+xml"));
   document.getElementById("dl-sarif").addEventListener("click", () => triggerDownload("lint.sarif", exportsBlobMap.sarif, "application/json"));
   document.getElementById("dl-sysmac").addEventListener("click", () => triggerDownload("sysmac_migration.zip", exportsBlobMap.sysmac_zip, "application/zip"));
+  document.getElementById("dl-export-zip").addEventListener("click", () => triggerDownload("export.zip", exportsBlobMap.export_zip, "application/zip"));
 
   const diffPanel = document.getElementById("diff-panel");
   document.getElementById("btn-toggle-diff").addEventListener("click", () => diffPanel.classList.toggle("visible"));

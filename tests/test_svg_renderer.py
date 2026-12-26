@@ -131,7 +131,8 @@ def test_render_network_svg_light_and_escaping() -> None:
     assert ">OR<" not in svg
     assert 'class="or-box"' not in svg
     # Light theme background
-    assert "#f8fafc" in svg
+    assert "var(--svg-bg, #FFFFFF)" in svg
+    assert '<g class="svg-hdr">' in svg
 
 
 def test_render_project_svg_dark_and_fb_box() -> None:

@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.23] - 2026-12-26
+
+### Changed
+- **ISA-101.01 Graphical Visualizer Parity (`Z6.24`):** Standardized `svg_renderer.py` to `var(--svg-*)` CSS custom properties with Light fallbacks, uniform neutral-slate FB/FN boxes, `2.5px` rails, `11.5px` operand/title, `10.5px` pin/instance, `#2563EB`/`#60A5FA` modifiers (removing alarm red), `MIN_LAD_WIDTH = 960`, compact vertical rhythm (`14px`/`12px`/`56px`), and `<g class="svg-hdr">` cropped inline; replaced per-card `Copy SVG` + `Download` with single `2×` HiDPI `Copy PNG` (`copySvgAsPng()`, hidden when `ST` is active on network cards); standardized `graph.py` SFC palette to neutral slate with `#2563EB` reserved strictly for the Initial Step double border; added `export.zip` button and full individual SVG bundling in `scripts/build_pages.py`.
+
 ## [0.6.22] - 2026-12-26
 
 ### Changed

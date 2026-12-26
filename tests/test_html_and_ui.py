@@ -495,8 +495,8 @@ def test_hmi_wireframe_svg_and_dossier_preview_card() -> None:
     doc = render_html_dossier(proj, lang="en")
     assert "HMI Screen Wireframe Preview" in doc
     assert "Vista Previa Wireframe de Pantalla HMI" in doc
-    assert 'data-copy-target="hmi-wireframe-raw-svg"' in doc
-    assert 'data-dl-name="hmi_wireframe.svg"' in doc
+    assert 'data-copy-png="hmi-wireframe-raw-svg"' in doc
+    assert 'data-png-name="hmi_wireframe.png"' in doc
     assert 'id="hmi-wireframe-raw-svg"' in doc
 
 
@@ -566,7 +566,7 @@ def test_multi_screen_hmi_wireframes_and_selector_pills() -> None:
     assert "Main (2)" in doc
     assert "Alarms (1)" in doc
     assert 'id="hmi-wireframe-copy-btn"' in doc
-    assert 'id="hmi-wireframe-dl-btn"' in doc
+    assert 'data-copy-png="hmi-wireframe-raw-svg-0"' in doc
     assert 'data-hmi-dl-name="Main_wireframe.svg"' in doc
     assert 'data-hmi-dl-name="Alarms_wireframe.svg"' in doc
     assert 'id="hmi-wireframe-raw-svg-0"' in doc
@@ -829,6 +829,11 @@ def test_compact_sidebar_and_canonical_design_guidelines_parity(tmp_path: Path) 
     assert '<span class="hl-num">TRUE</span>' in doc
     assert "min-height: 44px;" in doc
     assert '[data-theme="dark"] .code-toolbar .btn-primary' in doc
+    assert "Copy PNG" in doc
+    assert "Copiar PNG" in doc
+    assert "function copySvgAsPng(" in doc
+    assert 'id="dl-export-zip"' in index_txt
+    assert "svg/lad/nw_" in index_txt or "svg/lad/nw_" in (Path(__file__).resolve().parent.parent / "scripts" / "build_pages.py").read_text(encoding="utf-8")
     lad_dark = render_network_svg(nw, theme="dark", force_mode="lad")
     assert ".bg { fill: #2D3540; }" in lad_dark
     assert ".hdr-bg { fill: #252B33; }" in lad_dark

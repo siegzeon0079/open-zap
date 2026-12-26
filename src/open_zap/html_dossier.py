@@ -193,13 +193,12 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
         )
         graph_panels.append(
             f'<div class="card nw-card" id="{g_scope}" data-search="{_esc(seq.name.lower())}">'
-            f'<div class="nw-head"><div><strong>{_esc(seq.name)}</strong> '
-            f'<span class="small muted">{len(seq.steps)} <span data-i18n="graph_steps">Steps</span> · '
+            f'<div class="nw-head"><div class="nw-title-row"><strong>{_esc(seq.name)}</strong> '
+            f'<span class="badge meta-pill">{len(seq.steps)} <span data-i18n="graph_steps">Steps</span> · '
             f'{len(seq.transitions)} <span data-i18n="graph_transitions">Transitions</span> · '
             f'{len(seq.branches)} <span data-i18n="graph_branches">Branches</span></span></div>'
-            f'<div style="display:flex;gap:6px">'
-            f'<button type="button" class="btn copy-svg-btn" data-copy-svg="{g_scope}-raw-svg" data-i18n="copy_svg">Copy SVG</button>'
-            f'<button type="button" class="btn dl-btn" data-dl-target="{g_scope}-raw-svg" data-dl-name="graph_{_esc(g_slug)}.svg" data-dl-mime="image/svg+xml;charset=utf-8" data-i18n="download">Download</button>'
+            f'<div class="nw-actions">'
+            f'<button type="button" class="btn copy-png-btn" data-copy-png="{g_scope}-raw-svg" data-png-name="graph_{_esc(g_slug)}.png" data-i18n="copy_png">Copy PNG</button>'
             f'</div></div>'
             f'<script type="text/plain" id="{g_scope}-raw-svg">{raw_g_svg_safe}</script>'
             f'<div class="nw-svg" style="overflow-x:auto;text-align:center">{display_g_svg}</div>'
@@ -233,8 +232,9 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
             f'<button type="button" class="view-toggle-btn{fbd_act}" data-card="{cid}" data-view="fbd" data-i18n-title="view_fbd_title" title="Function Block Diagram (FBD)">FBD</button>'
             f'<button type="button" class="view-toggle-btn" data-card="{cid}" data-view="st" data-i18n-title="view_st_title" title="Structured Text (ST)">ST</button>'
             f'</div>'
-            f'<button type="button" class="btn copy-active-btn" data-card="{cid}" data-i18n="copy">Copy</button>'
-            f'<button type="button" class="btn btn-primary dl-active-btn" data-card="{cid}" data-dl-stem="{stem}" data-i18n="download">Download</button>'
+            f'<button type="button" class="btn copy-active-png-btn" data-card="{cid}" data-dl-stem="{stem}" data-i18n="copy_png">Copy PNG</button>'
+            f'<button type="button" class="btn copy-active-btn hidden" data-card="{cid}" data-i18n="copy">Copy</button>'
+            f'<button type="button" class="btn btn-primary dl-active-btn hidden" data-card="{cid}" data-dl-stem="{stem}" data-i18n="download">Download</button>'
             f'</div>'
         )
         body_html = (
@@ -549,8 +549,7 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
             '<div><strong data-i18n="hw_wireframe_title">HMI Screen Wireframe Preview</strong>'
             ' <span class="small muted" data-i18n="hw_wireframe_sub">(ISA-101 layout from extracted widget bounds)</span></div>'
             '<div style="display:flex;gap:6px">'
-            '<button type="button" class="btn copy-btn" data-copy-target="hmi-wireframe-raw-svg" data-i18n="copy_svg">Copy SVG</button>'
-            '<button type="button" class="btn dl-btn" data-dl-target="hmi-wireframe-raw-svg" data-dl-name="hmi_wireframe.svg" data-dl-mime="image/svg+xml;charset=utf-8" data-i18n="download">Download</button>'
+            '<button type="button" class="btn copy-png-btn" data-copy-png="hmi-wireframe-raw-svg" data-png-name="hmi_wireframe.png" data-i18n="copy_png">Copy PNG</button>'
             '</div></div>'
             f'<div class="svg-wrap">{wf0["svg"]}</div>'
             f'<script type="text/plain" id="hmi-wireframe-raw-svg">{hmi_wireframe_raw}</script>'
@@ -589,8 +588,7 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
             '<div><strong data-i18n="hw_wireframe_title">HMI Screen Wireframe Preview</strong>'
             ' <span class="small muted" data-i18n="hw_wireframe_sub">(ISA-101 layout from extracted widget bounds)</span></div>'
             '<div style="display:flex;gap:6px">'
-            '<button type="button" id="hmi-wireframe-copy-btn" class="btn copy-btn" data-copy-target="hmi-wireframe-raw-svg-0" data-i18n="copy_svg">Copy SVG</button>'
-            f'<button type="button" id="hmi-wireframe-dl-btn" class="btn dl-btn" data-dl-target="hmi-wireframe-raw-svg-0" data-dl-name="{_esc(first_dl_name)}" data-dl-mime="image/svg+xml;charset=utf-8" data-i18n="download">Download</button>'
+            f'<button type="button" id="hmi-wireframe-copy-btn" class="btn copy-png-btn" data-copy-png="hmi-wireframe-raw-svg-0" data-png-name="{_esc(first_dl_name.replace(".svg", ".png"))}" data-i18n="copy_png">Copy PNG</button>'
             '</div></div>'
             f'<div class="subtabs hmi-screen-tabs" role="tablist" aria-label="HMI screens">{"".join(scr_tab_btns)}</div>'
             f'{"".join(scr_panels)}'
@@ -821,6 +819,24 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
     --accent-active: #2563EB;
     --accent-active-bg: #DBEAFE;
     --code-bg: #F1F3F6;
+    --svg-bg: #FFFFFF;
+    --svg-hdr-bg: #E8EEF5;
+    --svg-hdr-line: #CFD5DE;
+    --svg-hdr-title: #1E242B;
+    --svg-badge-bg: #2563EB;
+    --svg-badge-txt: #FFFFFF;
+    --svg-wire: #525D6B;
+    --svg-rail: #1E242B;
+    --svg-sym: #1E242B;
+    --svg-sym-accent: #2563EB;
+    --svg-var-lbl: #1E242B;
+    --svg-pin-lbl: #525D6B;
+    --svg-inst-lbl: #525D6B;
+    --svg-box: #FFFFFF;
+    --svg-box-stroke: #525D6B;
+    --svg-box-hdr: #E2E8F0;
+    --svg-box-title: #1E242B;
+    --svg-neg-dot: #FFFFFF;
   }}
   [data-theme="dark"] {{
     --bg-canvas: #1C2026;
@@ -838,6 +854,24 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
     --accent-active: #2563EB;
     --accent-active-bg: rgba(37, 99, 235, 0.24);
     --code-bg: #161A20;
+    --svg-bg: #2D3540;
+    --svg-hdr-bg: #252B33;
+    --svg-hdr-line: #38414D;
+    --svg-hdr-title: #E2E6EC;
+    --svg-badge-bg: #2563EB;
+    --svg-badge-txt: #FFFFFF;
+    --svg-wire: #98A2B3;
+    --svg-rail: #CBD5E1;
+    --svg-sym: #E2E6EC;
+    --svg-sym-accent: #60A5FA;
+    --svg-var-lbl: #E2E6EC;
+    --svg-pin-lbl: #98A2B3;
+    --svg-inst-lbl: #93C5FD;
+    --svg-box: #252B33;
+    --svg-box-stroke: #98A2B3;
+    --svg-box-hdr: #333C48;
+    --svg-box-title: #E2E6EC;
+    --svg-neg-dot: #2D3540;
   }}
   [data-theme="light"] .svg-dark {{ display: none; }}
   [data-theme="dark"] .svg-light {{ display: none; }}
@@ -1159,7 +1193,8 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
     cursor: pointer;
   }}
   .sym-chip.active, .sym-chip:hover {{ border-color: var(--accent-active); background: var(--accent-active-bg); }}
-  .nw-svg-wrap {{ padding: 8px; overflow-x: auto; background: var(--bg-elevated); }}
+  .nw-svg-wrap {{ padding: 8px 10px; overflow-x: auto; background: var(--bg-elevated); }}
+  .nw-svg-wrap svg .svg-hdr {{ display: none; }}
   .svg-slot svg {{ max-width: 100%; height: auto; display: block; }}
   .svg-slot svg.lad-svg {{ display: block; width: 100%; height: auto; }}
   .svg-slot svg.lad-svg.wide-svg {{ display: block; width: auto; min-width: 100%; max-width: none; height: auto; }}
@@ -1699,6 +1734,7 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
       copy: 'Copy',
       copied: 'Copied',
       copy_svg: 'Copy SVG',
+      copy_png: 'Copy PNG',
       download: 'Download',
       view_lad_title: 'Ladder Diagram (LAD)',
       view_fbd_title: 'Function Block Diagram (FBD)',
@@ -1808,6 +1844,7 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
       copy: 'Copiar',
       copied: 'Copiado',
       copy_svg: 'Copiar SVG',
+      copy_png: 'Copiar PNG',
       download: 'Descargar',
       view_lad_title: 'Diagrama Escalera (LAD)',
       view_fbd_title: 'Diagrama de Bloques de Función (FBD)',
@@ -2153,12 +2190,103 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
       : el.textContent;
   }}
 
+  function copySvgAsPng(svgStr, btn, filename, idleLabel, copiedLabel) {{
+    const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+    const bgFill = isDark ? '#2D3540' : '#FFFFFF';
+    const rootStyle = getComputedStyle(document.documentElement);
+    const resolved = String(svgStr || '').replace(/var\\((--svg-[a-z-]+)\\s*,\\s*([^)]+)\\)/g, (_, name, fb) => {{
+      const val = rootStyle.getPropertyValue(name).trim();
+      return val || fb.trim();
+    }});
+    const parser = new DOMParser();
+    const doc = parser.parseFromString(resolved, 'image/svg+xml');
+    const svgEl = doc.documentElement;
+    if (!svgEl || svgEl.tagName.toLowerCase() !== 'svg') return;
+    const vb = (svgEl.getAttribute('viewBox') || '').split(/\\s+/).map(Number);
+    const w = Number(svgEl.getAttribute('width')) || (vb.length === 4 ? vb[2] : 960);
+    const h = Number(svgEl.getAttribute('height')) || (vb.length === 4 ? vb[3] : 200);
+    svgEl.setAttribute('width', String(w));
+    svgEl.setAttribute('height', String(h));
+    svgEl.querySelectorAll('.svg-hdr').forEach(g => g.removeAttribute('style'));
+    const serialized = new XMLSerializer().serializeToString(svgEl);
+    const blob = new Blob([serialized], {{ type: 'image/svg+xml;charset=utf-8' }});
+    const url = URL.createObjectURL(blob);
+    const img = new Image();
+    img.onload = () => {{
+      const scale = 2;
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.ceil(w * scale);
+      canvas.height = Math.ceil(h * scale);
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = bgFill;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.scale(scale, scale);
+      ctx.drawImage(img, 0, 0, w, h);
+      URL.revokeObjectURL(url);
+      canvas.toBlob(async (pngBlob) => {{
+        if (!pngBlob) return;
+        try {{
+          if (navigator.clipboard && window.ClipboardItem) {{
+            await navigator.clipboard.write([new ClipboardItem({{ 'image/png': pngBlob }})]);
+            btn.textContent = copiedLabel;
+            setTimeout(() => {{ btn.textContent = idleLabel; }}, 1200);
+            return;
+          }}
+        }} catch (e) {{}}
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(pngBlob);
+        a.download = filename || 'diagram.png';
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+      }}, 'image/png');
+    }};
+    img.onerror = () => URL.revokeObjectURL(url);
+    img.src = url;
+  }}
+
   function setCardView(card, view) {{
     if (!card || !view) return;
     card.dataset.activeView = view;
     card.querySelectorAll('.view-toggle-btn[data-view]').forEach(b => b.classList.toggle('active', b.dataset.view === view));
     card.querySelectorAll('.view-pane').forEach(p => p.classList.toggle('active', p.dataset.view === view));
+    const isCode = (view === 'st');
+    const pngBtn = card.querySelector('.copy-active-png-btn');
+    const copyBtn = card.querySelector('.copy-active-btn');
+    const dlBtn = card.querySelector('.dl-active-btn');
+    if (pngBtn) pngBtn.classList.toggle('hidden', isCode);
+    if (copyBtn) copyBtn.classList.toggle('hidden', !isCode);
+    if (dlBtn) dlBtn.classList.toggle('hidden', !isCode);
   }}
+
+  document.querySelectorAll('.nw-svg-wrap svg').forEach(svg => {{
+    if (!svg.querySelector('.svg-hdr')) return;
+    const vb = (svg.getAttribute('viewBox') || '').split(/\\s+/).map(Number);
+    if (vb.length === 4 && vb[1] === 0 && vb[3] > 60) {{
+      svg.setAttribute('viewBox', '0 44 ' + vb[2] + ' ' + (vb[3] - 44));
+    }}
+  }});
+
+  document.querySelectorAll('.copy-active-png-btn').forEach(btn => {{
+    btn.addEventListener('click', () => {{
+      const cardId = btn.dataset.card;
+      const card = document.getElementById(cardId);
+      if (!card) return;
+      const view = card.dataset.activeView || 'lad';
+      const target = document.getElementById(cardId + '-raw-' + view);
+      if (!target) return;
+      const dict = I18N[currentLang] || I18N.en;
+      copySvgAsPng(readRawScriptText(target), btn, (btn.dataset.dlStem || cardId) + '_' + view + '.png', dict.copy_png, dict.copied);
+    }});
+  }});
+
+  document.querySelectorAll('.copy-png-btn').forEach(btn => {{
+    btn.addEventListener('click', () => {{
+      const target = document.getElementById(btn.dataset.copyPng);
+      if (!target) return;
+      const dict = I18N[currentLang] || I18N.en;
+      copySvgAsPng(readRawScriptText(target), btn, btn.dataset.pngName || 'diagram.png', dict.copy_png, dict.copied);
+    }});
+  }});
 
   document.querySelectorAll('.bulk-view-btn').forEach(btn => {{
     btn.addEventListener('click', () => {{
