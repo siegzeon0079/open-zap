@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-26
+
+### Fixed
+- **Dark-Mode Inline Table Badges (Section 3e):** Applied canonical Light & Dark ISA-101 overrides to `.badge`, `.badge.sev-error`, `.badge.sev-warn`, `.badge.sev-info`, and `.badge.badge-neutral` so `write_only`, `read_only`, `WARNING`, and `ERROR` badges stay crisp in Dark mode.
+- **PLCopen XML & Sysmac Migration Panel Parity (Section 3f):** Added neutral `TC6 XML (tc6_0201)` badge and primary `#2563EB` `Download` button on `plcopen.xml`; styled active Sysmac file switcher button with solid `#2563EB` / `#FFFFFF` and added primary `#2563EB` `Download` button beside `Copy`.
+- Synced `docs/design_guidelines.md` byte-for-byte from `open-smc2`.
+
 ## [0.8.0] - 2026-12-26
 
 ### Changed

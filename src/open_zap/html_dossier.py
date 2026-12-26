@@ -679,8 +679,11 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
             f"""
             <div class="subtab-panel{active_cls}" id="{panel_id}">
               <div class="code-toolbar">
-                <span class="mono small">{_esc(label)}</span>
-                <button type="button" class="btn copy-btn" data-copy-target="{panel_id}-code" data-i18n="copy">Copy</button>
+                <span class="mono small"><strong>{_esc(label)}</strong></span>
+                <div style="display:flex;gap:6px">
+                  <button type="button" class="btn copy-btn" data-copy-target="{panel_id}-code" data-i18n="copy">Copy</button>
+                  <button type="button" class="btn btn-primary dl-btn" data-dl-target="{panel_id}-code" data-dl-name="{_esc(fname)}" data-dl-mime="text/plain;charset=utf-8" data-i18n="download">Download</button>
+                </div>
               </div>
               <pre class="code-box" id="{panel_id}-code">{_esc(content)}</pre>
             </div>"""
@@ -1216,18 +1219,25 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
   .svg-slot svg.lad-svg.wide-svg {{ display: block; width: auto; min-width: 100%; max-width: none; height: auto; }}
   .svg-slot svg.fbd-svg {{ display: block; max-width: 100%; height: auto; }}
   .badge {{
-    display: inline-block;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
     font-size: 11px;
-    font-weight: 700;
+    font-weight: 600;
+    line-height: 1.3;
     padding: 2px 7px;
-    border-radius: 3px;
-    border: 1px solid var(--border);
+    border-radius: 4px;
+    border: 1px solid #CFD5DE;
     white-space: nowrap;
   }}
-  .badge-neutral {{ background: var(--bg-elevated); color: var(--ink-primary); }}
-  .sev-error {{ border-color: var(--accent-error); background: var(--accent-error-bg); color: var(--accent-error); }}
-  .sev-warn {{ border-color: var(--accent-warn); background: var(--accent-warn-bg); color: var(--accent-warn); }}
-  .sev-info {{ border-color: var(--accent-info); background: var(--accent-info-bg); color: var(--accent-info); }}
+  .badge-neutral {{ background: #F7F8FA; border-color: #CFD5DE; color: #525D6B; }}
+  [data-theme="dark"] .badge-neutral {{ background: #252B33; border-color: #38414D; color: #CBD5E1; }}
+  .sev-error {{ background: #FEE2E2; border-color: #DC2626; color: #B91C1C; }}
+  [data-theme="dark"] .sev-error {{ background: rgba(220, 38, 38, 0.22); border-color: #EF4444; color: #FCA5A5; }}
+  .sev-warn {{ background: #FEF3C7; border-color: #D97706; color: #B45309; }}
+  [data-theme="dark"] .sev-warn {{ background: rgba(217, 119, 6, 0.22); border-color: #F59E0B; color: #FCD34D; }}
+  .sev-info {{ background: #E0F2FE; border-color: #0369A1; color: #0369A1; }}
+  [data-theme="dark"] .sev-info {{ background: rgba(3, 105, 161, 0.24); border-color: #38BDF8; color: #93C5FD; }}
   table {{ width: 100%; border-collapse: collapse; background: var(--bg-elevated); font-size: 13px; }}
   th {{
     padding: 7px 10px;
@@ -1284,7 +1294,8 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
     border-radius: 4px;
     cursor: pointer;
   }}
-  .subtab-btn.active {{ border-color: var(--accent-active); color: var(--ink-primary); background: var(--accent-active-bg); }}
+  .subtab-btn.active,
+  [data-theme="dark"] .subtab-btn.active {{ border-color: #2563EB; color: #FFFFFF; background: #2563EB; }}
   .subtab-panel {{ display: none; }}
   .subtab-panel.active {{ display: block; }}
   .code-toolbar {{
@@ -1604,8 +1615,14 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
 
   <section id="tab-plcopen" class="tab-panel">
     <div class="code-toolbar">
-      <span class="mono small">plcopen.xml</span>
-      <button type="button" class="btn copy-btn" data-copy-target="plcopen-code" data-i18n="copy">Copy</button>
+      <div class="nw-title-row">
+        <strong class="mono">plcopen.xml</strong>
+        <span class="badge badge-neutral">TC6 XML (tc6_0201)</span>
+      </div>
+      <div style="display:flex;gap:6px">
+        <button type="button" class="btn copy-btn" data-copy-target="plcopen-code" data-i18n="copy">Copy</button>
+        <button type="button" class="btn btn-primary dl-btn" data-dl-target="plcopen-code" data-dl-name="plcopen.xml" data-dl-mime="application/xml;charset=utf-8" data-i18n="download">Download</button>
+      </div>
     </div>
     <pre class="code-box" id="plcopen-code">{_esc(plcopen_xml)}</pre>
   </section>
