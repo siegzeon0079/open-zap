@@ -814,6 +814,11 @@ def test_compact_sidebar_and_canonical_design_guidelines_parity(tmp_path: Path) 
     _ei_start = doc.index(".explorer-item {")
     _ei_block = doc[_ei_start:doc.index("}", _ei_start)]
     assert "border-bottom" not in _ei_block
+    assert '[data-theme="dark"] .explorer-item:hover { background: #333C48; }' in doc
+    assert "color: #1D4ED8;" in doc
+    assert ".explorer-item .badge {" in doc
+    assert "color: #CBD5E1;" in doc
+    assert "explorer-name mono" not in doc
     lad_dark = render_network_svg(nw, theme="dark", force_mode="lad")
     assert ".bg { fill: #2D3540; }" in lad_dark
     assert ".hdr-bg { fill: #252B33; }" in lad_dark

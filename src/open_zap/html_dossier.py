@@ -303,7 +303,7 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
 
         ladder_explorer_items.append(
             f'<button type="button" class="explorer-item{sel_cls}" data-explorer-group="ladder" data-target-card="{_esc(nw_id)}" data-symbols="{syms_json}" data-search="{_esc(nw_label.lower())} nid:{_esc(str(nid).lower())} {syms_lower}">'
-            f'<span class="explorer-name mono">{_esc(nw_label)}</span>'
+            f'<span class="explorer-name">{_esc(nw_label)}</span>'
             f'<span class="badge badge-neutral">{_esc(lang_tag)}</span>'
             f'</button>'
         )
@@ -687,7 +687,7 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
         search_val = _esc(f"{bname} {src_val}".lower())
         scl_explorer_items.append(
             f'<button type="button" class="explorer-item{sel_cls}" data-explorer-group="scl" data-target-card="{card_id}" data-search="{search_val}">'
-            f'<span class="explorer-name mono">{_esc(bname)}</span>'
+            f'<span class="explorer-name">{_esc(bname)}</span>'
             f'<span class="badge badge-neutral">SCL</span>'
             f'</button>'
         )
@@ -970,19 +970,53 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
     color: var(--ink-primary);
     padding: 7px 10px;
     cursor: pointer;
+    font-family: inherit;
     font-size: 13px;
+    font-weight: 400;
   }}
-  .explorer-item:hover {{ background: var(--bg-surface); }}
-  .explorer-item.active {{
-    background: var(--accent-active-bg);
-    border-left-color: var(--accent-active);
-    color: var(--accent-active);
+  .explorer-item:hover {{ background: #F7F8FA; }}
+  [data-theme="dark"] .explorer-item:hover {{ background: #333C48; }}
+  .explorer-item.active,
+  .explorer-item.active:hover {{
+    background: #DBEAFE;
+    border-left: 3px solid #2563EB;
+    color: #1D4ED8;
     font-weight: 600;
   }}
-  [data-theme="dark"] .explorer-item.active {{
+  [data-theme="dark"] .explorer-item.active,
+  [data-theme="dark"] .explorer-item.active:hover {{
     background: rgba(37, 99, 235, 0.24);
     border-left: 3px solid #2563EB;
     color: #E2E6EC;
+  }}
+  .explorer-item .badge {{
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    padding: 2px 6px;
+    border-radius: 4px;
+    background: #F7F8FA;
+    color: #525D6B;
+    border: 1px solid #CFD5DE;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }}
+  .explorer-item.active .badge {{
+    background: #FFFFFF;
+    color: #1D4ED8;
+    border-color: #93C5FD;
+  }}
+  [data-theme="dark"] .explorer-item .badge {{
+    background: #252B33;
+    color: #CBD5E1;
+    border-color: #38414D;
+  }}
+  [data-theme="dark"] .explorer-item.active .badge {{
+    background: rgba(37, 99, 235, 0.18);
+    color: #E2E6EC;
+    border-color: #3B82F6;
   }}
   .explorer-name {{ overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }}
   .explorer-detail {{

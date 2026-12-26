@@ -47,3 +47,4 @@
 - [x] **Z6.19b** — Add `.fn-title` to `.fn-def` SVG CSS rules so FBD box header titles render in `#E2E6EC` (Dark) / `#1E242B` (Light) (`v0.6.16`).
 - [x] **Z6.19c** — Lock `.explorer-hdr` `letter-spacing: 0.05em` and `.explorer-item` `font-size: 13px` to match `open-awl` `v0.6.17` and `open-smc2` `v0.5.7` (`v0.6.17`).
 - [x] **Z6.19d** — Remove horizontal `border-bottom` dividers between unselected `.explorer-item` rows in Block Explorer (`v0.6.18`).
+- [x] **Z6.20** — Lock Block Explorer `font-family: inherit; font-weight: 400;`, remove `mono` from `.explorer-name`, add hover (`#F7F8FA` / `#333C48`), active + active-hover (`#1D4ED8` / `#E2E6EC`), and scoped ISA-101 neutral-slate `.explorer-item .badge` styles (`v0.6.19`).

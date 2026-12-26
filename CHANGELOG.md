@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.19] - 2026-12-26
+
+### Changed
+- **Canonical Block Explorer Rows, Hover, Active, Font & Badges (`Z6.20`):** Locked `.explorer-item` to `font-family: inherit; font-weight: 400;`, removed `mono` from `.explorer-name` spans, added Light `#F7F8FA` / Dark `#333C48` hover states and active+hover states (`#DBEAFE`/`#1D4ED8` light, `rgba(37, 99, 235, 0.24)`/`#E2E6EC` dark), and added scoped ISA-101 neutral-slate `.explorer-item .badge` styles (`11px`, `600`, `#CBD5E1` dark) in `src/open_zap/html_dossier.py` matching `open-awl` `v0.6.19` and `open-smc2` `v0.5.8`.
+
 ## [0.6.18] - 2026-12-26
 
 ### Changed
