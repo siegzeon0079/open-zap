@@ -423,7 +423,7 @@ def _demo_graph_sfc() -> dict[str, Any]:
 
 def _index_html() -> str:
     return """<!DOCTYPE html>
-<html lang="en" data-theme="light">
+<html lang="en" data-theme="light" data-layout="classic">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -473,31 +473,40 @@ def _index_html() -> str:
   header {
     background: var(--bg-surface);
     border-bottom: 1px solid var(--border);
-    padding: 0 14px;
+    padding: 0 12px;
     height: 49px;
     flex-shrink: 0;
     display: flex;
     flex-wrap: nowrap;
-    gap: 10px;
+    gap: 8px;
     align-items: center;
     justify-content: space-between;
   }
-  .brand { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
-  .brand h1 { margin: 0; font-size: 16px; font-weight: 700; }
-  .brand a { color: var(--accent-active); font-size: 12px; font-weight: 600; text-decoration: none; }
+  .brand { display: flex; flex-wrap: nowrap; gap: 8px; align-items: center; min-width: 0; }
+  .brand h1 { margin: 0; font-size: 16px; font-weight: 700; white-space: nowrap; }
+  .brand a { color: var(--accent-active); font-size: 12px; font-weight: 600; text-decoration: none; white-space: nowrap; }
   .brand a:hover { text-decoration: underline; }
   .privacy-pill {
-    font-size: 11.5px;
+    font-size: 12px;
     font-weight: 600;
-    padding: 4px 10px;
-    border: 1px solid var(--accent-info);
-    background: var(--accent-info-bg);
-    color: var(--accent-info);
+    padding: 3px 10px;
     border-radius: 4px;
+    box-shadow: none;
+    background: #E0F2FE;
+    color: #0369A1;
+    border: 1px solid #7DD3FC;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
-  .toolbar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  [data-theme="dark"] .privacy-pill {
+    background: #172554;
+    color: #93C5FD;
+    border-color: #1D4ED8;
+  }
+  .toolbar { display: flex; flex-wrap: nowrap; gap: 5px; align-items: center; flex-shrink: 0; }
   .btn {
-    padding: 6px 11px;
+    padding: 4px 9px;
     font-size: 12px;
     font-weight: 600;
     background: var(--bg-elevated);
@@ -506,32 +515,115 @@ def _index_html() -> str:
     border-radius: 4px;
     cursor: pointer;
     text-decoration: none;
+    white-space: nowrap;
   }
   .btn:hover:not(:disabled) { border-color: var(--accent-active); }
   .btn.active { border-color: var(--accent-active); background: var(--accent-active-bg); }
   .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+  .seg-toggle {
+    display: inline-flex;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    overflow: hidden;
+    flex-shrink: 0;
+  }
+  .seg-toggle .seg-btn {
+    background: var(--bg-elevated);
+    color: var(--ink-primary);
+    font-size: 12px;
+    font-weight: 600;
+    padding: 4px 9px;
+    border: 0;
+    border-radius: 0;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .seg-toggle .seg-btn + .seg-btn {
+    border-left: 1px solid var(--border);
+  }
+  .seg-toggle .seg-btn.active {
+    background: #2563EB;
+    color: #FFFFFF;
+  }
+  .demo-btn {
+    font-size: 12px;
+    font-weight: 600;
+    padding: 4px 9px;
+    border-radius: 4px;
+    background: var(--bg-elevated);
+    color: var(--ink-primary);
+    border: 1px solid var(--border);
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .demo-btn:hover { border-color: var(--accent-active); }
+  .demo-btn.active {
+    background: #DBEAFE;
+    color: #1D4ED8;
+    border: 1px solid #2563EB;
+  }
+  [data-theme="dark"] .demo-btn.active {
+    background: rgba(37, 99, 235, 0.28);
+    color: #93C5FD;
+    border: 1px solid #3B82F6;
+  }
+  .export-btn {
+    font-size: 12px;
+    font-weight: 500;
+    padding: 4px 9px;
+    border-radius: 4px;
+    background: var(--bg-elevated);
+    color: var(--ink-primary);
+    border: 1px solid var(--border);
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .export-btn:hover:not(:disabled) { border-color: var(--accent-active); }
+  .export-btn:disabled { opacity: 0.45; cursor: not-allowed; }
   .subbar {
-    padding: 5px 12px;
-    min-height: 42px;
+    padding: 6px 14px;
+    min-height: 44px;
     flex-shrink: 0;
     background: var(--bg-surface);
     border-bottom: 1px solid var(--border);
     display: flex;
     flex-wrap: nowrap;
-    gap: 6px;
+    gap: 8px;
     align-items: center;
     justify-content: space-between;
     overflow-x: auto;
   }
-  .subbar .btn {
-    padding: 4px 8px;
-    font-size: 11.5px;
-    white-space: nowrap;
-  }
   .subbar-status {
     display: none;
   }
-  .demo-group { display: flex; flex-wrap: nowrap; gap: 4px; align-items: center; font-size: 11.5px; color: var(--ink-secondary); flex-shrink: 0; }
+  [data-layout="compact"] .subbar {
+    flex-wrap: nowrap;
+    min-height: 44px;
+    padding: 6px 14px;
+    gap: 8px;
+    overflow-x: auto;
+  }
+  [data-layout="compact"] .demo-group {
+    flex-wrap: nowrap;
+    gap: 5px;
+    flex-shrink: 0;
+  }
+  [data-layout="compact"] .drop-zone {
+    flex: 1 1 200px;
+    min-width: 160px;
+    max-width: 340px;
+    padding: 4px 10px;
+    font-size: 12px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  [data-layout="compact"] .subbar .toolbar {
+    flex-wrap: nowrap;
+    gap: 5px;
+    flex-shrink: 0;
+  }
+  .demo-group { display: flex; flex-wrap: nowrap; gap: 5px; align-items: center; font-size: 12px; color: var(--ink-secondary); flex-shrink: 0; }
   .drop-zone {
     flex: 1 1 160px;
     min-width: 140px;
@@ -608,7 +700,14 @@ def _index_html() -> str:
   <div class="toolbar">
     <button type="button" class="btn" id="btn-load-wasm" data-i18n="load_wasm">Load WASM Engine</button>
     <button type="button" class="btn" id="btn-toggle-diff" data-i18n="toggle_diff">Semantic Diff (2 Files)</button>
-    <button type="button" class="btn" id="btn-lang">EN / ES</button>
+    <div class="seg-toggle" id="layout-toggle" role="group" aria-label="Layout mode">
+      <button type="button" class="seg-btn active" id="btn-layout-classic" data-layout-btn="classic" data-i18n="layout_classic">Classic</button>
+      <button type="button" class="seg-btn" id="btn-layout-compact" data-layout-btn="compact" data-i18n="layout_compact">Compact</button>
+    </div>
+    <div class="seg-toggle" id="btn-lang" role="group" aria-label="Language">
+      <button type="button" class="seg-btn active" id="btn-lang-en" data-lang-btn="en">EN</button>
+      <button type="button" class="seg-btn" id="btn-lang-es" data-lang-btn="es">ES</button>
+    </div>
     <button type="button" class="btn" id="btn-theme" data-i18n="toggle_theme">Toggle Theme</button>
   </div>
 </header>
@@ -616,21 +715,21 @@ def _index_html() -> str:
 <div class="subbar">
   <div class="demo-group">
     <span data-i18n="instant_demos">Instant Demos:</span>
-    <button type="button" class="btn active" id="demo-servo" data-src="./demos/servo_station.html?v=__OPEN_AWL_ZAP_HASH__" data-i18n="demo_servo">Servo (LAD)</button>
-    <button type="button" class="btn" id="demo-conveyor" data-src="./demos/conveyor_scl_lad.html?v=__OPEN_AWL_ZAP_HASH__" data-i18n="demo_conveyor">Conveyor (SCL)</button>
-    <button type="button" class="btn" id="demo-graph" data-src="./demos/graph_sfc_demo.html?v=__OPEN_AWL_ZAP_HASH__" data-i18n="demo_graph">Packaging (SFC)</button>
+    <button type="button" class="demo-btn active" id="demo-servo" data-src="./demos/servo_station.html?v=__OPEN_AWL_ZAP_HASH__" data-i18n="demo_servo">Servo (LAD)</button>
+    <button type="button" class="demo-btn" id="demo-conveyor" data-src="./demos/conveyor_scl_lad.html?v=__OPEN_AWL_ZAP_HASH__" data-i18n="demo_conveyor">Conveyor (SCL)</button>
+    <button type="button" class="demo-btn" id="demo-graph" data-src="./demos/graph_sfc_demo.html?v=__OPEN_AWL_ZAP_HASH__" data-i18n="demo_graph">Packaging (SFC)</button>
   </div>
   <div class="drop-zone" id="drop-zone">
     <span data-i18n="drop_prompt">Drop .zap*, .zip, or SimaticML .xml here:</span>
     <input type="file" id="file-input" accept=".zap15,.zap16,.zap17,.zap18,.zap19,.zap20,.zap21,.zip,.xml">
   </div>
   <div class="toolbar">
-    <button type="button" class="btn" id="dl-dossier" disabled>dossier.html</button>
-    <button type="button" class="btn" id="dl-plcopen" disabled>plcopen.xml</button>
-    <button type="button" class="btn" id="dl-svg" disabled>ladder_all.svg</button>
-    <button type="button" class="btn" id="dl-graph-svg" disabled>graph_all.svg</button>
-    <button type="button" class="btn" id="dl-sarif" disabled>lint.sarif</button>
-    <button type="button" class="btn" id="dl-sysmac" disabled>sysmac_migration.zip</button>
+    <button type="button" class="export-btn" id="dl-dossier" disabled>dossier.html</button>
+    <button type="button" class="export-btn" id="dl-plcopen" disabled>plcopen.xml</button>
+    <button type="button" class="export-btn" id="dl-svg" disabled>ladder_all.svg</button>
+    <button type="button" class="export-btn" id="dl-graph-svg" disabled>graph_all.svg</button>
+    <button type="button" class="export-btn" id="dl-sarif" disabled>lint.sarif</button>
+    <button type="button" class="export-btn" id="dl-sysmac" disabled>sysmac_migration.zip</button>
   </div>
 </div>
 
@@ -671,6 +770,8 @@ def _index_html() -> str:
       load_wasm: "Load WASM Engine",
       wasm_ready: "WASM Ready",
       toggle_diff: "Semantic Diff (2 Files)",
+      layout_classic: "Classic",
+      layout_compact: "Compact",
       toggle_theme: "Toggle Theme",
       instant_demos: "Instant Demos:",
       demo_servo: "Servo (LAD)",
@@ -698,11 +799,13 @@ def _index_html() -> str:
       footer: "open-zap is an independent clean-room open-source project and is not affiliated with or endorsed by Siemens AG, OMRON Corporation, or PLCopen. Siemens, SIMATIC, STEP 7, TIA Portal, OMRON, Sysmac Studio, and PLCopen are trademarks of their respective owners."
     },
     es: {
-      privacy_pill: "100% Local en tu Navegador (WebAssembly) — Tus archivos nunca salen de tu equipo",
-      load_wasm: "Cargar Motor WASM",
+      privacy_pill: "100% Local en Navegador (WebAssembly) — Sin subir archivos",
+      load_wasm: "Motor WASM",
       wasm_ready: "WASM Listo",
-      toggle_diff: "Diff Semántico (2 Archivos)",
-      toggle_theme: "Cambiar Tema",
+      toggle_diff: "Diff (2)",
+      layout_classic: "Clásico",
+      layout_compact: "Compacto",
+      toggle_theme: "Tema",
       instant_demos: "Demos Instantáneos:",
       demo_servo: "Servo (LAD)",
       demo_conveyor: "Conveyor (SCL)",
@@ -737,16 +840,33 @@ def _index_html() -> str:
   if (currentTheme !== "dark") currentTheme = "light";
   document.documentElement.dataset.theme = currentTheme;
 
+  let currentLayout = (() => { try { return localStorage.getItem("open_zap_layout"); } catch (e) { return null; } })() === "compact" ? "compact" : "classic";
+  document.documentElement.dataset.layout = currentLayout;
+
   function t(key) { return (I18N[currentLang] && I18N[currentLang][key]) || I18N.en[key] || key; }
 
   function syncIframeState() {
     const theme = document.documentElement.dataset.theme || "light";
+    const layout = document.documentElement.dataset.layout || "classic";
     try {
       if (frame.contentWindow) {
         frame.contentWindow.postMessage({ type: "open-zap-lang", lang: currentLang }, "*");
         frame.contentWindow.postMessage({ type: "open-zap-theme", theme }, "*");
+        frame.contentWindow.postMessage({ type: "open-zap-layout", layout }, "*");
       }
     } catch (e) {}
+  }
+
+  function applyLayout(layout, persist) {
+    currentLayout = (layout === "compact") ? "compact" : "classic";
+    document.documentElement.dataset.layout = currentLayout;
+    document.querySelectorAll("[data-layout-btn]").forEach(btn => {
+      btn.classList.toggle("active", btn.dataset.layoutBtn === currentLayout);
+    });
+    if (persist) {
+      try { localStorage.setItem("open_zap_layout", currentLayout); } catch (e) {}
+    }
+    syncIframeState();
   }
 
   function applyLang(lang, persist) {
@@ -760,9 +880,10 @@ def _index_html() -> str:
         el.textContent = t(k);
       }
     });
-    const bl = document.getElementById("btn-lang");
-    if (bl) bl.textContent = currentLang === "es" ? "ES / EN" : "EN / ES";
-    const activeDemo = document.querySelector(".demo-group .btn.active");
+    document.querySelectorAll("[data-lang-btn]").forEach(btn => {
+      btn.classList.toggle("active", btn.dataset.langBtn === currentLang);
+    });
+    const activeDemo = document.querySelector(".demo-group .demo-btn.active");
     if (activeDemo && !statusEl.dataset.custom) {
       setStatus(t("showing_demo") + activeDemo.textContent);
     }
@@ -772,8 +893,11 @@ def _index_html() -> str:
     syncIframeState();
   }
 
-  document.getElementById("btn-lang").addEventListener("click", () => {
-    applyLang(currentLang === "en" ? "es" : "en", true);
+  document.querySelectorAll("[data-lang-btn]").forEach(btn => {
+    btn.addEventListener("click", () => applyLang(btn.dataset.langBtn, true));
+  });
+  document.querySelectorAll("[data-layout-btn]").forEach(btn => {
+    btn.addEventListener("click", () => applyLayout(btn.dataset.layoutBtn, true));
   });
   window.addEventListener("message", (ev) => {
     if (ev && ev.data && ev.data.type === "open-zap-ready") {
@@ -781,6 +905,7 @@ def _index_html() -> str:
     }
   });
   frame.addEventListener("load", syncIframeState);
+  applyLayout(currentLayout, false);
   applyLang(currentLang, false);
 
   function setStatus(msg) { statusEl.textContent = msg; }
@@ -905,7 +1030,7 @@ with zipfile.ZipFile(_buf, "w", compression=zipfile.ZIP_DEFLATED) as _zf:
       frame.removeAttribute("src");
       frame.srcdoc = res.dossier;
       setDownloadButtons(true, Boolean(res.has_lad), Boolean(res.has_graph));
-      document.querySelectorAll(".demo-group .btn").forEach(b => b.classList.remove("active"));
+      document.querySelectorAll(".demo-group .demo-btn").forEach(b => b.classList.remove("active"));
       setStatus(t("inspected_local") + res.project_name + t("locally_suffix"));
     } catch (err) {
       showError("Inspect failed: " + err.message);
@@ -923,10 +1048,10 @@ with zipfile.ZipFile(_buf, "w", compression=zipfile.ZIP_DEFLATED) as _zf:
     syncIframeState();
   });
 
-  document.querySelectorAll(".demo-group .btn").forEach(btn => {
+  document.querySelectorAll(".demo-group .demo-btn").forEach(btn => {
     btn.addEventListener("click", () => {
       clearError();
-      document.querySelectorAll(".demo-group .btn").forEach(b => b.classList.remove("active"));
+      document.querySelectorAll(".demo-group .demo-btn").forEach(b => b.classList.remove("active"));
       btn.classList.add("active");
       frame.removeAttribute("srcdoc");
       frame.src = btn.dataset.src;

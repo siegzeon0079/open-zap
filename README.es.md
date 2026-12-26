@@ -167,7 +167,7 @@ Siemens, SIMATIC, STEP 7, TIA Portal y SINAMICS son marcas registradas de Siemen
 
 ## Documentación y Contribuciones
 
-- **Versión actual:** `v0.6.12` (`101` pruebas unitarias `pytest` aprobadas, solo stdlib).
+- **Versión actual:** `v0.6.13` (`102` pruebas unitarias `pytest` aprobadas, solo stdlib).
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — arquitectura del pipeline, recuperación `PEData.plf` / `<FlgNet>`, enlace GRAPH SFC + `TrCoil`, separación SVG y despliegue Pyodide WASM.
 - [CONTRIBUTING.md](CONTRIBUTING.md) — configuración local, verificación, compatibilidad Python 3.11 y reglas *clean-room*.
 - [SECURITY.md](SECURITY.md) — modelo de seguridad offline y reporte privado de vulnerabilidades.

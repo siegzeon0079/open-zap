@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.13] - 2026-12-25
+
+### Added
+- **ISA-101 Compact Sidebar Layout (`Z6.18`):** Added `Classic | Compact` (`Clásico | Compacto`) segmented header toggle (`open_zap_layout` persistence + `open-zap-layout` iframe sync on toggle and `load`) in `scripts/build_pages.py` and the matching `.compact-shell` / sticky `220px` `.compact-sidebar` / uncapped `.compact-main` / `.kpi-grid` layout in `src/open_zap/html_dossier.py`.
+- **Canonical Design Guidelines Parity (`Z6.18`):** Upgraded `EN | ES` to a grouped 2-segment toggle matching `Classic | Compact` (`#2563EB` / `#FFFFFF` active), aligned `.privacy-pill`, `.demo-btn`, and `.export-btn` styling, applied ISA-101.01 desktop typography scale and canonical `26px` KPI/severity indicator pills (Light & Dark `#FCA5A5` / `#FCD34D` / `#93C5FD`), tightened ES header labels for zero horizontal overflow at `1368×768`, and updated dark-theme SVG canvas fills in `src/open_zap/svg_renderer.py` to ISA-101 dark slate (`#252B33` / `#1E242B`).
+
 ## [0.6.12] - 2026-12-25
 
 ### Changed

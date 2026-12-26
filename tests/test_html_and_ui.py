@@ -741,3 +741,72 @@ def test_isa101_44px_svg_header_strip_no_dark_navy() -> None:
     assert ">FBD</text>" in fbd_light
 
 
+def test_compact_sidebar_and_canonical_design_guidelines_parity(tmp_path: Path) -> None:
+    """Verify Z6.18 Compact sidebar layout, segmented toggles, canonical pills, KPIs, and dark SVG fill."""
+    import subprocess
+    import sys
+
+    from open_zap.svg_renderer import render_network_svg
+
+    script = Path(__file__).resolve().parent.parent / "scripts" / "build_pages.py"
+    subprocess.run([sys.executable, str(script), "--out", str(tmp_path)], capture_output=True, text=True, check=True)
+    index_txt = (tmp_path / "index.html").read_text(encoding="utf-8")
+
+    # Outer shell segmented toggles & persistence/sync
+    assert 'data-layout="classic"' in index_txt
+    assert 'id="btn-layout-classic"' in index_txt
+    assert 'id="btn-layout-compact"' in index_txt
+    assert 'id="btn-lang-en"' in index_txt
+    assert 'id="btn-lang-es"' in index_txt
+    assert "open_zap_layout" in index_txt
+    assert "open-zap-layout" in index_txt
+    assert ".seg-toggle .seg-btn.active" in index_txt
+    assert "#2563EB" in index_txt
+    assert "#FFFFFF" in index_txt
+
+    # Canonical .privacy-pill dark colors & demo-btn/export-btn
+    assert "#172554" in index_txt
+    assert "#93C5FD" in index_txt
+    assert ".demo-btn.active" in index_txt
+    assert ".export-btn" in index_txt
+
+    # Inner dossier compact sidebar & canonical 26px KPI severity indicators
+    nw = {
+        "index": 1,
+        "nid": "10",
+        "language": "LAD",
+        "elements": [
+            {"uid": "1", "kind": "Part", "name": "Contact", "pins": {"operand": "Start"}},
+            {"uid": "2", "kind": "Part", "name": "Coil", "pins": {"operand": "Motor"}},
+        ],
+        "wires": [
+            {"powerrail": True, "powerrail_links": [{"to_uid": "1", "to_pin": "in"}], "pcon_links": []},
+            {"powerrail": False, "powerrail_links": [], "pcon_links": [{"from_uid": "1", "from_pin": "out", "to_uid": "2", "to_pin": "in"}]},
+        ],
+    }
+    proj = {
+        "project_name": "CompactParityDemo",
+        "metadata": {"tia_version": "V18"},
+        "networks": [nw],
+        "scl_blocks": [{"name": "MainSCL", "source": "DEMO", "line_count": 1, "code": "X := TRUE;"}],
+        "graph_blocks": [],
+        "hmi_inventory": {"has_hmi_runtime_file": False, "screens": [], "widgets": []},
+    }
+    doc = render_html_dossier(proj, lang="en")
+    assert 'data-layout="classic"' in doc
+    assert ".compact-shell" in doc
+    assert ".compact-sidebar" in doc
+    assert ".kpi-grid" in doc
+    assert '[data-layout="compact"] body > main' in doc
+    assert "open-zap-layout" in doc
+    assert "height: 26px;" in doc
+    assert "#FCA5A5" in doc
+    assert "#FCD34D" in doc
+    assert "#93C5FD" in doc
+
+    # Dark SVG canvas fill uses ISA-101 dark slate
+    lad_dark = render_network_svg(nw, theme="dark", force_mode="lad")
+    assert ".bg { fill: #252B33; }" in lad_dark
+    assert "#0b1120" not in lad_dark
+
+

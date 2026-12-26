@@ -127,14 +127,14 @@ def _theme_css(theme: str) -> str:
     if t == "dark":
         return "\n".join(
             [
-                "  .bg { fill: #0b1120; }",
+                "  .bg { fill: #252B33; }",
                 "  .hdr-bg { fill: #2D3540; }",
                 "  .hdr-line { stroke: #38414D; stroke-width: 1; }",
                 "  .hdr-title { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 13px; font-weight: 700; fill: #E2E6EC; }",
                 "  .badge-bg { fill: #2563EB; }",
                 "  .badge-txt { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 10px; font-weight: 700; fill: #FFFFFF; }",
-                "  .rung-card { fill: #0f172a; stroke: #1e293b; stroke-width: 1; }",
-                "  .rung-hdr { fill: #1e293b; stroke: #334155; stroke-width: 1; }",
+                "  .rung-card { fill: #1E242B; stroke: #38414D; stroke-width: 1; }",
+                "  .rung-hdr { fill: #252B33; stroke: #38414D; stroke-width: 1; }",
                 "  .rung-num-bg { fill: #334155; }",
                 "  .rung-num { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 11px; font-weight: bold; fill: #e2e8f0; }",
                 "  .rung-title { font-family: 'Segoe UI', Arial, sans-serif; font-size: 12px; font-weight: bold; fill: #2dd4bf; }",
@@ -146,14 +146,14 @@ def _theme_css(theme: str) -> str:
                 "  .var-lbl { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 11px; font-weight: bold; fill: #f8fafc; }",
                 "  .pin-var { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 10.5px; fill: #93c5fd; }",
                 "  .pin-lbl { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 10px; fill: #cbd5e1; }",
-                "  .fb-box { fill: #0f172a; stroke: #60a5fa; stroke-width: 1.8; }",
+                "  .fb-box { fill: #1E242B; stroke: #60a5fa; stroke-width: 1.8; }",
                 "  .fb-hdr { fill: #1e3a8a; stroke: #60a5fa; stroke-width: 1.2; }",
                 "  .fb-def { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 11.5px; font-weight: bold; fill: #dbeafe; }",
                 "  .fb-inst { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 10.5px; font-weight: bold; fill: #fdba74; }",
-                "  .fn-box { fill: #0f172a; stroke: #2dd4bf; stroke-width: 1.8; }",
+                "  .fn-box { fill: #1E242B; stroke: #2dd4bf; stroke-width: 1.8; }",
                 "  .fn-hdr { fill: #115e59; stroke: #2dd4bf; stroke-width: 1.2; }",
                 "  .fn-def { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 11.5px; font-weight: bold; fill: #ccfbf1; }",
-                "  .neg-dot { fill: #0f172a; stroke: #f8fafc; stroke-width: 1.6; }",
+                "  .neg-dot { fill: #1E242B; stroke: #f8fafc; stroke-width: 1.6; }",
             ]
         )
     raise ValueError(f"Unsupported SVG theme: {theme!r} (expected 'light' or 'dark')")

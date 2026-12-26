@@ -515,7 +515,7 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
         wf0 = hmi_wireframes[0]
         hmi_wireframe_raw = wf0["svg"].replace("</", "<\\/")
         hmi_wireframe_section = (
-            '<div class="card pad" style="margin-bottom:14px">'
+            '<div class="card pad" id="compact-hmi" style="margin-bottom:14px">'
             '<div class="code-toolbar" style="margin-bottom:8px">'
             '<div><strong data-i18n="hw_wireframe_title">HMI Screen Wireframe Preview</strong>'
             ' <span class="small muted" data-i18n="hw_wireframe_sub">(ISA-101 layout from extracted widget bounds)</span></div>'
@@ -555,7 +555,7 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
                 '</div>'
             )
         hmi_wireframe_section = (
-            '<div class="card pad" style="margin-bottom:14px">'
+            '<div class="card pad" id="compact-hmi" style="margin-bottom:14px">'
             '<div class="code-toolbar" style="margin-bottom:8px">'
             '<div><strong data-i18n="hw_wireframe_title">HMI Screen Wireframe Preview</strong>'
             ' <span class="small muted" data-i18n="hw_wireframe_sub">(ISA-101 layout from extracted widget bounds)</span></div>'
@@ -575,7 +575,7 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
     db_start_only = [r for r in db_start_values if r.get("start_value")]
     if db_inventory or db_start_values:
         db_parts: list[str] = [
-            '<div class="card pad" style="margin-top:14px">',
+            '<div class="card pad" id="compact-db" style="margin-top:14px">',
             '<h3 data-i18n="hw_db_title">Data Blocks &amp; Start Values</h3>',
             '<p class="small muted" data-i18n="hw_db_note">Online snapshots and actual values are not stored offline in PEData.plf.</p>',
         ]
@@ -717,8 +717,57 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
             '</div>'
         )
 
+    compact_fbd_nav = (
+        '<a href="#compact-fbd" data-i18n="tab_fbd">FBD</a>'
+        if fbd_networks
+        else ""
+    )
+    compact_fbd_section = (
+        '<section id="compact-fbd" class="compact-section">'
+        f'<h2 data-i18n="tab_fbd">FBD ({len(fbd_networks)})</h2>'
+        '<div id="compact-fbd-body"></div>'
+        '</section>'
+        if fbd_networks
+        else ""
+    )
+    compact_graph_nav = (
+        '<a href="#compact-graph" data-i18n="tab_graph">GRAPH SFC</a>'
+        if graph_blocks
+        else ""
+    )
+    compact_graph_section = (
+        '<section id="compact-graph" class="compact-section">'
+        f'<h2 data-i18n="tab_graph">GRAPH SFC ({len(graph_blocks)})</h2>'
+        '<div id="compact-graph-body"></div>'
+        '</section>'
+        if graph_blocks
+        else ""
+    )
+    compact_hmi_nav = (
+        '<a href="#compact-hmi" data-i18n="nav_hmi">WinCC HMI</a>'
+        if (hmi_screens or hmi_wireframes)
+        else ""
+    )
+    compact_db_nav = (
+        '<a href="#compact-db" data-i18n="nav_db_data">DB Data</a>'
+        if (db_inventory or db_start_values)
+        else ""
+    )
+    compact_kpi_cards = "".join(
+        f'<div class="kpi-card"><div class="kpi-card-label" data-i18n="{_esc(lbl_key)}">{_esc(lbl)}</div>'
+        f'<div class="kpi-card-value">{_esc(val)}</div></div>'
+        for lbl_key, lbl, val in [
+            ("kpi_networks", "Networks", len(lad_networks)),
+            ("kpi_scl", "SCL Blocks", len(scl_blocks)),
+            ("kpi_symbols", "Symbols", xref.get("total_symbols", 0)),
+            ("kpi_errors", "Errors", err_count),
+            ("kpi_warnings", "Warnings", warn_count),
+            ("kpi_info", "Info", info_count),
+        ]
+    )
+
     return f"""<!DOCTYPE html>
-<html lang="{initial_lang}" data-theme="{initial_theme}">
+<html lang="{initial_lang}" data-theme="{initial_theme}" data-layout="classic">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -764,9 +813,10 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
   body {{
     margin: 0;
     font-family: "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+    font-size: 14px;
     background: var(--bg-canvas);
     color: var(--ink-primary);
-    line-height: 1.45;
+    line-height: 1.5;
   }}
   header.topbar {{
     position: sticky;
@@ -782,21 +832,35 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
     justify-content: space-between;
   }}
   .brand {{ display: flex; flex-direction: column; gap: 2px; }}
-  .brand h1 {{ margin: 0; font-size: 17px; font-weight: 700; letter-spacing: 0.01em; }}
+  .brand h1 {{ margin: 0; font-size: 20px; font-weight: 700; letter-spacing: 0.01em; }}
   .brand .meta {{ font-size: 12px; color: var(--ink-secondary); }}
   .kpis {{ display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }}
   .kpi {{
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 26px;
+    padding: 0 10px;
     font-size: 12px;
     font-weight: 600;
-    padding: 4px 10px;
-    border: 1px solid var(--border);
-    background: var(--bg-elevated);
+    border: 1px solid #CFD5DE;
+    background: #FFFFFF;
     border-radius: 4px;
-    color: var(--ink-primary);
+    color: #1E242B;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
   }}
-  .kpi.sev-error {{ border-color: var(--accent-error); background: var(--accent-error-bg); color: var(--accent-error); }}
-  .kpi.sev-warn {{ border-color: var(--accent-warn); background: var(--accent-warn-bg); color: var(--accent-warn); }}
-  .kpi.sev-info {{ border-color: var(--accent-info); background: var(--accent-info-bg); color: var(--accent-info); }}
+  [data-theme="dark"] .kpi {{
+    background: #2D3540;
+    border-color: #38414D;
+    color: #E2E6EC;
+  }}
+  .kpi.sev-error {{ background: #FEE2E2; border-color: #DC2626; color: #B91C1C; }}
+  [data-theme="dark"] .kpi.sev-error {{ background: rgba(220, 38, 38, 0.22); border-color: #EF4444; color: #FCA5A5; }}
+  .kpi.sev-warn {{ background: #FEF3C7; border-color: #D97706; color: #B45309; }}
+  [data-theme="dark"] .kpi.sev-warn {{ background: rgba(217, 119, 6, 0.22); border-color: #F59E0B; color: #FCD34D; }}
+  .kpi.sev-info {{ background: #E0F2FE; border-color: #0369A1; color: #0369A1; }}
+  [data-theme="dark"] .kpi.sev-info {{ background: rgba(3, 105, 161, 0.24); border-color: #38BDF8; color: #93C5FD; }}
   .controls {{ display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }}
   input.search {{
     padding: 6px 10px;
@@ -1077,25 +1141,143 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
     border-radius: 0 0 4px 4px;
     overflow: auto;
     max-height: 620px;
-    font-family: Consolas, "DejaVu Sans Mono", monospace;
-    font-size: 12px;
+    font-family: ui-monospace, "Cascadia Code", Consolas, "DejaVu Sans Mono", monospace;
+    font-size: 13px;
     line-height: 1.45;
   }}
   .hidden {{ display: none !important; }}
   html.embedded #lang-toggle, html.embedded #theme-toggle {{ display: none; }}
+  html.embedded .compact-theme-btn {{ display: none; }}
   footer {{
     padding: 12px 18px;
     color: var(--ink-secondary);
-    font-size: 11px;
+    font-size: 12px;
     border-top: 1px solid var(--border);
     margin-top: 16px;
   }}
   .in-iframe footer {{ display: none; }}
   .svg-slot text {{ cursor: pointer; }}
+
+  /* Compact Sidebar Layout Mode (docs/design_guidelines.md Section 2) */
+  .compact-shell {{ display: none; }}
+  [data-layout="compact"] body > header,
+  [data-layout="compact"] body > nav.tabs,
+  [data-layout="compact"] body > main {{ display: none !important; }}
+  [data-layout="compact"] .compact-shell {{
+    display: grid;
+    grid-template-columns: 220px minmax(0, 1fr);
+    min-height: 100vh;
+    width: 100%;
+    background: var(--bg-canvas);
+  }}
+  .compact-sidebar {{
+    background: var(--bg-surface);
+    border-right: 1px solid var(--border);
+    padding: 16px 14px;
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }}
+  .compact-brand-title {{ font-weight: 700; font-size: 16px; color: var(--ink-primary); }}
+  .compact-brand-sub {{ font-size: 12px; color: var(--ink-secondary); }}
+  .compact-nav {{ display: flex; flex-direction: column; gap: 2px; }}
+  .compact-nav a {{
+    color: var(--ink-primary);
+    text-decoration: none;
+    padding: 6px 10px;
+    border-radius: 5px;
+    font-size: 13px;
+    font-weight: 500;
+  }}
+  .compact-nav a:hover {{ background: var(--bg-canvas); color: var(--accent-active); }}
+  .compact-main {{
+    padding: 20px 24px 40px;
+    max-width: none;
+    width: 100%;
+    min-width: 0;
+  }}
+  .compact-overview-head {{
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 14px;
+  }}
+  .compact-overview-head h1 {{ margin: 0; font-size: 20px; font-weight: 700; color: var(--ink-primary); }}
+  .kpi-grid {{
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+    gap: 10px;
+    margin-bottom: 22px;
+  }}
+  .kpi-card {{
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    padding: 10px 12px;
+  }}
+  .kpi-card-label {{
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--ink-secondary);
+  }}
+  .kpi-card-value {{
+    font-size: 16px;
+    font-weight: 700;
+    margin-top: 3px;
+    color: var(--ink-primary);
+    font-variant-numeric: tabular-nums;
+    word-break: break-word;
+  }}
+  .compact-section {{
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    padding: 16px 18px;
+    margin-bottom: 18px;
+  }}
+  .compact-section h2 {{
+    margin: 0 0 12px;
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--ink-primary);
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 8px;
+  }}
+  [data-layout="compact"] .explorer-layout {{
+    display: block;
+    min-height: 0;
+    background: transparent;
+  }}
+  [data-layout="compact"] .explorer-sidebar {{ display: none; }}
+  [data-layout="compact"] .explorer-detail {{
+    border: 0;
+    background: transparent;
+    border-radius: 0;
+  }}
+  [data-layout="compact"] .explorer-detail > .nw-card,
+  [data-layout="compact"] .explorer-detail > .scl-card {{
+    display: block;
+    margin-bottom: 14px;
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    background: var(--bg-elevated);
+  }}
 </style>
 </head>
 <body>
-<script>try {{ if (window.self !== window.top) document.documentElement.classList.add('in-iframe'); }} catch (_) {{}}</script>
+<script>try {{
+  if (window.self !== window.top) document.documentElement.classList.add('in-iframe');
+  var _pl = (window.parent && window.parent !== window) ? window.parent.document.documentElement.getAttribute('data-layout') : null;
+  var _sl = _pl || localStorage.getItem('open_zap_layout');
+  if (_sl === 'compact' || _sl === 'classic') document.documentElement.setAttribute('data-layout', _sl);
+}} catch (_) {{}}</script>
 <header class="topbar">
   <div class="brand">
     <h1>{_esc(proj_name)}</h1>
@@ -1222,6 +1404,69 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
   </section>
 </main>
 
+<div class="compact-shell" id="compact-shell">
+  <aside class="compact-sidebar">
+    <div>
+      <div class="compact-brand-title">open-zap</div>
+      <div class="compact-brand-sub" data-i18n="compact_sub">Offline TIA Portal Inspector</div>
+    </div>
+    <nav class="compact-nav" id="compact-nav">
+      <a href="#compact-overview" data-i18n="nav_overview">Overview</a>
+      <a href="#compact-ladder" data-i18n="tab_ladder">Ladder</a>
+      <a href="#compact-scl" data-i18n="tab_scl">SCL Blocks</a>
+      {compact_fbd_nav}
+      {compact_graph_nav}
+      {compact_hmi_nav}
+      {compact_db_nav}
+      <a href="#compact-xref" data-i18n="tab_xref">Cross-Reference</a>
+      <a href="#compact-lint" data-i18n="tab_lint">Lint</a>
+      <a href="#compact-hw" data-i18n="tab_hw">Hardware &amp; TOs</a>
+      <a href="#compact-sysmac" data-i18n="tab_sysmac">Sysmac Migration</a>
+      <a href="#compact-plcopen" data-i18n="tab_plcopen">PLCopen XML</a>
+    </nav>
+    <button type="button" class="btn compact-theme-btn" id="compact-theme-toggle" data-i18n="toggle_theme">Toggle Theme</button>
+  </aside>
+  <div class="compact-main">
+    <section id="compact-overview" class="compact-section">
+      <div class="compact-overview-head">
+        <h1>{_esc(proj_name)}</h1>
+        <span class="badge badge-neutral"><span data-i18n="subtitle">open-zap ISA-101 Dossier</span> &middot; TIA {_esc(tia_ver)}</span>
+      </div>
+      <div class="kpi-grid" id="compact-kpi-grid">{compact_kpi_cards}</div>
+    </section>
+    <section id="compact-ladder" class="compact-section">
+      <h2 data-i18n="tab_ladder">Ladder</h2>
+      <div id="compact-ladder-body"></div>
+    </section>
+    <section id="compact-scl" class="compact-section">
+      <h2 data-i18n="tab_scl">SCL Blocks</h2>
+      <div id="compact-scl-body"></div>
+    </section>
+    {compact_fbd_section}
+    {compact_graph_section}
+    <section id="compact-xref" class="compact-section">
+      <h2 data-i18n="tab_xref">Cross-Reference</h2>
+      <div id="compact-xref-body" style="overflow-x:auto"></div>
+    </section>
+    <section id="compact-lint" class="compact-section">
+      <h2 data-i18n="tab_lint">Lint</h2>
+      <div id="compact-lint-body" style="overflow-x:auto"></div>
+    </section>
+    <section id="compact-hw" class="compact-section">
+      <h2 data-i18n="tab_hw">Hardware &amp; TOs</h2>
+      <div id="compact-hw-body"></div>
+    </section>
+    <section id="compact-sysmac" class="compact-section">
+      <h2 data-i18n="tab_sysmac">Sysmac Migration</h2>
+      <div id="compact-sysmac-body"></div>
+    </section>
+    <section id="compact-plcopen" class="compact-section">
+      <h2 data-i18n="tab_plcopen">PLCopen XML</h2>
+      <div id="compact-plcopen-body"></div>
+    </section>
+  </div>
+</div>
+
 <footer data-i18n="footer"></footer>
 
 <script>
@@ -1234,6 +1479,10 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
   const I18N = {{
     en: {{
       subtitle: 'open-zap ISA-101 Dossier',
+      compact_sub: 'Offline TIA Portal Inspector',
+      nav_overview: 'Overview',
+      nav_hmi: 'WinCC HMI',
+      nav_db_data: 'DB Data',
       kpi_networks: 'Networks',
       kpi_scl: 'SCL Blocks',
       kpi_symbols: 'Symbols',
@@ -1339,6 +1588,10 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
     }},
     es: {{
       subtitle: 'Dossier ISA-101 open-zap',
+      compact_sub: 'Inspector TIA Portal Sin Conexión',
+      nav_overview: 'Resumen',
+      nav_hmi: 'WinCC HMI',
+      nav_db_data: 'Datos DB',
       kpi_networks: 'Redes',
       kpi_scl: 'Bloques SCL',
       kpi_symbols: 'Etiquetas',
@@ -1497,14 +1750,57 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
     applyLang(currentLang === 'en' ? 'es' : 'en', true);
   }});
 
+  const COMPACT_SECTIONS = [
+    ['tab-ladder', 'compact-ladder-body'],
+    ['tab-scl', 'compact-scl-body'],
+    ['tab-fbd', 'compact-fbd-body'],
+    ['tab-graph', 'compact-graph-body'],
+    ['tab-xref', 'compact-xref-body'],
+    ['tab-lint', 'compact-lint-body'],
+    ['tab-hw', 'compact-hw-body'],
+    ['tab-sysmac', 'compact-sysmac-body'],
+    ['tab-plcopen', 'compact-plcopen-body']
+  ];
+
+  function syncCompactLayout(layout) {{
+    const next = (layout === 'compact') ? 'compact' : 'classic';
+    document.documentElement.setAttribute('data-layout', next);
+    COMPACT_SECTIONS.forEach(([srcId, dstId]) => {{
+      const src = document.getElementById(srcId);
+      const dst = document.getElementById(dstId);
+      if (!src || !dst) return;
+      if (next === 'compact') {{
+        while (src.firstChild) dst.appendChild(src.firstChild);
+      }} else {{
+        while (dst.firstChild) src.appendChild(dst.firstChild);
+      }}
+    }});
+  }}
+
   window.addEventListener('message', (ev) => {{
     if (!ev || !ev.data) return;
     if (ev.data.type === 'open-zap-lang' && (ev.data.lang === 'en' || ev.data.lang === 'es')) {{
       applyLang(ev.data.lang, true);
     }} else if (ev.data.type === 'open-zap-theme' && (ev.data.theme === 'light' || ev.data.theme === 'dark')) {{
       document.documentElement.dataset.theme = ev.data.theme;
+    }} else if (ev.data.type === 'open-zap-layout' && (ev.data.layout === 'compact' || ev.data.layout === 'classic')) {{
+      syncCompactLayout(ev.data.layout);
     }}
   }});
+
+  const compactThemeBtn = document.getElementById('compact-theme-toggle');
+  if (compactThemeBtn) {{
+    compactThemeBtn.addEventListener('click', () => {{
+      const root = document.documentElement;
+      const nextTheme = root.dataset.theme === 'dark' ? 'light' : 'dark';
+      root.dataset.theme = nextTheme;
+      try {{ localStorage.setItem('open_zap_theme', nextTheme); }} catch (e) {{}}
+    }});
+  }}
+
+  if (document.documentElement.getAttribute('data-layout') === 'compact') {{
+    syncCompactLayout('compact');
+  }}
 
   if (window.self !== window.top) {{
     try {{ window.parent.postMessage({{ type: 'open-zap-ready' }}, '*'); }} catch (e) {{}}

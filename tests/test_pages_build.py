@@ -61,8 +61,8 @@ def test_build_pages_bundle_and_contents(tmp_path: Path) -> None:
     assert "C:\\" not in idx_txt
     assert "/Users/" not in idx_txt
     assert 'id="btn-lang"' in idx_txt
-    assert "Cargar Motor WASM" in idx_txt
-    assert "Tus archivos nunca salen de tu equipo" in idx_txt
+    assert "Motor WASM" in idx_txt
+    assert "Sin subir archivos" in idx_txt
     assert "open-zap-lang" in idx_txt
     assert "open-zap-theme" in idx_txt
     assert "open-zap-ready" in idx_txt
