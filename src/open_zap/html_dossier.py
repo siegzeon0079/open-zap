@@ -26,6 +26,35 @@ from .xref import build_xref
 
 _STYLE_TAG_RE = re.compile(r"(<style[^>]*>)(.*?)(</style>)", re.S | re.I)
 _CDATA_RE = re.compile(r"^\s*<!\[CDATA\[(.*?)\]\]>\s*$", re.S)
+_SCL_ST_TOKEN_RE = re.compile(
+    r"(?P<cmt>//[^\n]*|\(\*[\s\S]*?\*\))"
+    r"|(?P<str>'[^'\n]*'|\"[^\"\n]*\")"
+    r"|(?P<kw>\b(?:IF|THEN|ELSIF|ELSE|END_IF|CASE|OF|END_CASE|FOR|TO|BY|DO|END_FOR|WHILE|END_WHILE|REPEAT|UNTIL|END_REPEAT|VAR|VAR_INPUT|VAR_OUTPUT|VAR_IN_OUT|VAR_TEMP|END_VAR|FUNCTION|FUNCTION_BLOCK|ORGANIZATION_BLOCK|DATA_BLOCK|BEGIN|END_FUNCTION|END_FUNCTION_BLOCK|END_ORGANIZATION_BLOCK|REGION|END_REGION|AND|OR|XOR|NOT|MOD|RETURN|EXIT)\b)"
+    r"|(?P<num>\b(?:TRUE|FALSE)\b|\bT#[0-9A-Za-z_]+\b|\b\d+(?:\.\d+)?\b)"
+    r"|(?P<op>:=)",
+    re.IGNORECASE,
+)
+
+
+def _highlight_scl_st(source: str) -> str:
+    """Single-pass stdlib SCL/ST syntax highlighter returning safe HTML."""
+    text = source or ""
+    parts: list[str] = []
+    pos = 0
+    for m in _SCL_ST_TOKEN_RE.finditer(text):
+        start, end = m.span()
+        if start > pos:
+            parts.append(html.escape(text[pos:start], quote=False))
+        tok = html.escape(m.group(0), quote=False)
+        kind = m.lastgroup
+        if kind:
+            parts.append(f'<span class="hl-{kind}">{tok}</span>')
+        else:
+            parts.append(tok)
+        pos = end
+    if pos < len(text):
+        parts.append(html.escape(text[pos:], quote=False))
+    return "".join(parts)
 
 
 def _scope_inline_svg_styles(svg_text: str, scope_selector: str) -> str:
@@ -222,7 +251,7 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
             f'<div class="svg-slot svg-dark">{fbd_dark}</div>'
             f'</div>'
             f'<div class="view-pane" data-view="st">'
-            f'<pre class="code-box code-block"><code>{_esc(raw_st)}</code></pre>'
+            f'<pre class="code-box code-block"><code>{_highlight_scl_st(raw_st)}</code></pre>'
             f'</div>'
             f'</div>'
         )
@@ -701,7 +730,7 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
                   <button type="button" class="btn btn-primary dl-btn" data-dl-target="{code_id}" data-dl-name="{_esc(scl_slug)}.scl" data-dl-mime="text/plain;charset=utf-8" data-i18n="download">Download</button>
                 </div>
               </div>
-              <pre class="code-box" id="{code_id}">{_esc(code)}</pre>
+              <pre class="code-box" id="{code_id}">{_highlight_scl_st(code)}</pre>
             </article>"""
         )
     if not scl_panels:
@@ -1175,19 +1204,53 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
     border-bottom: none;
     border-radius: 4px 4px 0 0;
   }}
+  .code-toolbar .btn, .nw-actions .btn {{
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 5px 10px;
+    border-radius: 4px;
+    background: #FFFFFF;
+    color: #1E242B;
+    border: 1px solid #CFD5DE;
+  }}
+  [data-theme="dark"] .code-toolbar .btn, [data-theme="dark"] .nw-actions .btn {{
+    background: #2D3540;
+    color: #E2E6EC;
+    border-color: #38414D;
+  }}
+  .code-toolbar .btn-primary, .nw-actions .btn-primary {{
+    background: #2563EB;
+    color: #FFFFFF;
+    border-color: #2563EB;
+  }}
   pre.code-box {{
     margin: 0;
-    padding: 12px;
-    background: var(--code-bg);
-    color: var(--ink-primary);
+    padding: 12px 14px;
+    background: #F1F3F6;
+    color: #1E242B;
     border: 1px solid var(--border);
     border-radius: 0 0 4px 4px;
     overflow: auto;
     max-height: 620px;
-    font-family: ui-monospace, "Cascadia Code", Consolas, "DejaVu Sans Mono", monospace;
+    font-family: ui-monospace, "Cascadia Code", "JetBrains Mono", Consolas, monospace;
     font-size: 13px;
-    line-height: 1.45;
+    line-height: 1.5;
   }}
+  [data-theme="dark"] pre.code-box {{
+    background: #161A20;
+    color: #E2E6EC;
+  }}
+  .hl-kw {{ color: #0550AE; font-weight: 600; }}
+  .hl-cmt {{ color: #6B7280; font-style: italic; }}
+  .hl-num {{ color: #9A3412; }}
+  .hl-str {{ color: #116329; }}
+  .hl-op {{ color: #953800; }}
+  [data-theme="dark"] .hl-kw {{ color: #79C0FF; font-weight: 600; }}
+  [data-theme="dark"] .hl-cmt {{ color: #8B949E; font-style: italic; }}
+  [data-theme="dark"] .hl-num {{ color: #FDBA74; }}
+  [data-theme="dark"] .hl-str {{ color: #7EE787; }}
+  [data-theme="dark"] .hl-op {{ color: #FFA657; }}
   .hidden {{ display: none !important; }}
   html.embedded #lang-toggle, html.embedded #theme-toggle {{ display: none; }}
   html.embedded .compact-theme-btn {{ display: none; }}

@@ -788,7 +788,7 @@ def test_compact_sidebar_and_canonical_design_guidelines_parity(tmp_path: Path) 
         "project_name": "CompactParityDemo",
         "metadata": {"tia_version": "V18"},
         "networks": [nw],
-        "scl_blocks": [{"name": "MainSCL", "source": "DEMO", "line_count": 1, "code": "X := TRUE;"}],
+        "scl_blocks": [{"name": "MainSCL", "source": "DEMO", "line_count": 1, "code": "IF A THEN X := TRUE; END_IF;"}],
         "graph_blocks": [],
         "hmi_inventory": {"has_hmi_runtime_file": False, "screens": [], "widgets": []},
     }
@@ -821,6 +821,12 @@ def test_compact_sidebar_and_canonical_design_guidelines_parity(tmp_path: Path) 
     assert "explorer-name mono" not in doc
     assert "padding: 8px 12px;" in doc
     assert "color: #93C5FD;" in doc
+    assert '[data-theme="dark"] .hl-kw { color: #79C0FF; font-weight: 600; }' in doc
+    assert "line-height: 1.5;" in doc
+    assert "padding: 12px 14px;" in doc
+    assert "padding: 5px 10px;" in doc
+    assert '<span class="hl-kw">' in doc
+    assert '<span class="hl-num">TRUE</span>' in doc
     lad_dark = render_network_svg(nw, theme="dark", force_mode="lad")
     assert ".bg { fill: #2D3540; }" in lad_dark
     assert ".hdr-bg { fill: #252B33; }" in lad_dark

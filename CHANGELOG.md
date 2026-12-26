@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.21] - 2026-12-26
+
+### Changed
+- **Canonical Text Code Visualizer & SCL/ST Syntax Highlighting (`Z6.22`):** Aligned `pre.code-box` (`#F1F3F6`/`#1E242B` Light, `#161A20`/`#E2E6EC` Dark, `font-family: ui-monospace, "Cascadia Code", "JetBrains Mono", Consolas, monospace; font-size: 13px; line-height: 1.5; padding: 12px 14px;`), added single-pass stdlib `_highlight_scl_st()` with ISA-101.01 token classes (`.hl-kw`, `.hl-cmt`, `.hl-num`, `.hl-str`, `.hl-op`), and aligned `.code-toolbar .btn` / `.nw-actions .btn` `Copy`/`Download` buttons (`12px`, `600`, `padding: 5px 10px;`, `4px` radius) in `src/open_zap/html_dossier.py`.
+
 ## [0.6.20] - 2026-12-26
 
 ### Changed
