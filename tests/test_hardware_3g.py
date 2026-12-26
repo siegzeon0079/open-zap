@@ -1,5 +1,6 @@
 """Unit tests for Section 3g MLFB classification and Hardware & TOs table rendering."""
 
+from open_zap.extractor import extract_hardware_mlfbs
 from open_zap.html_dossier import classify_mlfb, render_html_dossier
 
 
@@ -41,3 +42,19 @@ def test_hardware_tab_section_3g_populated_and_empty() -> None:
     assert ">MOTOR<" in pop_html
     assert "Axis_Belt" in pop_html
     assert "MainScreen" in pop_html
+
+
+def test_extract_hardware_mlfbs_filters_wildcards_and_deduplicates() -> None:
+    blob = (
+        b"6AV2 104-0xxxx-xxxx "
+        b"1FK2103-4AG0x-xMxx "
+        b"1FK2103-4AGxx-xxxx "
+        b"6ES7 515-2AM02-0AB* "
+        b"6ES7211-1AE40-0XB0 "
+        b"6ES7 211-1AE40-0XB0 "
+        b"6SL3210-1KE11-8UB2"
+    )
+    assert extract_hardware_mlfbs(blob) == [
+        "6ES7 211-1AE40-0XB0",
+        "6SL3 210-1KE11-8UB2",
+    ]

@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.2] - 2026-12-26
+
+### Fixed
+- **MLFB Extraction & Deduplication (Real Archives):** Updated `extract_hardware_mlfbs()` in `src/open_zap/extractor.py` to filter out wildcard/family mask MLFBs containing `"xx"` (case-insensitive) or `"*"` and normalize MLFB spacing/hyphens into canonical uppercase form before deduplicating.
+- Added unit tests in `tests/test_hardware_3g.py` covering wildcard mask filtering and spaced/unspaced MLFB deduplication.
+
 ## [0.9.1] - 2026-12-26
 
 ### Fixed

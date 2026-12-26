@@ -900,11 +900,20 @@ def parse_flgnets(
 def extract_hardware_mlfbs(all_bytes: bytes) -> list[str]:
     """Extract clean Siemens MLFB order numbers (CPU, SINAMICS, Motors, HMI)."""
     pat = re.compile(rb"\b((?:6ES7|6SL3|1FK2|6AV2|6GK7)\s?[0-9A-Za-z]{3,4}-[0-9A-Za-z*]{5}-[0-9A-Za-z*]{4})")
+    canon_pat = re.compile(
+        r"^(6ES7|6SL3|1FK2|6AV2|6GK7)\s*([0-9A-Za-z]{3,4})-([0-9A-Za-z]{5})-([0-9A-Za-z]{4})$",
+        re.IGNORECASE,
+    )
     found: set[str] = set()
     for m in pat.finditer(all_bytes):
         code = m.group(1).decode("ascii", errors="ignore").strip()
-        if "xxxxx" in code.lower():
+        if "xx" in code.lower() or "*" in code:
             continue
+        parts = canon_pat.match(code)
+        if parts:
+            code = f"{parts.group(1)} {parts.group(2)}-{parts.group(3)}-{parts.group(4)}".upper()
+        else:
+            code = re.sub(r"\s+", " ", code).upper()
         found.add(code)
     return sorted(found)
 
