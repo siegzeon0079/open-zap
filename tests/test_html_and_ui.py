@@ -698,8 +698,8 @@ def test_block_explorer_master_detail_and_locked_pages_shell(tmp_path: Path) -> 
     assert "flex-wrap: nowrap;" in index_txt
     assert "white-space: nowrap;" in index_txt
     assert "Servo (LAD)" in index_txt
-    assert "Conveyor (SCL)" in index_txt
-    assert "Packaging (SFC)" in index_txt
+    assert "Conveyor (SCL/LAD)" in index_txt
+    assert "GRAPH (SFC)" in index_txt
     assert "align-items: stretch;" in doc
     assert "min-height: 520px;" in doc
 
@@ -766,11 +766,13 @@ def test_compact_sidebar_and_canonical_design_guidelines_parity(tmp_path: Path) 
     assert "#2563EB" in index_txt
     assert "#FFFFFF" in index_txt
 
-    # Canonical .privacy-pill dark colors & demo-btn/export-btn
+    # Canonical .privacy-pill dark colors & unified shell dropdowns
     assert "#172554" in index_txt
     assert "#93C5FD" in index_txt
-    assert ".demo-btn.active" in index_txt
-    assert ".export-btn" in index_txt
+    assert 'id="demo-select"' in index_txt
+    assert 'id="export-select"' in index_txt
+    assert ".shell-select" in index_txt
+    assert ".shell-select-export" in index_txt
 
     # Inner dossier compact sidebar & canonical 26px KPI severity indicators
     nw = {

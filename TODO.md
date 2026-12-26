@@ -61,3 +61,4 @@
 - [x] **Milestone `v0.9.0`** — Refactored **Hardware & TOs** (`#tab-hw`) to canonical Section 3g single flush card with stacked tables, MLFB auto-classification badges, filter toolbar, `hardware.csv` export, and unit tests; synced `docs/design_guidelines.md`.
 - [x] **Patch `v0.9.1`** — Pre-1.0 stabilization pass: 0 ruff errors, `-V`/`--version` CLI parity + test, `requires-python = ">=3.11"`, `Development Status :: 4 - Beta`, refreshed `README.md`.
 - [x] **Patch `v0.9.2`** — Fixed `extract_hardware_mlfbs()` wildcard mask filtering (`"xx"`/`"*"`) and canonical spacing/hyphen deduplication with unit tests.
+- [x] **Milestone `v0.10.0`** — Replaced Pages demo/export button strips with unified ISA-101 `#demo-select` & `#export-select` dropdowns (`.shell-select`) and synced `docs/design_guidelines.md`.

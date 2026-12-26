@@ -545,41 +545,48 @@ def _index_html() -> str:
     background: #2563EB;
     color: #FFFFFF;
   }
-  .demo-btn {
+  .shell-label {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--ink-secondary);
+    white-space: nowrap;
+  }
+  .shell-select {
+    height: 28px;
+    padding: 0 26px 0 10px;
+    font-family: inherit;
     font-size: 12px;
     font-weight: 600;
-    padding: 4px 9px;
     border-radius: 4px;
-    background: var(--bg-elevated);
-    color: var(--ink-primary);
     border: 1px solid var(--border);
+    background-color: var(--bg-elevated);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23525D6B' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 9px center;
+    color: var(--ink-primary);
     cursor: pointer;
+    appearance: none;
+    -webkit-appearance: none;
     white-space: nowrap;
   }
-  .demo-btn:hover { border-color: var(--accent-active); }
-  .demo-btn.active {
-    background: #DBEAFE;
-    color: #1D4ED8;
-    border: 1px solid #2563EB;
+  [data-theme="dark"] .shell-select {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%2398A2B3' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   }
-  [data-theme="dark"] .demo-btn.active {
-    background: rgba(37, 99, 235, 0.28);
-    color: #93C5FD;
-    border: 1px solid #3B82F6;
+  .shell-select:hover:not(:disabled) { border-color: #2563EB; }
+  .shell-select:focus-visible { outline: 2px solid #2563EB; outline-offset: 1px; border-color: #2563EB; }
+  .shell-select:disabled { opacity: 0.45; cursor: not-allowed; }
+  .shell-select-export:not(:disabled) {
+    border-color: #2563EB;
+    background-color: #2563EB;
+    color: #FFFFFF;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23FFFFFF' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   }
-  .export-btn {
-    font-size: 12px;
-    font-weight: 500;
-    padding: 4px 9px;
-    border-radius: 4px;
-    background: var(--bg-elevated);
+  .shell-select-export option {
+    background-color: var(--bg-elevated);
     color: var(--ink-primary);
-    border: 1px solid var(--border);
-    cursor: pointer;
-    white-space: nowrap;
   }
-  .export-btn:hover:not(:disabled) { border-color: var(--accent-active); }
-  .export-btn:disabled { opacity: 0.45; cursor: not-allowed; }
   .subbar {
     padding: 6px 14px;
     min-height: 44px;
@@ -588,10 +595,9 @@ def _index_html() -> str:
     border-bottom: 1px solid var(--border);
     display: flex;
     flex-wrap: nowrap;
-    gap: 8px;
+    gap: 12px;
     align-items: center;
     justify-content: space-between;
-    overflow-x: auto;
   }
   .subbar-status {
     display: none;
@@ -600,19 +606,17 @@ def _index_html() -> str:
     flex-wrap: nowrap;
     min-height: 44px;
     padding: 6px 14px;
-    gap: 8px;
-    overflow-x: auto;
+    gap: 12px;
   }
   [data-layout="compact"] .demo-group {
     flex-wrap: nowrap;
-    gap: 5px;
+    gap: 6px;
     flex-shrink: 0;
   }
   [data-layout="compact"] .drop-zone {
-    flex: 1 1 200px;
-    min-width: 160px;
-    max-width: 340px;
-    padding: 4px 10px;
+    flex: 1;
+    min-width: 240px;
+    padding: 5px 12px;
     font-size: 12px;
     white-space: nowrap;
     overflow: hidden;
@@ -620,26 +624,25 @@ def _index_html() -> str:
   }
   [data-layout="compact"] .subbar .toolbar {
     flex-wrap: nowrap;
-    gap: 5px;
+    gap: 6px;
     flex-shrink: 0;
   }
-  .demo-group { display: flex; flex-wrap: nowrap; gap: 5px; align-items: center; font-size: 12px; color: var(--ink-secondary); flex-shrink: 0; }
+  .demo-group { display: flex; flex-wrap: nowrap; gap: 6px; align-items: center; flex-shrink: 0; }
   .drop-zone {
-    flex: 1 1 160px;
-    min-width: 140px;
-    max-width: 260px;
-    padding: 3px 8px;
+    flex: 1;
+    min-width: 240px;
+    padding: 5px 12px;
     border: 1px dashed var(--border);
     border-radius: 4px;
-    font-size: 11.5px;
+    font-size: 12px;
     color: var(--ink-secondary);
     text-align: center;
     background: var(--bg-elevated);
+    cursor: pointer;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .drop-zone input[type="file"] { max-width: 135px; font-size: 10.5px; }
   .drop-zone.dragover { border-color: var(--accent-active); color: var(--ink-primary); }
   .status-line { font-size: 12px; color: var(--ink-secondary); font-weight: 600; }
   .error-banner {
@@ -717,23 +720,29 @@ def _index_html() -> str:
 
 <div class="subbar">
   <div class="demo-group">
-    <span data-i18n="instant_demos">Instant Demos:</span>
-    <button type="button" class="demo-btn active" id="demo-servo" data-src="./demos/servo_station.html?v=__OPEN_AWL_ZAP_HASH__" data-i18n="demo_servo">Servo (LAD)</button>
-    <button type="button" class="demo-btn" id="demo-conveyor" data-src="./demos/conveyor_scl_lad.html?v=__OPEN_AWL_ZAP_HASH__" data-i18n="demo_conveyor">Conveyor (SCL)</button>
-    <button type="button" class="demo-btn" id="demo-graph" data-src="./demos/graph_sfc_demo.html?v=__OPEN_AWL_ZAP_HASH__" data-i18n="demo_graph">Packaging (SFC)</button>
+    <label for="demo-select" class="shell-label" data-i18n="instant_demos">Demos</label>
+    <select id="demo-select" class="shell-select" aria-label="Instant Demos">
+      <option value="" disabled data-i18n="demo_placeholder">Instant Demos…</option>
+      <option id="demo-servo" value="./demos/servo_station.html?v=__OPEN_AWL_ZAP_HASH__" data-i18n="demo_servo" selected>Servo (LAD)</option>
+      <option id="demo-conveyor" value="./demos/conveyor_scl_lad.html?v=__OPEN_AWL_ZAP_HASH__" data-i18n="demo_conveyor">Conveyor (SCL/LAD)</option>
+      <option id="demo-graph" value="./demos/graph_sfc_demo.html?v=__OPEN_AWL_ZAP_HASH__" data-i18n="demo_graph">GRAPH (SFC)</option>
+    </select>
   </div>
-  <div class="drop-zone" id="drop-zone">
-    <span data-i18n="drop_prompt">Drop .zap*, .zip, or SimaticML .xml here:</span>
-    <input type="file" id="file-input" accept=".zap15,.zap16,.zap17,.zap18,.zap19,.zap20,.zap21,.zip,.xml">
+  <div class="drop-zone" id="drop-zone" role="button" tabindex="0">
+    <input type="file" id="file-input" accept=".zap15,.zap16,.zap17,.zap18,.zap19,.zap20,.zap21,.zip,.xml" hidden>
+    <span data-i18n="drop_prompt">Drop a .zap*, .zip, or SimaticML .xml archive here, or click to select</span>
   </div>
   <div class="toolbar">
-    <button type="button" class="export-btn" id="dl-dossier" disabled>dossier.html</button>
-    <button type="button" class="export-btn" id="dl-plcopen" disabled>plcopen.xml</button>
-    <button type="button" class="export-btn" id="dl-svg" disabled>ladder_all.svg</button>
-    <button type="button" class="export-btn" id="dl-graph-svg" disabled>graph_all.svg</button>
-    <button type="button" class="export-btn" id="dl-sarif" disabled>lint.sarif</button>
-    <button type="button" class="export-btn" id="dl-sysmac" disabled>sysmac_migration.zip</button>
-    <button type="button" class="export-btn" id="dl-export-zip" disabled>export.zip</button>
+    <select id="export-select" class="shell-select shell-select-export" aria-label="Export" disabled>
+      <option value="" data-i18n="export_placeholder">Export…</option>
+      <option id="dl-dossier" value="dossier">dossier.html</option>
+      <option id="dl-plcopen" value="plcopen">plcopen.xml</option>
+      <option id="dl-svg" value="svg">ladder_all.svg</option>
+      <option id="dl-graph-svg" value="graph_svg">graph_all.svg</option>
+      <option id="dl-sarif" value="sarif">lint.sarif</option>
+      <option id="dl-sysmac" value="sysmac">sysmac_migration.zip</option>
+      <option id="dl-export-zip" value="export_zip">export.zip</option>
+    </select>
   </div>
 </div>
 
@@ -777,11 +786,13 @@ def _index_html() -> str:
       layout_classic: "Classic",
       layout_compact: "Compact",
       toggle_theme: "Toggle Theme",
-      instant_demos: "Instant Demos:",
+      instant_demos: "Demos",
+      demo_placeholder: "Instant Demos…",
+      export_placeholder: "Export…",
       demo_servo: "Servo (LAD)",
-      demo_conveyor: "Conveyor (SCL)",
-      demo_graph: "Packaging (SFC)",
-      drop_prompt: "Drop .zap*, .zip, or SimaticML .xml here:",
+      demo_conveyor: "Conveyor (SCL/LAD)",
+      demo_graph: "GRAPH (SFC)",
+      drop_prompt: "Drop a .zap*, .zip, or SimaticML .xml archive here, or click to select",
       diff_old: "Old:",
       diff_new: "New:",
       run_diff: "Run Diff",
@@ -810,11 +821,13 @@ def _index_html() -> str:
       layout_classic: "Clásico",
       layout_compact: "Compacto",
       toggle_theme: "Tema",
-      instant_demos: "Demos Instantáneos:",
+      instant_demos: "Demos",
+      demo_placeholder: "Demos rápidos…",
+      export_placeholder: "Exportar…",
       demo_servo: "Servo (LAD)",
-      demo_conveyor: "Conveyor (SCL)",
-      demo_graph: "Empaque (SFC)",
-      drop_prompt: "Arrastra .zap*, .zip o SimaticML .xml aquí:",
+      demo_conveyor: "Conveyor (SCL/LAD)",
+      demo_graph: "GRAPH (SFC)",
+      drop_prompt: "Arrastra un archivo .zap*, .zip o SimaticML .xml aquí, o haz clic para seleccionar",
       diff_old: "Anterior:",
       diff_new: "Nuevo:",
       run_diff: "Ejecutar Diff",
@@ -887,9 +900,10 @@ def _index_html() -> str:
     document.querySelectorAll("[data-lang-btn]").forEach(btn => {
       btn.classList.toggle("active", btn.dataset.langBtn === currentLang);
     });
-    const activeDemo = document.querySelector(".demo-group .demo-btn.active");
-    if (activeDemo && !statusEl.dataset.custom) {
-      setStatus(t("showing_demo") + activeDemo.textContent);
+    const demoSel = document.getElementById("demo-select");
+    const activeOpt = demoSel && demoSel.selectedOptions && demoSel.selectedOptions[0];
+    if (activeOpt && activeOpt.value && !statusEl.dataset.custom) {
+      setStatus(t("showing_demo") + activeOpt.textContent);
     }
     if (persist) {
       try { localStorage.setItem("open_zap_lang", currentLang); } catch (e) {}
@@ -960,9 +974,9 @@ def _index_html() -> str:
   }
 
   function setDownloadButtons(enabled, hasLad, hasGraph) {
-    ["dl-dossier", "dl-plcopen", "dl-sarif", "dl-sysmac", "dl-export-zip"].forEach(id => {
-      document.getElementById(id).disabled = !enabled;
-    });
+    const exportSel = document.getElementById("export-select");
+    exportSel.disabled = !enabled;
+    exportSel.value = "";
     document.getElementById("dl-svg").disabled = !(enabled && (hasLad !== false));
     document.getElementById("dl-graph-svg").disabled = !(enabled && Boolean(hasGraph));
   }
@@ -1062,7 +1076,7 @@ with zipfile.ZipFile(_exp_buf, "w", compression=zipfile.ZIP_DEFLATED) as _ezf:
       frame.removeAttribute("src");
       frame.srcdoc = res.dossier;
       setDownloadButtons(true, Boolean(res.has_lad), Boolean(res.has_graph));
-      document.querySelectorAll(".demo-group .demo-btn").forEach(b => b.classList.remove("active"));
+      document.getElementById("demo-select").value = "";
       setStatus(t("inspected_local") + res.project_name + t("locally_suffix"));
     } catch (err) {
       showError("Inspect failed: " + err.message);
@@ -1080,35 +1094,42 @@ with zipfile.ZipFile(_exp_buf, "w", compression=zipfile.ZIP_DEFLATED) as _ezf:
     syncIframeState();
   });
 
-  document.querySelectorAll(".demo-group .demo-btn").forEach(btn => {
-    btn.addEventListener("click", () => {
-      clearError();
-      document.querySelectorAll(".demo-group .demo-btn").forEach(b => b.classList.remove("active"));
-      btn.classList.add("active");
-      frame.removeAttribute("srcdoc");
-      frame.src = btn.dataset.src;
-      setDownloadButtons(false);
-      delete statusEl.dataset.custom;
-      setStatus(t("showing_demo") + btn.textContent);
-    });
+  document.getElementById("demo-select").addEventListener("change", (ev) => {
+    const sel = ev.target;
+    if (!sel.value) return;
+    clearError();
+    frame.removeAttribute("srcdoc");
+    frame.src = sel.value;
+    setDownloadButtons(false);
+    delete statusEl.dataset.custom;
+    const opt = sel.selectedOptions && sel.selectedOptions[0];
+    setStatus(t("showing_demo") + (opt ? opt.textContent : ""));
   });
 
   const dz = document.getElementById("drop-zone");
   const fi = document.getElementById("file-input");
-  fi.addEventListener("change", () => inspectFile(fi.files[0]));
+  dz.addEventListener("click", () => fi.click());
+  dz.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fi.click(); } });
+  fi.addEventListener("change", () => { inspectFile(fi.files[0]); fi.value = ""; });
   ["dragenter", "dragover"].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.add("dragover"); }));
   ["dragleave", "drop"].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.remove("dragover"); }));
   dz.addEventListener("drop", e => {
     if (e.dataTransfer.files && e.dataTransfer.files.length) inspectFile(e.dataTransfer.files[0]);
   });
 
-  document.getElementById("dl-dossier").addEventListener("click", () => triggerDownload("dossier.html", exportsBlobMap.dossier, "text/html"));
-  document.getElementById("dl-plcopen").addEventListener("click", () => triggerDownload("plcopen.xml", exportsBlobMap.plcopen, "application/xml"));
-  document.getElementById("dl-svg").addEventListener("click", () => triggerDownload("ladder_all.svg", exportsBlobMap.svg, "image/svg+xml"));
-  document.getElementById("dl-graph-svg").addEventListener("click", () => triggerDownload("graph_all.svg", exportsBlobMap.graph_svg, "image/svg+xml"));
-  document.getElementById("dl-sarif").addEventListener("click", () => triggerDownload("lint.sarif", exportsBlobMap.sarif, "application/json"));
-  document.getElementById("dl-sysmac").addEventListener("click", () => triggerDownload("sysmac_migration.zip", exportsBlobMap.sysmac_zip, "application/zip"));
-  document.getElementById("dl-export-zip").addEventListener("click", () => triggerDownload("export.zip", exportsBlobMap.export_zip, "application/zip"));
+  document.getElementById("export-select").addEventListener("change", (ev) => {
+    const sel = ev.target;
+    const kind = sel.value;
+    sel.value = "";
+    if (!kind) return;
+    if (kind === "dossier" && exportsBlobMap.dossier) triggerDownload("dossier.html", exportsBlobMap.dossier, "text/html");
+    else if (kind === "plcopen" && exportsBlobMap.plcopen) triggerDownload("plcopen.xml", exportsBlobMap.plcopen, "application/xml");
+    else if (kind === "svg" && exportsBlobMap.svg) triggerDownload("ladder_all.svg", exportsBlobMap.svg, "image/svg+xml");
+    else if (kind === "graph_svg" && exportsBlobMap.graph_svg) triggerDownload("graph_all.svg", exportsBlobMap.graph_svg, "image/svg+xml");
+    else if (kind === "sarif" && exportsBlobMap.sarif) triggerDownload("lint.sarif", exportsBlobMap.sarif, "application/json");
+    else if (kind === "sysmac" && exportsBlobMap.sysmac_zip) triggerDownload("sysmac_migration.zip", exportsBlobMap.sysmac_zip, "application/zip");
+    else if (kind === "export_zip" && exportsBlobMap.export_zip) triggerDownload("export.zip", exportsBlobMap.export_zip, "application/zip");
+  });
 
   const diffPanel = document.getElementById("diff-panel");
   document.getElementById("btn-toggle-diff").addEventListener("click", () => diffPanel.classList.toggle("visible"));
