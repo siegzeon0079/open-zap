@@ -201,7 +201,7 @@ def test_cli_end_to_end_plcopen_and_dark_svg(tmp_path: Path) -> None:
 
     svg_root = ET.parse(svg_file).getroot()
     assert svg_root.tag == "{http://www.w3.org/2000/svg}svg"
-    assert "#0b1120" in svg_file.read_text(encoding="utf-8")
+    assert "#252B33" in svg_file.read_text(encoding="utf-8")
 
 
 def test_parse_flgnets_cref_user_fb_call_and_svg() -> None:

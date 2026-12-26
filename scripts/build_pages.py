@@ -684,6 +684,9 @@ def _index_html() -> str:
     font-size: 10.5px;
     line-height: 1.3;
     white-space: nowrap;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
     color: var(--ink-secondary);
     background: var(--bg-surface);
     border-top: 1px solid var(--border);

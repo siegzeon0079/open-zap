@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.14] - 2026-12-25
+
+### Fixed
+- **Dark SVG Test Assertions & ES Footer Overflow (`Z6.18b`):** Updated the remaining `#0b1120` dark-SVG background assertions in `tests/test_offline_extractor.py` and `tests/test_svg_renderer.py` to match the canonical ISA-101 dark slate `#252B33` fill emitted by `src/open_zap/svg_renderer.py`, and added `max-width: 100%; overflow: hidden; text-overflow: ellipsis;` to `footer` in `scripts/build_pages.py` to prevent the single-line Spanish disclaimer from overflowing `1368×768`.
+
 ## [0.6.13] - 2026-12-25
 
 ### Added
