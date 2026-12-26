@@ -209,13 +209,13 @@ def test_move_out1_on_right_below_eno() -> None:
 
     texts = root.findall(".//svg:text", ns)
     by_text = {t.text: t for t in texts if t.text}
-    assert "en" in by_text
+    assert "EN" in by_text
     assert "ENO" in by_text
     assert "out1" in by_text
     assert "DstVal" in by_text
 
-    # en on left, ENO & out1 on right
-    assert float(by_text["en"].attrib["x"]) < box_mid
+    # EN on left, ENO & out1 on right
+    assert float(by_text["EN"].attrib["x"]) < box_mid
     assert float(by_text["ENO"].attrib["x"]) > box_mid
     assert float(by_text["out1"].attrib["x"]) > box_mid
     assert float(by_text["DstVal"].attrib["x"]) > box_x + box_w

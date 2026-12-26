@@ -81,6 +81,15 @@ _OUTPUT_PIN_HINTS = {
 _POWER_PINS = {"en", "in", "power", "pre", "req"}
 
 
+def _fmt_pin_label(pin_name: str) -> str:
+    low = pin_name.strip().lower()
+    if low == "en":
+        return "EN"
+    if low == "eno":
+        return "ENO"
+    return pin_name
+
+
 def _is_output_pin(pin_name: str, pcon_out_pins: set[str]) -> bool:
     if pin_name in pcon_out_pins:
         return True
@@ -1086,8 +1095,8 @@ def _render_rung_svg(
                 parts.append(
                     f'  <text class="fb-inst" x="{mid_x:.1f}" y="{box_y - 7:.1f}" text-anchor="middle">{_esc(inst)}</text>'
                 )
-            parts.append(f'  <rect class="{box_cls}" x="{x:.1f}" y="{box_y:.1f}" width="{w:.1f}" height="{box_h:.1f}" rx="3" ry="3" />')
-            parts.append(f'  <rect class="{hdr_cls}" x="{x:.1f}" y="{box_y:.1f}" width="{w:.1f}" height="{_FB_HEADER_H:.1f}" rx="3" ry="3" />')
+            parts.append(f'  <rect class="{box_cls}" x="{x:.1f}" y="{box_y:.1f}" width="{w:.1f}" height="{box_h:.1f}" rx="0" ry="0" />')
+            parts.append(f'  <rect class="{hdr_cls}" x="{x:.1f}" y="{box_y:.1f}" width="{w:.1f}" height="{_FB_HEADER_H:.1f}" rx="0" ry="0" />')
             parts.append(
                 f'  <text class="{def_cls}" x="{mid_x:.1f}" y="{box_y + 17:.1f}" text-anchor="middle">{_esc(blk_name)}</text>'
             )
@@ -1099,7 +1108,7 @@ def _render_rung_svg(
                 parts.append(f'  <line class="wire" x1="{x - 10:.1f}" y1="{py:.1f}" x2="{x:.1f}" y2="{py:.1f}" />')
                 if pin_name.strip().lower() in neg_pins_low:
                     parts.append(f'  <circle class="neg-dot" cx="{x - 3.5:.1f}" cy="{py:.1f}" r="3.5" />')
-                parts.append(f'  <text class="pin-lbl" x="{x + 6:.1f}" y="{py + 3.5:.1f}">{_esc(pin_name)}</text>')
+                parts.append(f'  <text class="pin-lbl" x="{x + 6:.1f}" y="{py + 3.5:.1f}">{_esc(_fmt_pin_label(pin_name))}</text>')
                 if pin_var:
                     parts.append(
                         f'  <text class="pin-var" x="{x - 14:.1f}" y="{py + 3.5:.1f}" text-anchor="end">{_esc(pin_var)}</text>'
@@ -1111,7 +1120,7 @@ def _render_rung_svg(
                 if pin_name.strip().lower() in neg_pins_low:
                     parts.append(f'  <circle class="neg-dot" cx="{x + w + 3.5:.1f}" cy="{py:.1f}" r="3.5" />')
                 parts.append(
-                    f'  <text class="pin-lbl" x="{x + w - 6:.1f}" y="{py + 3.5:.1f}" text-anchor="end">{_esc(pin_name)}</text>'
+                    f'  <text class="pin-lbl" x="{x + w - 6:.1f}" y="{py + 3.5:.1f}" text-anchor="end">{_esc(_fmt_pin_label(pin_name))}</text>'
                 )
                 if pin_var:
                     parts.append(
@@ -1707,8 +1716,8 @@ def render_fbd_network_svg(
             parts.append(
                 f'  <text class="fb-inst" x="{bx + bw / 2.0:.1f}" y="{by - 6.0:.1f}" text-anchor="middle">{_esc(inst_txt)}</text>'
             )
-        parts.append(f'  <rect class="fn-box" x="{bx:.1f}" y="{by:.1f}" width="{bw:.1f}" height="{bh:.1f}" rx="2" />')
-        parts.append(f'  <rect class="fn-hdr" x="{bx:.1f}" y="{by:.1f}" width="{bw:.1f}" height="{hdr_h:.1f}" rx="2" />')
+        parts.append(f'  <rect class="fn-box" x="{bx:.1f}" y="{by:.1f}" width="{bw:.1f}" height="{bh:.1f}" rx="0" />')
+        parts.append(f'  <rect class="fn-hdr" x="{bx:.1f}" y="{by:.1f}" width="{bw:.1f}" height="{hdr_h:.1f}" rx="0" />')
         parts.append(
             f'  <text class="fn-title" x="{bx + bw / 2.0:.1f}" y="{by + 16.0:.1f}" text-anchor="middle">{_esc(hdr_txt)}</text>'
         )
@@ -1726,7 +1735,7 @@ def render_fbd_network_svg(
                     parts.append(
                         f'  <text class="var-lbl" x="{stub_x - 28.0:.1f}" y="{py + 4.0:.1f}" text-anchor="end">{_esc(val)}</text>'
                     )
-            parts.append(f'  <text class="pin-lbl" x="{px + 6.0:.1f}" y="{py + 4.0:.1f}">{_esc(pname)}</text>')
+            parts.append(f'  <text class="pin-lbl" x="{px + 6.0:.1f}" y="{py + 4.0:.1f}">{_esc(_fmt_pin_label(pname))}</text>')
 
         out_lbl = out_lbl_by_uid.get(uid, "")
         out_y = by + hdr_h + (bh - hdr_h) / 2.0
@@ -1741,7 +1750,7 @@ def render_fbd_network_svg(
         elif split_eno_out.get(uid):
             eno_y = by + hdr_h + 14.0
             val_y = by + hdr_h + 14.0 + pin_step
-            parts.append(f'  <text class="pin-lbl" x="{bx + bw - 6.0:.1f}" y="{eno_y + 4.0:.1f}" text-anchor="end">eno</text>')
+            parts.append(f'  <text class="pin-lbl" x="{bx + bw - 6.0:.1f}" y="{eno_y + 4.0:.1f}" text-anchor="end">ENO</text>')
             parts.append(f'  <text class="pin-lbl" x="{bx + bw - 6.0:.1f}" y="{val_y + 4.0:.1f}" text-anchor="end">out</text>')
             parts.append(f'  <line class="wire" x1="{bx + bw:.1f}" y1="{val_y:.1f}" x2="{bx + bw + 24.0:.1f}" y2="{val_y:.1f}" />')
             parts.append(f'  <text class="var-lbl" x="{bx + bw + 28.0:.1f}" y="{val_y + 4.0:.1f}">{_esc(out_lbl)}</text>')

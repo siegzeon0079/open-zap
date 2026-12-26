@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.26] - 2026-12-26
+
+### Changed
+- **IEC 61131-3 Graphical Strictness (`Z6.27`):** Uppercased `EN` / `ENO` pin labels (`_fmt_pin_label()` and hardcoded `ENO`) and changed FB/FN/FBD logic boxes to sharp square corners (`rx="0"`) in `src/open_zap/svg_renderer.py`; updated `src/open_zap/graph.py` SFC diagrams to sharp `rx="0"` step rectangles, implicit downward flow without arrowheads, solid upward loop-back links with arrowheads, and attached Table 42 `[ Qualifier | Action ]` blocks to the right of each step.
+
 ## [0.6.25] - 2026-12-26
 
 ### Changed

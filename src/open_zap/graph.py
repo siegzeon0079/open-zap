@@ -468,13 +468,13 @@ class GraphSequence:
         max_cols = max((len(v) for v in by_level.values()), default=1)
         max_lvl = max(by_level.keys(), default=0)
 
-        col_w = 340
-        row_h = 74
+        col_w = 420
+        row_h = 84
         pad_x = 60
         pad_y = 44
-        jump_gutter = 34 * max(1, len(jump_edges)) + 80
-        width = max(680, pad_x * 2 + max_cols * col_w + jump_gutter)
-        height = max(260, pad_y * 2 + (max_lvl + 1) * row_h + (24 if jump_edges else 0))
+        jump_gutter = 34 * max(1, len(jump_edges)) + 140
+        width = max(760, pad_x * 2 + max_cols * col_w + jump_gutter)
+        height = max(260, pad_y * 2 + (max_lvl + 1) * row_h + (28 if jump_edges else 0))
 
         pos: dict[str, tuple[float, float]] = {}
         for lvl, nodes in sorted(by_level.items()):
@@ -513,15 +513,18 @@ class GraphSequence:
             ".oz-g-rail { stroke: var(--svg-rail, #1E242B); stroke-width: 2.5; }",
             ".oz-g-rail-sim { stroke: var(--svg-rail, #1E242B); stroke-width: 1.8; }",
             ".oz-g-edge { fill: none; stroke: var(--svg-wire, #525D6B); stroke-width: 1.5; }",
-            ".oz-g-jump { fill: none; stroke: var(--svg-pin-lbl, #525D6B); stroke-width: 1.5; stroke-dasharray: 5 4; }",
+            ".oz-g-jump { fill: none; stroke: var(--svg-pin-lbl, #525D6B); stroke-width: 1.5; }",
             ".oz-g-arrow { fill: var(--svg-wire, #525D6B); }",
             ".oz-g-jump-arrow { fill: var(--svg-pin-lbl, #525D6B); }",
-            ".oz-g-badge { fill: var(--svg-box-hdr, #E2E8F0); stroke: var(--svg-box-stroke, #525D6B); stroke-width: 1; }",
+            ".oz-g-act-box { fill: var(--svg-box, #FFFFFF); stroke: var(--svg-box-stroke, #525D6B); stroke-width: 1.2; }",
+            ".oz-g-act-qual { fill: var(--svg-box-hdr, #E2E8F0); stroke: var(--svg-box-stroke, #525D6B); stroke-width: 1.2; }",
+            ".oz-g-act-qtxt { font-size: 10.5px; font-weight: 600; fill: var(--svg-var-lbl, #1E242B); }",
+            ".oz-g-act-txt { font-size: 10.5px; font-weight: 500; fill: var(--svg-var-lbl, #1E242B); }",
             "</style>",
             f'<rect x="0" y="0" width="{width}" height="{height}" rx="4" class="oz-g-bg" />',
         ]
 
-        # Draw forward edges
+        # Draw forward edges (implicit downward flow per IEC 61131-3 — no arrowheads)
         for u, v, _ in fwd_edges:
             x1, y1 = pos[u]
             x2, y2 = pos[v]
@@ -530,18 +533,18 @@ class GraphSequence:
             if abs(x1 - x2) < 1:
                 parts.append(
                     f'<line x1="{x1:.1f}" y1="{y_start:.1f}" x2="{x2:.1f}" y2="{y_end:.1f}" '
-                    f'class="oz-g-edge" marker-end="url(#oz-arr)" />'
+                    f'class="oz-g-edge" />'
                 )
             else:
                 mid_y = (y_start + y_end) / 2
                 parts.append(
                     f'<path d="M {x1:.1f} {y_start:.1f} L {x1:.1f} {mid_y:.1f} '
                     f'L {x2:.1f} {mid_y:.1f} L {x2:.1f} {y_end:.1f}" '
-                    f'class="oz-g-edge" marker-end="url(#oz-arr)" />'
+                    f'class="oz-g-edge" />'
                 )
 
-        # Draw staggered jump loop-back edges on the right gutter (clear of transition labels)
-        right_base = pad_x + max_cols * col_w + 40
+        # Draw staggered solid jump loop-back edges on the right gutter (clear of attached action blocks)
+        right_base = pad_x + max_cols * col_w + 90
         for ji, (u, v, _) in enumerate(jump_edges):
             x1, y1 = pos[u]
             x2, y2 = pos[v]
@@ -579,31 +582,58 @@ class GraphSequence:
                 if len(label) > 22:
                     label = label[:20] + ".."
                 w, h = 156, 38
-                rx = 4
                 cls = "oz-g-step-init" if (step and step.init) else "oz-g-step"
                 parts.append(
                     f'<rect x="{x - w/2:.1f}" y="{y - h/2:.1f}" width="{w}" height="{h}" '
-                    f'rx="{rx}" class="{cls}" />'
+                    f'rx="0" class="{cls}" />'
                 )
                 if step and step.init:
                     parts.append(
                         f'<rect x="{x - w/2 + 4:.1f}" y="{y - h/2 + 4:.1f}" width="{w - 8}" '
-                        f'height="{h - 8}" rx="2" class="oz-g-step-inner" />'
+                        f'height="{h - 8}" rx="0" class="oz-g-step-inner" />'
                     )
                 txt_cls = "oz-g-txt-init" if (step and step.init) else "oz-g-txt"
                 parts.append(
                     f'<text x="{x:.1f}" y="{y + 4:.1f}" text-anchor="middle" class="{txt_cls}">{esc(label)}</text>'
                 )
                 if step and step.actions:
-                    act_txt = f"{len(step.actions)} act"
+                    act_x = x + w / 2 + 14.0
+                    qual_w = 26.0
+                    name_w = 132.0
+                    row_ah = 22.0
+                    max_rows_show = 3
+                    shown = step.actions[:max_rows_show]
+                    extra = len(step.actions) - len(shown)
+                    total_ah = len(shown) * row_ah
+                    act_top = y - total_ah / 2.0
                     parts.append(
-                        f'<rect x="{x + w/2 - 42:.1f}" y="{y - h/2 - 9:.1f}" width="40" height="15" '
-                        f'rx="3" class="oz-g-badge" />'
+                        f'<line x1="{x + w/2:.1f}" y1="{y:.1f}" x2="{act_x:.1f}" y2="{y:.1f}" '
+                        f'class="oz-g-edge" />'
                     )
-                    parts.append(
-                        f'<text x="{x + w/2 - 22:.1f}" y="{y - h/2 + 2:.1f}" text-anchor="middle" '
-                        f'class="oz-g-sub">{esc(act_txt)}</text>'
-                    )
+                    for ai, act in enumerate(shown):
+                        ay = act_top + ai * row_ah
+                        q_txt = (act.qualifier or "N").strip().upper()[:2]
+                        a_txt = (act.target or act.raw or "").strip()
+                        if ai == max_rows_show - 1 and extra > 0:
+                            a_txt = f"+{extra} more"
+                        elif len(a_txt) > 19:
+                            a_txt = a_txt[:17] + ".."
+                        parts.append(
+                            f'<rect x="{act_x:.1f}" y="{ay:.1f}" width="{qual_w:.1f}" height="{row_ah:.1f}" '
+                            f'rx="0" class="oz-g-act-qual" />'
+                        )
+                        parts.append(
+                            f'<rect x="{act_x + qual_w:.1f}" y="{ay:.1f}" width="{name_w:.1f}" height="{row_ah:.1f}" '
+                            f'rx="0" class="oz-g-act-box" />'
+                        )
+                        parts.append(
+                            f'<text x="{act_x + qual_w / 2.0:.1f}" y="{ay + 14.5:.1f}" text-anchor="middle" '
+                            f'class="oz-g-act-qtxt">{esc(q_txt)}</text>'
+                        )
+                        parts.append(
+                            f'<text x="{act_x + qual_w + 6.0:.1f}" y="{ay + 14.5:.1f}" '
+                            f'class="oz-g-act-txt">{esc(a_txt)}</text>'
+                        )
             elif kind == "T":
                 tr = trans_map.get(no)
                 tname = tr.name if tr and tr.name else f"T{no}"
