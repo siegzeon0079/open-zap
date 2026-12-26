@@ -41,7 +41,7 @@ def _safe_upload_name(name: str, fallback: str = "upload.zap18") -> str:
 
 def _parse_multipart(content_type: str, body: bytes) -> list[tuple[str, str, bytes]]:
     """Minimal pure-stdlib multipart/form-data parser returning (field, filename, data)."""
-    m = re.search(r'boundary=(?:"([^"]+)"|([^\s;]+))', content_type, re.I)
+    m = re.search(r'boundary=(?:"([^"]+)"|([^\s;]+))', content_type, re.IGNORECASE)
     if not m:
         return []
     boundary = (m.group(1) or m.group(2)).encode("latin-1")
@@ -59,8 +59,8 @@ def _parse_multipart(content_type: str, body: bytes) -> list[tuple[str, str, byt
         payload = chunk[sep + 4 :]
         if payload.endswith(b"\r\n"):
             payload = payload[:-2]
-        fn_match = re.search(r'filename="([^"]*)"', raw_hdr, re.I)
-        nm_match = re.search(r'name="([^"]*)"', raw_hdr, re.I)
+        fn_match = re.search(r'filename="([^"]*)"', raw_hdr, re.IGNORECASE)
+        nm_match = re.search(r'name="([^"]*)"', raw_hdr, re.IGNORECASE)
         if fn_match or nm_match:
             parts.append(
                 (
@@ -539,7 +539,7 @@ def create_ui_server(
             state.set_project(items[0])
 
     class Handler(BaseHTTPRequestHandler):
-        def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
+        def log_message(self, format: str, *args: Any) -> None:
             return
 
         def _send_bytes(self, status: int, content_type: str, data: bytes, filename: str | None = None) -> None:
@@ -555,7 +555,7 @@ def create_ui_server(
             raw = json.dumps(payload, indent=2, ensure_ascii=False).encode("utf-8")
             self._send_bytes(status, "application/json; charset=utf-8", raw)
 
-        def do_GET(self) -> None:  # noqa: N802
+        def do_GET(self) -> None:
             path = urlparse(self.path).path
             proj, dossier = state.get()
 
@@ -616,7 +616,7 @@ def create_ui_server(
 
             self._send_json(404, {"error": "Not found"})
 
-        def do_POST(self) -> None:  # noqa: N802
+        def do_POST(self) -> None:
             path = urlparse(self.path).path
             length = int(self.headers.get("Content-Length") or "0")
             body = self.rfile.read(length) if length > 0 else b""
@@ -639,7 +639,7 @@ def create_ui_server(
                     _, dossier = state.get()
                     summary["dossier_html"] = dossier
                     self._send_json(200, summary)
-                except Exception as exc:
+                except Exception as exc:  # noqa: BLE001
                     self._send_json(400, {"error": str(exc)})
                 return
 
@@ -659,7 +659,7 @@ def create_ui_server(
                     _, dossier = state.get()
                     summary["dossier_html"] = dossier
                     self._send_json(200, summary)
-                except Exception as exc:
+                except Exception as exc:  # noqa: BLE001
                     self._send_json(400, {"error": str(exc)})
                 return
 
@@ -674,7 +674,7 @@ def create_ui_server(
                     new_proj = _load_archive_bytes(parts[1][1] or "new.zap18", parts[1][2])
                     diff = diff_projects(old_proj, new_proj)
                     self._send_json(200, {"diff": diff, "markdown": format_diff_markdown(diff)})
-                except Exception as exc:
+                except Exception as exc:  # noqa: BLE001
                     self._send_json(400, {"error": str(exc)})
                 return
 

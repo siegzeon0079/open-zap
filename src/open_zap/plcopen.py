@@ -68,7 +68,7 @@ _OUTPUT_PIN_HINTS = {
 
 _LITERAL_RE = re.compile(
     r"^(?:TRUE|FALSE|[+-]?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|T#[^ ]+|TIME#[^ ]+|'.*'|\"[^\"]*\"|16#[0-9A-Fa-f_]+|2#[01_]+|8#[0-7_]+)$",
-    re.I,
+    re.IGNORECASE,
 )
 _BLOCK_TABLE_ADDR_RE = re.compile(r"^(?:OB|FB|FC|DB|SFC|SFB|UDT|VAT)\s*\d+$", re.IGNORECASE)
 _IEC_ADDR_RE = re.compile(r"^%[IQM][XBWDL]?\d+(?:\.\d+)?$", re.IGNORECASE)
@@ -134,7 +134,7 @@ def _is_literal_symbol(symbol: str, explicit_flag: bool = False) -> bool:
     if explicit_flag:
         return True
     s = symbol.strip()
-    if not s or s.startswith("<") or s.startswith("Ref#"):
+    if not s or s.startswith(("<", "Ref#")):
         return False
     return bool(_LITERAL_RE.match(s))
 
@@ -148,9 +148,7 @@ def _is_external_operand(symbol: str, scope: str, watch_names: set[str]) -> bool
     if "global" in sc or "extern" in sc:
         return True
     # Dotted DB/struct references (e.g., "DB_Axis.Enable") are treated as external.
-    if "." in symbol and not _is_literal_symbol(symbol):
-        return True
-    return False
+    return bool("." in symbol and not _is_literal_symbol(symbol))
 
 
 def _append_type(parent: ET.Element, data_type: str, default_type: str = "BOOL") -> None:
@@ -225,7 +223,7 @@ def _coil_attrs(el: dict[str, Any]) -> dict[str, str]:
 def _primary_operand(el: dict[str, Any]) -> str:
     pins: dict[str, str] = el.get("pins") or {}
     for key in ("operand", "in", "bit", "Operand"):
-        if key in pins and pins[key]:
+        if pins.get(key):
             return pins[key]
     for val in pins.values():
         if val:
@@ -307,7 +305,7 @@ def _collect_variables(
 
     def record(name: str, dtype: str, scope: str = "", is_literal: bool = False, default_type: str = "BOOL") -> None:
         sym = (name or "").strip()
-        if not sym or sym.startswith("<") or sym.startswith("Ref#") or sym.startswith("Inst#"):
+        if not sym or sym.startswith(("<", "Ref#", "Inst#")):
             return
         if _is_literal_symbol(sym, is_literal):
             return
@@ -363,7 +361,7 @@ def build_plcopen_tree(
     ET.register_namespace("", TC6_NS)
 
     project_name = data.get("project_name") or "open_zap_project"
-    ts = creation_datetime or _dt.datetime.now(_dt.timezone.utc).replace(microsecond=0).isoformat()
+    ts = creation_datetime or _dt.datetime.now(_dt.UTC).replace(microsecond=0).isoformat()
     resolved_version = __version__ if product_version is None else product_version
 
     root = ET.Element(_tag("project"))

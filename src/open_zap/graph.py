@@ -10,12 +10,12 @@ Supports:
 
 from __future__ import annotations
 
-from collections import deque
-from dataclasses import dataclass, field
 import html
 import re
-from typing import Any
 import xml.etree.ElementTree as ET
+from collections import deque
+from dataclasses import dataclass, field
+from typing import Any
 
 
 def _local_tag(tag: str) -> str:
@@ -347,8 +347,10 @@ class GraphSequence:
             "",
             f"- **Block:** `{self.block_id or self.name}`",
             f"- **Source:** `{self.source or 'unknown'}`",
-            f"- **Steps:** {len(self.steps)} | **Transitions:** {len(self.transitions)} | "
-            f"**Branches:** {len(self.branches)} | **Chains:** {len(self.chains)}",
+            (
+                f"- **Steps:** {len(self.steps)} | **Transitions:** {len(self.transitions)} | "
+                f"**Branches:** {len(self.branches)} | **Chains:** {len(self.chains)}"
+            ),
             "",
         ]
 
@@ -487,16 +489,22 @@ class GraphSequence:
 
         esc = html.escape
         parts: list[str] = [
-            f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" '
-            f'width="{width}" height="{height}" style="max-width:100%;height:auto" '
-            f'class="oz-graph-svg" role="img" aria-label="{esc(self.name)}">',
+            (
+                f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" '
+                f'width="{width}" height="{height}" style="max-width:100%;height:auto" '
+                f'class="oz-graph-svg" role="img" aria-label="{esc(self.name)}">'
+            ),
             "<defs>",
-            '<marker id="oz-arr" viewBox="0 0 10 10" refX="8" refY="5" '
-            'markerWidth="6" markerHeight="6" orient="auto-start-reverse">'
-            '<path d="M 0 1 L 10 5 L 0 9 z" class="oz-g-arrow" /></marker>',
-            '<marker id="oz-arr-jump" viewBox="0 0 10 10" refX="8" refY="5" '
-            'markerWidth="6" markerHeight="6" orient="auto-start-reverse">'
-            '<path d="M 0 1 L 10 5 L 0 9 z" class="oz-g-jump-arrow" /></marker>',
+            (
+                '<marker id="oz-arr" viewBox="0 0 10 10" refX="8" refY="5" '
+                'markerWidth="6" markerHeight="6" orient="auto-start-reverse">'
+                '<path d="M 0 1 L 10 5 L 0 9 z" class="oz-g-arrow" /></marker>'
+            ),
+            (
+                '<marker id="oz-arr-jump" viewBox="0 0 10 10" refX="8" refY="5" '
+                'markerWidth="6" markerHeight="6" orient="auto-start-reverse">'
+                '<path d="M 0 1 L 10 5 L 0 9 z" class="oz-g-jump-arrow" /></marker>'
+            ),
             "</defs>",
             "<style>",
             ".oz-graph-svg { font-family: ui-monospace, \"Cascadia Code\", \"JetBrains Mono\", Consolas, monospace; }",

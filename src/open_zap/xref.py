@@ -345,15 +345,21 @@ def _scan_scl_block(
             continue
 
         # FOR <loop_var> := <start> TO <end> [BY <step>] DO
-        if kind == "IDENT" and val.upper() == "FOR":
-            if i + 2 < n and tokens[i + 1][0] == "IDENT" and tokens[i + 2][0] == "OP" and tokens[i + 2][1] == ":=":
-                _add_write(tokens[i + 1][1], tokens[i + 1][2], "for_var")
-                j = i + 3
-                while j < n and not (tokens[j][0] == "IDENT" and tokens[j][1].upper() == "DO"):
-                    j += 1
-                _scan_expr(i + 3, j)
-                i = j + 1
-                continue
+        if (
+            kind == "IDENT"
+            and val.upper() == "FOR"
+            and i + 2 < n
+            and tokens[i + 1][0] == "IDENT"
+            and tokens[i + 2][0] == "OP"
+            and tokens[i + 2][1] == ":="
+        ):
+            _add_write(tokens[i + 1][1], tokens[i + 1][2], "for_var")
+            j = i + 3
+            while j < n and not (tokens[j][0] == "IDENT" and tokens[j][1].upper() == "DO"):
+                j += 1
+            _scan_expr(i + 3, j)
+            i = j + 1
+            continue
 
         # Call at statement level: `Callee(...)`
         if kind == "IDENT" and i + 1 < n and tokens[i + 1][0] == "OP" and tokens[i + 1][1] == "(":
@@ -403,9 +409,7 @@ def _is_ignored_symbol(value: Any, literal_symbols: set[str]) -> bool:
         return True
     if _BASE_LITERAL_RE.match(s):
         return True
-    if (len(s) >= 2 and s[0] == "'" and s[-1] == "'") or s == '""':
-        return True
-    return False
+    return bool((len(s) >= 2 and s[0] == "'" and s[-1] == "'") or s == '""')
 
 
 def _is_output_pin(pin_name: str) -> bool:

@@ -21,7 +21,6 @@ import zlib
 from pathlib import Path
 from typing import Any
 
-
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
@@ -92,7 +91,7 @@ def reconstruct_plf_blobs(plf: bytes) -> tuple[list[tuple[int, int, bytes]], int
                 var_start = read_varint_backwards_match(plf, idx, comp_len)
                 if var_start is not None:
                     chunks[var_start] = (idx + comp_len, dec)
-        except Exception:
+        except Exception:  # noqa: BLE001, S110
             pass
 
     visited: set[int] = set()
@@ -120,7 +119,7 @@ def _load_from_zipfile(zf: zipfile.ZipFile, source_label: str, default_name: str
     names = zf.namelist()
     plf_files = [n for n in names if n.endswith("PEData.plf")]
     if plf_files:
-        ap_files = [n for n in names if re.search(r"\.ap\d+(?:_\d+)?$", n, re.I)]
+        ap_files = [n for n in names if re.search(r"\.ap\d+(?:_\d+)?$", n, re.IGNORECASE)]
         rt_files = [n for n in names if n.endswith("RtData.plf")]
         return [
             {
@@ -135,7 +134,7 @@ def _load_from_zipfile(zf: zipfile.ZipFile, source_label: str, default_name: str
         ]
 
     # Check for nested .zap* or .zip archives inside a bundle zip
-    nested = [n for n in names if not n.endswith("/") and re.search(r"\.(?:zap\d+(?:_\d+)?|zip)$", n, re.I)]
+    nested = [n for n in names if not n.endswith("/") and re.search(r"\.(?:zap\d+(?:_\d+)?|zip)$", n, re.IGNORECASE)]
     if nested:
         bundle_slug = safe_filename(default_name)
         loaded_list: list[dict[str, Any]] = []
@@ -163,7 +162,7 @@ def _load_from_zipfile(zf: zipfile.ZipFile, source_label: str, default_name: str
     # Check for standalone HMI runtime backup (RtData.plf without PEData.plf)
     rt_files = [n for n in names if n.endswith("RtData.plf")]
     if rt_files:
-        ap_files = [n for n in names if re.search(r"\.ap\d+(?:_\d+)?$", n, re.I)]
+        ap_files = [n for n in names if re.search(r"\.ap\d+(?:_\d+)?$", n, re.IGNORECASE)]
         return [
             {
                 "source": source_label,
@@ -184,7 +183,7 @@ def load_project_inputs(input_path: Path) -> list[dict[str, Any]]:
     """Load one or more TIA Portal projects from a .zap*, .zip (including nested bundles), folder, PEData.plf, or RtData.plf."""
     if input_path.is_dir():
         plf_candidates = list(input_path.rglob("PEData.plf"))
-        ap_candidates = [p for p in input_path.rglob("*.ap*") if re.search(r"\.ap\d+(?:_\d+)?$", p.name, re.I)]
+        ap_candidates = [p for p in input_path.rglob("*.ap*") if re.search(r"\.ap\d+(?:_\d+)?$", p.name, re.IGNORECASE)]
         rt_candidates = list(input_path.rglob("RtData.plf"))
         if not plf_candidates:
             if rt_candidates:
@@ -252,7 +251,7 @@ def load_project_inputs(input_path: Path) -> list[dict[str, Any]]:
 def parse_ap_metadata(ap_file: str | None, ap_xml: bytes | None) -> dict[str, Any]:
     meta: dict[str, Any] = {"ap_file": ap_file, "tia_version": None, "products": []}
     if ap_file:
-        m = re.search(r"\.ap(\d+(?:_\d+)?)$", ap_file, re.I)
+        m = re.search(r"\.ap(\d+(?:_\d+)?)$", ap_file, re.IGNORECASE)
         if m:
             meta["tia_version"] = f"V{m.group(1).replace('_', '.')}"
     if not ap_xml:
@@ -265,7 +264,7 @@ def parse_ap_metadata(ap_file: str | None, ap_xml: bytes | None) -> dict[str, An
             if tag == "ProductName" and el.text and el.text.strip():
                 prods.append(el.text.strip())
         meta["products"] = list(dict.fromkeys(prods))
-    except Exception:
+    except Exception:  # noqa: BLE001, S110
         pass
     return meta
 
@@ -279,7 +278,7 @@ def parse_ident_xml_parts(sources: list[tuple[str, bytes]]) -> tuple[dict[str, l
     Parse all <IdentXmlPart> XML documents and index entries by RID, recording
     each entry's exact (NID, UID) call-site references from <CS><C .../></CS>.
     """
-    pat = re.compile(rb"<IdentXmlPart\b.*?</IdentXmlPart>", re.S)
+    pat = re.compile(rb"<IdentXmlPart\b.*?</IdentXmlPart>", re.DOTALL)
     by_rid: dict[str, list[dict[str, Any]]] = {}
     part_count = 0
 
@@ -288,7 +287,7 @@ def parse_ident_xml_parts(sources: list[tuple[str, bytes]]) -> tuple[dict[str, l
             part_count += 1
             try:
                 root = ET.fromstring(m.group(0))
-            except Exception:
+            except Exception:  # noqa: BLE001, S112
                 continue
 
             for child in root:
@@ -538,7 +537,7 @@ def parse_flgnets(
     and preserve the full <Wire> connectivity graph (Powerrail links, Part-to-Part PCon->PCon
     links, negated contacts/pins, and OCon->PCon operand bindings).
     """
-    pat = re.compile(rb"<FlgNet\b.*?</FlgNet>", re.S)
+    pat = re.compile(rb"<FlgNet\b.*?</FlgNet>", re.DOTALL)
     networks: list[dict[str, Any]] = []
     total_refs = 0
     resolved_refs = 0
@@ -548,7 +547,7 @@ def parse_flgnets(
             raw_xml = m.group(0)
             try:
                 root = ET.fromstring(raw_xml)
-            except Exception:
+            except Exception:  # noqa: BLE001, S112
                 continue
 
             # Pre-collect (UId, RefId) pairs to determine this network's exact NID
@@ -969,7 +968,7 @@ _HMI_WIDGET_U16_RE = re.compile(
 )
 _HMI_CAPTION_RE = re.compile(
     rb"([\x00-\xff]{4})([^\x00]{1,120})\x04\x00\x00\x00Text[\x00-\xff]{4}\x0d\x00\x00\x00TextFieldText",
-    re.S,
+    re.DOTALL,
 )
 _HMI_GEN_TAG_RE = re.compile(
     rb"\x0fGeneratorHmiTag[\x00-\xff]{1,30}\x01\x00\x00\x00\x00([\x01-\x60])([A-Za-z0-9_.\- ]+)"
@@ -1381,9 +1380,8 @@ def _find_pe_screen_handle_before(buf: bytes, off: int, max_back: int = 8192) ->
         i = win.rfind(_PE_SCREEN_HANDLE_PREFIX, 0, pos)
         if i < 0:
             break
-        if i >= 2 and i + 12 <= len(win):
-            if win[i - 2 : i] == b"\x00\x00" and win[i + 8 : i + 12] == b"\x00\x00\x00\x00":
-                return win[i : i + 8]
+        if i >= 2 and i + 12 <= len(win) and win[i - 2 : i] == b"\x00\x00" and win[i + 8 : i + 12] == b"\x00\x00\x00\x00":
+            return win[i : i + 8]
         pos = i
     return None
 
@@ -1426,9 +1424,8 @@ def _find_pe_widget_handle_before(buf: bytes, off: int, max_back: int = 400) -> 
         i = win.rfind(_PE_WIDGET_HANDLE_PREFIX, 0, pos)
         if i < 0:
             break
-        if i >= 2 and i + 12 <= len(win):
-            if win[i - 2 : i] == b"\x00\x00" and win[i + 8 : i + 12] == b"\x00\x00\x00\x00":
-                return win[i : i + 8]
+        if i >= 2 and i + 12 <= len(win) and win[i - 2 : i] == b"\x00\x00" and win[i + 8 : i + 12] == b"\x00\x00\x00\x00":
+            return win[i : i + 8]
         pos = i
     return None
 
@@ -1755,9 +1752,8 @@ def _extract_rt_hmi_widget_geoms(buf: bytes) -> dict[str, dict[str, int]]:
             bottom = int.from_bytes(tail[idx50 + 8 : idx50 + 10], "little")
             width = right - left
             height = bottom - top
-            if 0 <= left <= 10000 and 0 <= top <= 10000 and 1 <= width <= 10000 and 1 <= height <= 10000:
-                if name not in out:
-                    out[name] = {"left": left, "top": top, "width": width, "height": height}
+            if 0 <= left <= 10000 and 0 <= top <= 10000 and 1 <= width <= 10000 and 1 <= height <= 10000 and name not in out:
+                out[name] = {"left": left, "top": top, "width": width, "height": height}
     return out
 
 
@@ -2079,14 +2075,14 @@ def _clean_db_parent_type(raw_t: str) -> str:
 
 def extract_db_inventory(sources: list[tuple[str, bytes]]) -> list[dict[str, Any]]:
     """Parse <AufDBBlock> and <DepDBBlock> records from <IdentXmlPart> documents."""
-    pat = re.compile(rb"<IdentXmlPart\b.*?</IdentXmlPart>", re.S)
+    pat = re.compile(rb"<IdentXmlPart\b.*?</IdentXmlPart>", re.DOTALL)
     by_name: dict[str, dict[str, Any]] = {}
 
     for _src_name, buf in sources:
         for m in pat.finditer(buf):
             try:
                 root = ET.fromstring(m.group(0))
-            except Exception:
+            except Exception:  # noqa: BLE001, S112
                 continue
             for child in root:
                 tag = _local_tag(child.tag)
@@ -2149,7 +2145,7 @@ def extract_interface_start_values(sources: list[tuple[str, bytes]]) -> list[dic
     start values onto matching <Member> declarations (including nested structs and array indices).
     Returns deduplicated rows sorted with non-empty start values first.
     """
-    root_re = re.compile(rb"<Root\b.*?</Root>", re.S)
+    root_re = re.compile(rb"<Root\b.*?</Root>", re.DOTALL)
     seen: set[tuple[str, str, str, str, str]] = set()
     rows: list[dict[str, Any]] = []
 
@@ -2170,7 +2166,7 @@ def extract_interface_start_values(sources: list[tuple[str, bytes]]) -> list[dic
         for m in root_re.finditer(buf):
             try:
                 el = ET.fromstring(m.group(0))
-            except Exception:
+            except Exception:  # noqa: BLE001, S112
                 continue
 
             # Map id_path -> member info for this <Root>
@@ -2185,6 +2181,9 @@ def extract_interface_start_values(sources: list[tuple[str, bytes]]) -> list[dic
                 id_parts: list[str],
                 rem_inherited: str,
                 acc_inherited: str,
+                _id_to_name: dict[str, str] = id_to_name,
+                _members_by_id: dict[str, dict[str, str]] = members_by_id,
+                _leaf_id_paths: list[str] = leaf_id_paths,
             ) -> None:
                 # Collect direct <Offsets><o .../></Offsets> for fallback bit offsets
                 child_members = [c for c in parent if _local_tag(c.tag) == "Member"]
@@ -2217,9 +2216,9 @@ def extract_interface_start_values(sources: list[tuple[str, bytes]]) -> list[dic
                     off_str = _format_bit_offset(raw_off)
 
                     if mid:
-                        id_to_name[mid] = mname
+                        _id_to_name[mid] = mname
                     if id_path:
-                        members_by_id[id_path] = {
+                        _members_by_id[id_path] = {
                             "section": section,
                             "member_path": member_path,
                             "name": mname or member_path,
@@ -2233,7 +2232,7 @@ def extract_interface_start_values(sources: list[tuple[str, bytes]]) -> list[dic
                     if sub_members:
                         _walk(mem, section, next_names, next_ids, rem, acc)
                     elif id_path and member_path:
-                        leaf_id_paths.append(id_path)
+                        _leaf_id_paths.append(id_path)
 
             _walk(el, "", [], [], "", "")
 
@@ -2549,10 +2548,7 @@ def process_loaded_project(
     export_sysmac: bool = False,
 ) -> dict[str, Any]:
     from .graph import extract_graph_sequences_from_sources
-    from .plcopen import write_plcopen_xml
     from .scl import parse_scl_sources
-    from .svg_renderer import write_project_svgs
-    from .sysmac_migration import write_sysmac_migration
 
     plf: bytes = loaded["plf"]
     rt_plf: bytes | None = loaded.get("rt_plf")
@@ -2698,22 +2694,25 @@ def process_project(
         return [proj]
 
     # Route directories containing SimaticML .xml exports (when no PEData.plf is present).
-    if input_path.is_dir() and not list(input_path.rglob("PEData.plf")):
-        if any(is_simaticml_xml(p) for p in input_path.rglob("*.xml")):
-            proj = load_simaticml_project(input_path)
-            raw_flgnets = list(proj["networks"])
-            proj["networks"] = [{k: v for k, v in nw.items() if k != "raw_xml"} for nw in raw_flgnets]
-            if out_root is not None:
-                _write_project_outputs(
-                    proj,
-                    out_root,
-                    raw_flgnets=raw_flgnets,
-                    export_plcopen=export_plcopen,
-                    export_svg=export_svg,
-                    svg_theme=svg_theme,
-                    export_sysmac=export_sysmac,
-                )
-            return [proj]
+    if (
+        input_path.is_dir()
+        and not list(input_path.rglob("PEData.plf"))
+        and any(is_simaticml_xml(p) for p in input_path.rglob("*.xml"))
+    ):
+        proj = load_simaticml_project(input_path)
+        raw_flgnets = list(proj["networks"])
+        proj["networks"] = [{k: v for k, v in nw.items() if k != "raw_xml"} for nw in raw_flgnets]
+        if out_root is not None:
+            _write_project_outputs(
+                proj,
+                out_root,
+                raw_flgnets=raw_flgnets,
+                export_plcopen=export_plcopen,
+                export_svg=export_svg,
+                svg_theme=svg_theme,
+                export_sysmac=export_sysmac,
+            )
+        return [proj]
 
     return [
         process_loaded_project(

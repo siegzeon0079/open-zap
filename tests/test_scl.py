@@ -54,17 +54,15 @@ def _write_synthetic_zap20(path: Path, plf_bytes: bytes) -> None:
 
 def test_decode_scl_source_exact_text_and_symbols() -> None:
     decoded = decode_scl_source(_synthetic_scl_xml())
-    expected = "\n".join(
-        [
-            "// Control loop",
-            "IF Speed > 10 AND NOT Fault THEN",
-            "    OutCmd := BaseCmd + 1;",
-            "ELSIF Speed < 0 THEN",
-            "    OutCmd := BaseCmd - 1;",
-            "ELSE",
-            "    FB_Drive(Enable := TRUE, Mode <> 0, Status => DrvStat);",
-            "END_IF;",
-        ]
+    expected = (
+        "// Control loop\n"
+        "IF Speed > 10 AND NOT Fault THEN\n"
+        "    OutCmd := BaseCmd + 1;\n"
+        "ELSIF Speed < 0 THEN\n"
+        "    OutCmd := BaseCmd - 1;\n"
+        "ELSE\n"
+        "    FB_Drive(Enable := TRUE, Mode <> 0, Status => DrvStat);\n"
+        "END_IF;"
     )
     assert decoded["version"] == "2.0"
     assert decoded["code"] == expected

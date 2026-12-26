@@ -632,7 +632,11 @@ def test_native_not_rt_jmp_jmpn_ret_symbols_and_straight_wire() -> None:
 
 def test_trcoil_renders_as_iec_coil_and_svg_separation(tmp_path: Path) -> None:
     from open_zap.html_dossier import render_html_dossier
-    from open_zap.svg_renderer import is_graph_transition_network, render_graph_sheet_svg, write_project_svgs
+    from open_zap.svg_renderer import (
+        is_graph_transition_network,
+        render_graph_sheet_svg,
+        write_project_svgs,
+    )
 
     lad_nw = {
         "index": 1,

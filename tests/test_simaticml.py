@@ -16,7 +16,6 @@ from open_zap import (
 )
 from open_zap.cli import main as cli_main
 
-
 _LAD_XML = """<?xml version="1.0" encoding="utf-8"?>
 <Document>
   <Engineering version="V18" />

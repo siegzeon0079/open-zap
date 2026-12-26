@@ -15,7 +15,7 @@ from .svg_renderer import is_fbd_network, is_graph_internal_network
 
 _LITERAL_RE = re.compile(
     r"^(?:TRUE|FALSE|[+-]?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|T#[^ ]+|TIME#[^ ]+|'.*'|\"[^\"]*\"|16#[0-9A-Fa-f_]+|2#[01_]+|8#[0-7_]+)$",
-    re.I,
+    re.IGNORECASE,
 )
 
 _SYSMAC_MOTION_MAP: dict[str, str] = {
@@ -67,7 +67,7 @@ _COMPARATOR_OPS: dict[str, str] = {
 }
 _OR_NAMES = {"o", "or"}
 
-_OUTPUT_PIN_RE = re.compile(r"^out\d*$", re.I)
+_OUTPUT_PIN_RE = re.compile(r"^out\d*$", re.IGNORECASE)
 _OUTPUT_PIN_HINTS = {
     "out",
     "eno",
@@ -267,7 +267,7 @@ def _translate_network(
 
     def record_var(orig_sym: str, dtype: str, comment_override: str = "") -> str:
         s = (orig_sym or "").strip()
-        if not s or _is_literal(s) or s.startswith("Ref#") or s.startswith("Inst#") or s.startswith("<"):
+        if not s or _is_literal(s) or s.startswith(("Ref#", "Inst#", "<")):
             return _sanitize_ident(s)
         fb_out_expr = _match_fb_output_access(s, known_fb_instances)
         if fb_out_expr is not None:

@@ -187,24 +187,23 @@ def _lint_scl_block(blk: dict[str, Any]) -> list[dict[str, Any]]:
             i = j + 1 if j < n else j
             continue
 
-        if kind == "IDENT" and up == "ELSIF":
-            if stack and stack[-1]["kind"] == "IF":
-                top = stack[-1]
-                if not top["branch_has_tokens"]:
-                    _emit(
-                        "OZ008",
-                        "INFO",
-                        top["branch_line"],
-                        f"Empty {top['branch_kind']} branch in '{block_title}' at line {top['branch_line']}.",
-                    )
-                j = i + 1
-                while j < n and not (tokens[j][0] == "IDENT" and tokens[j][1].upper() == "THEN"):
-                    j += 1
-                top["branch_line"] = line_no
-                top["branch_kind"] = "ELSIF"
-                top["branch_has_tokens"] = False
-                i = j + 1 if j < n else j
-                continue
+        if kind == "IDENT" and up == "ELSIF" and stack and stack[-1]["kind"] == "IF":
+            top = stack[-1]
+            if not top["branch_has_tokens"]:
+                _emit(
+                    "OZ008",
+                    "INFO",
+                    top["branch_line"],
+                    f"Empty {top['branch_kind']} branch in '{block_title}' at line {top['branch_line']}.",
+                )
+            j = i + 1
+            while j < n and not (tokens[j][0] == "IDENT" and tokens[j][1].upper() == "THEN"):
+                j += 1
+            top["branch_line"] = line_no
+            top["branch_kind"] = "ELSIF"
+            top["branch_has_tokens"] = False
+            i = j + 1 if j < n else j
+            continue
 
         if kind == "IDENT" and up == "ELSE":
             if stack and stack[-1]["kind"] == "IF":
@@ -299,18 +298,17 @@ def _lint_scl_block(blk: dict[str, Any]) -> list[dict[str, Any]]:
             i += 1
             continue
 
-        if kind == "IDENT" and up == "UNTIL":
-            if stack and stack[-1]["kind"] == "REPEAT":
-                j = i + 1
-                cond = []
-                while j < n and not (tokens[j][0] == "IDENT" and tokens[j][1].upper() == "END_REPEAT"):
-                    if tokens[j][1] != ";":
-                        cond.append(tokens[j][1].upper())
-                    j += 1
-                stripped = _strip_outer_parens(cond)
-                stack[-1]["unbounded_cond"] = stripped in (["FALSE"], ["0"])
-                i = j
-                continue
+        if kind == "IDENT" and up == "UNTIL" and stack and stack[-1]["kind"] == "REPEAT":
+            j = i + 1
+            cond = []
+            while j < n and not (tokens[j][0] == "IDENT" and tokens[j][1].upper() == "END_REPEAT"):
+                if tokens[j][1] != ";":
+                    cond.append(tokens[j][1].upper())
+                j += 1
+            stripped = _strip_outer_parens(cond)
+            stack[-1]["unbounded_cond"] = stripped in (["FALSE"], ["0"])
+            i = j
+            continue
 
         if kind == "IDENT" and up == "END_REPEAT":
             if stack and stack[-1]["kind"] == "REPEAT":
@@ -551,8 +549,10 @@ def format_lint_report(findings: list[dict[str, Any]]) -> str:
         counts[sev] = counts.get(sev, 0) + 1
 
     lines = [
-        f"Lint: {len(findings)} finding(s) "
-        f"({counts['ERROR']} error, {counts['WARNING']} warning, {counts['INFO']} info)"
+        (
+            f"Lint: {len(findings)} finding(s) "
+            f"({counts['ERROR']} error, {counts['WARNING']} warning, {counts['INFO']} info)"
+        )
     ]
     for f in findings:
         loc = _format_finding_loc(f)

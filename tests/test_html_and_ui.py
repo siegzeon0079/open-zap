@@ -91,8 +91,8 @@ def test_render_html_dossier_isa101_self_contained() -> None:
     assert "plcopen.xml" in doc
 
     # Zero external http(s) script/stylesheet links
-    assert not re.search(r'<script[^>]+src=["\']https?://', doc, re.I)
-    assert not re.search(r'<link[^>]+href=["\']https?://', doc, re.I)
+    assert not re.search(r'<script[^>]+src=["\']https?://', doc, re.IGNORECASE)
+    assert not re.search(r'<link[^>]+href=["\']https?://', doc, re.IGNORECASE)
 
 
 def test_inline_svg_styles_are_scoped_per_theme() -> None:
@@ -115,7 +115,7 @@ def test_inline_svg_styles_are_scoped_per_theme() -> None:
     }
 
     doc = render_html_dossier(project, theme="light")
-    doc_rendered = re.sub(r'<script type="text/plain"[^>]*>.*?</script>', "", doc, flags=re.S)
+    doc_rendered = re.sub(r'<script type="text/plain"[^>]*>.*?</script>', "", doc, flags=re.DOTALL)
     assert ".svg-light .bg {" in doc_rendered
     assert ".svg-dark .bg {" in doc_rendered
     assert "\n  .bg {" not in doc_rendered
@@ -455,6 +455,7 @@ def test_dossier_renders_enriched_hmi_inventory() -> None:
 
 def test_hmi_wireframe_svg_and_dossier_preview_card() -> None:
     import xml.etree.ElementTree as ET
+
     from open_zap import render_hmi_wireframe_svg
 
     # No positioned widgets -> None
@@ -502,6 +503,7 @@ def test_hmi_wireframe_svg_and_dossier_preview_card() -> None:
 
 def test_multi_screen_hmi_wireframes_and_selector_pills() -> None:
     import xml.etree.ElementTree as ET
+
     from open_zap import render_hmi_screen_wireframes, render_hmi_wireframe_svg
 
     inv = {

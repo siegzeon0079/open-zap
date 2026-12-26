@@ -111,7 +111,7 @@ def _build_synthetic_zap_bytes(
 </FlgNet>
 """
     plf = _build_plf_from_pages([ident_page, flg_page])
-    ap_xml = f"<Document><ProductName>TIA Portal {project_name}</ProductName></Document>".encode("utf-8")
+    ap_xml = f"<Document><ProductName>TIA Portal {project_name}</ProductName></Document>".encode()
 
     bio = io.BytesIO()
     with zipfile.ZipFile(bio, "w") as zf:
@@ -580,6 +580,7 @@ def test_hmi_filters_author_only_screenview_and_toolbox_defaults() -> None:
 def test_hmi_button_captions_geometry_variant_b_and_plc_links() -> None:
     """Verify FormattedText01 captions, PEData/RtData widget geometry, variant-B ScreenView!, and plc_tag_links."""
     import struct
+
     from open_zap.extractor import (
         extract_hmi_inventory,
         link_hmi_tags_to_plc_networks,
@@ -713,6 +714,7 @@ def test_rt_screen_layouts_relational_tables() -> None:
     """Verify RtData.plf SCREEN (0x0007) + VIEW_BUTTONS (0x0017) + VIEW_OUT (0x0003) table grouping."""
     import struct
     import zlib
+
     from open_zap.extractor import _extract_rt_screen_layouts, extract_hmi_inventory
 
     def _build_rt_table(table_name: str, type_id: int, records: list[bytes]) -> bytes:
@@ -821,6 +823,7 @@ def test_rt_screen_layouts_relational_tables() -> None:
 def test_pe_screen_layouts_parent_handles_and_revision_dedup() -> None:
     """Verify PEData.plf 05 10 cb 00 parent-handle grouping and dedup preserving same-named widgets."""
     import struct
+
     from open_zap.extractor import _extract_pe_screen_layouts, extract_hmi_inventory
 
     def _pe_screen(name: str, oid: int, author: str = "ops") -> bytes:

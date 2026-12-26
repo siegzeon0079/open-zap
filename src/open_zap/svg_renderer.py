@@ -57,7 +57,7 @@ _COIL_NAMES = {
 _NOT_NAMES = {"not"}
 _IEC_TIMER_COUNTER_NAMES = {"ton", "tof", "tp", "tonr", "ctu", "ctd", "ctud"}
 _OR_NAMES = {"o", "or"}
-_OUTPUT_PIN_RE = re.compile(r"^out\d*$", re.I)
+_OUTPUT_PIN_RE = re.compile(r"^out\d*$", re.IGNORECASE)
 _OUTPUT_PIN_HINTS = {
     "out",
     "eno",
@@ -191,7 +191,7 @@ def _classify(el: dict[str, Any]) -> str:
 def _primary_operand(el: dict[str, Any]) -> str:
     pins: dict[str, str] = el.get("pins") or {}
     for key in ("operand", "in", "bit", "Operand", "label", "Label"):
-        if key in pins and pins[key]:
+        if pins.get(key):
             return str(pins[key])
     for val in pins.values():
         if val:
@@ -1163,8 +1163,10 @@ def _render_svg_sheet(
     lad_svg_class = "logic-svg lad-svg wide-svg" if svg_w > 1600 else "logic-svg lad-svg"
 
     parts: list[str] = [
-        f'<svg xmlns="http://www.w3.org/2000/svg" width="{svg_w:.0f}" height="{svg_h:.0f}" '
-        f'viewBox="0 0 {svg_w:.0f} {svg_h:.0f}" class="{lad_svg_class}">',
+        (
+            f'<svg xmlns="http://www.w3.org/2000/svg" width="{svg_w:.0f}" height="{svg_h:.0f}" '
+            f'viewBox="0 0 {svg_w:.0f} {svg_h:.0f}" class="{lad_svg_class}">'
+        ),
         "<defs><style><![CDATA[",
         css,
         "]]></style></defs>",
@@ -1266,8 +1268,10 @@ def render_fbd_network_svg(
     if not elements:
         svg_w, svg_h = 520.0, 140.0
         return "\n".join([
-            f'<svg xmlns="http://www.w3.org/2000/svg" width="{svg_w:.0f}" height="{svg_h:.0f}" '
-            f'viewBox="0 0 {svg_w:.0f} {svg_h:.0f}" class="logic-svg fbd-svg">',
+            (
+                f'<svg xmlns="http://www.w3.org/2000/svg" width="{svg_w:.0f}" height="{svg_h:.0f}" '
+                f'viewBox="0 0 {svg_w:.0f} {svg_h:.0f}" class="logic-svg fbd-svg">'
+            ),
             "<defs><style><![CDATA[",
             css,
             "]]></style></defs>",
@@ -1472,16 +1476,16 @@ def render_fbd_network_svg(
 
         rel_y: dict[str, float] = {}
 
-        def _rel_out_y(src_uid: str, src_pin: str) -> float:
+        def _rel_out_y(src_uid: str, src_pin: str, _rel_y: dict[str, float] = rel_y) -> float:
             if split_eno_out.get(src_uid) and src_pin.strip().lower() == "eno":
-                return rel_y[src_uid] + hdr_h + 14.0
-            return rel_y[src_uid] + hdr_h + (el_box_h[src_uid] - hdr_h) / 2.0
+                return _rel_y[src_uid] + hdr_h + 14.0
+            return _rel_y[src_uid] + hdr_h + (el_box_h[src_uid] - hdr_h) / 2.0
 
         band_cols = sorted(band_by_col.keys())
         for c_i, c in enumerate(band_cols):
             c_uids = band_by_col[c]
             if c_i == 0:
-                def _col0_sort_key(uid: str) -> tuple[int, int, int, int]:
+                def _col0_sort_key(uid: str, _c: int = c) -> tuple[int, int, int, int]:
                     outs = out_links.get(uid, [])
                     if not outs:
                         return (0, 999, 999, order_idx[uid])
@@ -1489,12 +1493,12 @@ def render_fbd_network_svg(
                     min_dcol = 999
                     min_pidx = 999
                     for _sp, du, dp in outs:
-                        dcol = col_map.get(du, c)
+                        dcol = col_map.get(du, _c)
                         ipins = in_pins_by_uid.get(du, [])
                         pidx = ipins.index(dp) if dp in ipins else 0
                         min_dcol = min(min_dcol, dcol)
                         min_pidx = min(min_pidx, pidx)
-                        if dcol > c + 1:
+                        if dcol > _c + 1:
                             if pidx < len(ipins) / 2.0:
                                 tier = -1
                             elif tier == 0:
@@ -1585,8 +1589,10 @@ def render_fbd_network_svg(
     svg_h = max(180.0, band_y + 10.0)
 
     parts: list[str] = [
-        f'<svg xmlns="http://www.w3.org/2000/svg" width="{svg_w:.0f}" height="{svg_h:.0f}" '
-        f'viewBox="0 0 {svg_w:.0f} {svg_h:.0f}" class="logic-svg fbd-svg">',
+        (
+            f'<svg xmlns="http://www.w3.org/2000/svg" width="{svg_w:.0f}" height="{svg_h:.0f}" '
+            f'viewBox="0 0 {svg_w:.0f} {svg_h:.0f}" class="logic-svg fbd-svg">'
+        ),
         "<defs><style><![CDATA[",
         css,
         "]]></style></defs>",
@@ -1912,8 +1918,10 @@ def render_graph_sheet_svg(data: dict[str, Any], *, theme: str = "light") -> str
     total_h = max(180, y_off)
     return "\n".join(
         [
-            f'<svg xmlns="http://www.w3.org/2000/svg" width="{max_w}" height="{total_h}" '
-            f'viewBox="0 0 {max_w} {total_h}">',
+            (
+                f'<svg xmlns="http://www.w3.org/2000/svg" width="{max_w}" height="{total_h}" '
+                f'viewBox="0 0 {max_w} {total_h}">'
+            ),
             *style_blocks,
             f'<rect x="0" y="0" width="{max_w}" height="{total_h}" fill="{bg_fill}"/>',
             *sections,

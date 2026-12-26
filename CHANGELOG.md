@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.1] - 2026-12-26
+
+### Fixed
+- **Pre-1.0 Stabilization & Ruff Hygiene:** Resolved all `ruff check src tests` findings (0 errors) with zero visual/SVG/parser behavior changes.
+- **CLI `--version` Parity:** Added `-V` / `--version` flag in `cli.py` (without requiring positional `inputs`) and added `tests/test_cli_version.py`.
+- **Packaging Metadata:** Aligned `requires-python = ">=3.11"` and added `"Development Status :: 4 - Beta"` classifiers in `pyproject.toml`.
+- **README Refresh:** Updated Python badge/requirement to `>=3.11`, removed stale `v0.6.13` callout, and refreshed feature summary to reflect `v0.9.x` capabilities.
+
 ## [0.9.0] - 2026-12-26
 
 ### Changed

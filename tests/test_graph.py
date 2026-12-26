@@ -3,15 +3,13 @@
 from __future__ import annotations
 
 import json
-from pathlib import Path
-import zipfile
 import zlib
+from pathlib import Path
 
 from open_zap.cli import main as cli_main
 from open_zap.extractor import (
     parse_flgnets,
     parse_ident_xml_parts,
-    process_project,
 )
 from open_zap.graph import (
     extract_graph_sequences_from_sources,
@@ -254,6 +252,7 @@ def test_simaticml_graph_xml_and_cli_and_dossier(tmp_path: Path, capsys) -> None
 
 def test_plcopen_sfc_export_for_graph_blocks() -> None:
     import xml.etree.ElementTree as ET
+
     from open_zap.plcopen import export_plcopen_xml
 
     project = {

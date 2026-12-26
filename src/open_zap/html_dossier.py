@@ -23,9 +23,8 @@ from .svg_renderer import (
 from .sysmac_migration import generate_sysmac_migration, render_network_st
 from .xref import build_xref
 
-
-_STYLE_TAG_RE = re.compile(r"(<style[^>]*>)(.*?)(</style>)", re.S | re.I)
-_CDATA_RE = re.compile(r"^\s*<!\[CDATA\[(.*?)\]\]>\s*$", re.S)
+_STYLE_TAG_RE = re.compile(r"(<style[^>]*>)(.*?)(</style>)", re.DOTALL | re.IGNORECASE)
+_CDATA_RE = re.compile(r"^\s*<!\[CDATA\[(.*?)\]\]>\s*$", re.DOTALL)
 _SCL_ST_TOKEN_RE = re.compile(
     r"(?P<cmt>//[^\n]*|\(\*[\s\S]*?\*\))"
     r"|(?P<str>'[^'\n]*'|\"[^\"\n]*\")"
@@ -569,11 +568,6 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
         else ""
     )
     hw_html = "".join(hw_dev_rows)
-    hmi_popup_html = (
-        f'<p class="small muted"><span data-i18n="hw_popup_screens">Popup screens</span>: <strong>{hmi_popup_count}</strong></p>'
-        if hmi_popup_count > 0
-        else ""
-    )
     if hmi_widget_details:
         hmi_has_geom = any(
             "left" in wd and "top" in wd and "width" in wd and "height" in wd

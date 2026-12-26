@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from . import __version__
 from .diff import diff_projects, format_diff_markdown
 from .extractor import process_project
 from .graph import graph_sequence_from_dict
@@ -253,8 +254,14 @@ def _run_extract(argv: list[str]) -> int:
         epilog="Subcommands: 'open-zap diff <old> <new>', 'open-zap lint <archive>', 'open-zap xref <archive>', 'open-zap sysmac <archive>', and 'open-zap ui [archive]'.",
     )
     parser.add_argument(
+        "-V",
+        "--version",
+        action="store_true",
+        help="Print version and exit.",
+    )
+    parser.add_argument(
         "inputs",
-        nargs="+",
+        nargs="*",
         help="One or more .zap* archives, .zip project archives, project folders, or PEData.plf files.",
     )
     parser.add_argument(
@@ -309,6 +316,11 @@ def _run_extract(argv: list[str]) -> int:
         help="Inspect only; do not write output files to disk.",
     )
     args = parser.parse_args(argv)
+    if args.version:
+        print(f"open-zap {__version__}")
+        return 0
+    if not args.inputs:
+        parser.error("the following arguments are required: inputs")
 
     out_root = None if args.no_write else Path(args.out)
     results: list[dict[str, Any]] = []
@@ -324,7 +336,7 @@ def _run_extract(argv: list[str]) -> int:
                 svg_theme=args.svg_theme,
                 export_sysmac=args.sysmac,
             )
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001
             print(f"[SKIP] {p}: {exc}", file=sys.stderr)
             continue
         for data in items:

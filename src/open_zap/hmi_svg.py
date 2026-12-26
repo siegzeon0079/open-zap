@@ -72,8 +72,8 @@ def _render_single_wireframe_svg(
         inner_w = max(float(panel_width), max_right)
     if isinstance(panel_height, (int, float)) and not isinstance(panel_height, bool) and panel_height > 0:
         inner_h = max(float(panel_height), max_bottom)
-    canvas_w = int(round(min(max(inner_w + pad * 2, 400.0), 4096.0)))
-    canvas_h = int(round(min(max(inner_h + header_h + pad * 2, 240.0), 4096.0)))
+    canvas_w = round(min(max(inner_w + pad * 2, 400.0), 4096.0))
+    canvas_h = round(min(max(inner_h + header_h + pad * 2, 240.0), 4096.0))
 
     if (
         isinstance(panel_width, (int, float))
@@ -88,9 +88,11 @@ def _render_single_wireframe_svg(
         header_text = f"{screen_label} — {len(positioned)} positioned widget(s)"
 
     lines: list[str] = [
-        f'<svg xmlns="http://www.w3.org/2000/svg" width="{canvas_w}" height="{canvas_h}" '
-        f'viewBox="0 0 {canvas_w} {canvas_h}" style="max-width:100%;height:auto" '
-        f'role="img" aria-label="{_esc(header_text)}">',
+        (
+            f'<svg xmlns="http://www.w3.org/2000/svg" width="{canvas_w}" height="{canvas_h}" '
+            f'viewBox="0 0 {canvas_w} {canvas_h}" style="max-width:100%;height:auto" '
+            f'role="img" aria-label="{_esc(header_text)}">'
+        ),
         "<style>",
         "  .oz-hmi-bg { fill: var(--bg-canvas, #f1f5f9); }",
         "  .oz-hmi-hdr { fill: var(--bg-surface, #e2e8f0); stroke: var(--border, #cbd5e1); stroke-width: 1; }",
@@ -108,7 +110,7 @@ def _render_single_wireframe_svg(
         f'<rect class="oz-hmi-hdr" x="0" y="0" width="{canvas_w}" height="{int(header_h)}" rx="4"/>',
         f'<text class="oz-hmi-title" x="12" y="21">{_esc(header_text)}</text>',
         f'<rect class="oz-hmi-frame" x="{pad:.1f}" y="{header_h + pad:.1f}" '
-        f'width="{max(canvas_w - pad * 2, 100.0):.1f}" height="{max(canvas_h - header_h - pad * 2, 80.0):.1f}" rx="2"/>',
+        + f'width="{max(canvas_w - pad * 2, 100.0):.1f}" height="{max(canvas_h - header_h - pad * 2, 80.0):.1f}" rx="2"/>',
     ]
 
     for w in positioned:
@@ -121,7 +123,7 @@ def _render_single_wireframe_svg(
         bh = w["height"]
         cx = x + bw / 2.0
         cy = y + bh / 2.0
-        coords_str = f"{int(round(w['left']))},{int(round(w['top']))} {int(round(bw))}×{int(round(bh))}"
+        coords_str = f"{round(w['left'])},{round(w['top'])} {round(bw)}×{round(bh)}"
         if caption:
             tip = f'"{caption}" — {name} ({cls}) — {coords_str}'
         else:

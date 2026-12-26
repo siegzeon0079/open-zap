@@ -5,7 +5,7 @@
 [![CI](https://github.com/siegzeon0079/open-zap/actions/workflows/ci.yml/badge.svg)](https://github.com/siegzeon0079/open-zap/actions/workflows/ci.yml)
 [![Pages](https://github.com/siegzeon0079/open-zap/actions/workflows/pages.yml/badge.svg)](https://github.com/siegzeon0079/open-zap/actions/workflows/pages.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Python >=3.10](https://img.shields.io/badge/Python-%3E%3D3.10-blue.svg)](pyproject.toml)
+[![Python >=3.11](https://img.shields.io/badge/Python-%3E%3D3.11-blue.svg)](pyproject.toml)
 [![Dependencies: Zero](https://img.shields.io/badge/dependencies-zero-2563EB.svg)](pyproject.toml)
 [![Live Web App](https://img.shields.io/badge/Live%20Web%20App-Pyodide%20WASM-2563EB.svg)](https://siegzeon0079.github.io/open-zap/)
 
@@ -56,14 +56,14 @@ Zero-dependency, offline Siemens TIA Portal & SimaticML project inspector, LAD/S
 - **Static PLC Linter (`open-zap lint` / `--lint`):** Detects `OZ001`–`OZ008` across both LAD and SCL with text, JSON, and **SARIF 2.1.0** output for GitHub Code Scanning.
 - **Omron Sysmac Studio Migration Pack (`open-zap sysmac` / `--sysmac`):** Generates `sysmac_program.st`, `local_variables.csv`, `global_variables.csv`, `sysmac_ladder_guide.md`, and `migration_checklist.md` — including native IEC ST translation for LAD/FBD math (`Add`/`Sub`/`Mul`/`Div`/`Mod`), `PBox`/`NBox` edge boxes, `Convert`, `LIMIT`, `ResetIECTimerCoil`, inline `Not`, and FBD timer/counter/`Call` blocks.
 - **TIA Portal DB Inventory & Start Values:** Inventories offline DB objects from `<AufDBBlock>`/`<DepDBBlock>` records in `<IdentXmlPart>` and decodes `<Root>` interface `<Member>` declarations with `<Values><V p="..." v="..."/></Values>` start values, including nested structs, array paths, `StdO`/`Offsets`, `Remanence`, `Accessibility`, and `RID` type mapping. Online snapshots/actual values are not stored offline in `PEData.plf`. The HTML dossier and Markdown report include **Data Blocks & Start Values** sections; Sysmac bundles can include optional `db_values.csv`.
-- **ISA-101 Interactive HTML Dossier (`--html`) & Localhost Browser UI (`open-zap ui`):** Self-contained single-file HTML viewer (zero external URLs) with a global **`Default | All LAD | All FBD | All ST`** toolbar switcher plus pure Ladder and FBD tabs featuring per-network **`LAD | FBD | ST`** view switchers (dynamic Copy/Download for `_lad.svg`, `_fbd.svg`, and `.st`), SCL Blocks (`.scl` Copy/Download), GRAPH SFC (`.svg` Copy/Download), Cross-Reference, Lint, Hardware & TOs, Sysmac Migration, and PLCopen XML tabs, plus a `127.0.0.1` drag-and-drop & local-path web shell with 2-file Semantic Diff and `HTML` / `PLCopen XML` / `Ladder SVG` / `GRAPH SVG` / `SARIF` / `Sysmac ZIP` downloads.
+- **ISA-101.01 Interactive HTML Dossier (`--html`) & Localhost Browser UI (`open-zap ui`):** Self-contained bilingual (`EN`/`ES`) single-file HTML viewer (zero external URLs) with Light/Dark palettes, Classic/Compact layouts, standardized Section 3e data tables & Dark-mode inline badges, IEC 61131-3:2013 (Ed. 3) schematic geometry (sharp `rx="0"` logic boxes & SFC steps, uppercase `EN`/`ENO`, attached Table 42 action blocks), global **`Default | All LAD | All FBD | All ST`** toolbar switcher, per-network **`LAD | FBD | ST`** view switchers with single-action **`Copy PNG`** (`2×` HiDPI) + **`export.zip`** full SVG bundles, SCL Blocks, GRAPH SFC, Cross-Reference, Lint, **Hardware & TOs** (Section 3g / IEC 62714 AutomationML hierarchy + MLFB badges + `hardware.csv` export), **Sysmac Migration** (`#2563EB` active switcher & `Download`), and **PLCopen XML** (`TC6 XML (tc6_0201)` badge & `Download`) tabs, plus a `127.0.0.1` drag-and-drop web shell with 2-file Semantic Diff and CLI `--version` / `-V` parity.
 - **Hardware, Technology Objects & HMI Inventory:** Extracts MLFB order numbers, TO types/instances (`PositioningAxis`, `PID_Compact`, etc.), watch-table tag addresses, and structured WinCC HMI data — custom/non-English `ScreenView!` screen names (including variant-B `after[32:]`), popup screen counts, typed widget classes (`Button`, `TextField`, `IOField`, etc.) with pixel-exact `left`/`top`/`width`/`height` geometry (`PEData.plf` + `RtData.plf`), deterministic per-screen `screen_layouts` (compiled `RtData.plf` `SCREEN`/`VIEW_*` relational tables with exact panel dimensions + `PEData.plf` `05 10 cb 00` parent-screen handles), 1-to-1 `TextFieldText` / `FormattedText01` widget captions joined to `PEData.plf` widget OIDs, multi-page `RtData.plf` `\x05Start` text streams, `RtData.plf` `GeneratorHmiTag` tags, HMI ↔ PLC tag cross-referencing (`plc_tag_links`), and an **interactive multi-screen ISA-101 SVG HMI screen wireframe preview** (`render_hmi_screen_wireframes()`) with captions on widgets and `<title>` tooltips inside the HTML dossier. Markdown and HTML dossier outputs include the corresponding widget `Caption` text.
 
 ---
 
 ## Quickstart & Installation
 
-Requires **Python 3.10+** (standard library only — zero external runtime dependencies). Works on Windows, Linux, and macOS.
+Requires **Python 3.11+** (standard library only — zero external runtime dependencies). Works on Windows, Linux, and macOS.
 
 ```bash
 # Editable install (exposes `open-zap` CLI)
@@ -76,6 +76,9 @@ python -m open_zap --help
 ### Common CLI Commands
 
 ```bash
+# Print version and exit
+python3 -m open_zap --version
+
 # Full offline extraction with PLCopen XML, SVG, HTML dossier, XRef, Lint, and Sysmac pack
 open-zap project.zap18 --out ./offline_exports --plcopen --svg --html --xref --lint --sysmac
 
@@ -167,7 +170,7 @@ Siemens, SIMATIC, STEP 7, TIA Portal, and SINAMICS are trademarks of Siemens AG.
 
 ## Documentation & Contributing
 
-- **Current release:** `v0.6.13` (`102` passing stdlib-only `pytest` unit tests).
+- **Current release:** `v0.9.1` (strict SemVer 2.0.0, pure Python 3.11+ stdlib).
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — pipeline architecture, `PEData.plf` / `<FlgNet>` recovery, GRAPH SFC + `TrCoil` linking, SVG layout, and Pyodide WASM deployment.
 - [CONTRIBUTING.md](CONTRIBUTING.md) — local setup, verification checks, Python 3.11 compatibility, and clean-room rules.
 - [SECURITY.md](SECURITY.md) — offline threat model and private vulnerability reporting.

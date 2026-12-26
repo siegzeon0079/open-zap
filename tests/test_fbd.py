@@ -6,7 +6,11 @@ import xml.etree.ElementTree as ET
 
 from open_zap.html_dossier import render_html_dossier
 from open_zap.plcopen import export_plcopen_xml
-from open_zap.svg_renderer import is_fbd_network, render_fbd_network_svg, render_network_svg
+from open_zap.svg_renderer import (
+    is_fbd_network,
+    render_fbd_network_svg,
+    render_network_svg,
+)
 from open_zap.sysmac_migration import generate_sysmac_migration
 
 
