@@ -55,3 +55,4 @@
 - [x] **Z6.25** — Crop inline SVG `height` attr alongside `viewBox` (`data-orig-viewbox`/`data-orig-height` restore in `copySvgAsPng`), align single-network LAD power rails (`left_rail_x = 24.0`, `right_rail_x = svg_w - 24.0`), and set `_RUNG_PAD_TOP = 18`, `_RUNG_PAD_BOT = 14` (`v0.6.24`).
 - [x] **Z6.26** — Standardize `Copy PNG` (`12px`/`600`/`line-height: 1.2`/`5px 10px`) and `graph.py` SFC font scale (`11.5px` `600`/`700`, `10.5px` `500`) (`v0.6.25`).
 - [x] **Z6.27** — IEC 61131-3 strictness: uppercase `EN`/`ENO`, sharp `rx="0"` FB/FN/FBD boxes and SFC steps, downward links without arrowheads, solid upward loop-back arrows, and attached Table 42 `[ Qualifier | Action ]` SFC blocks (`v0.6.26`).
+- [x] **Milestone `v0.7.0`** — Aligned with `open-awl` and `open-smc2` at `v0.7.0` (ISA-101.01 + IEC 61131-3 parity milestone; strict SemVer 2.0.0 adopted).
