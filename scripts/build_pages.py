@@ -468,13 +468,16 @@ def _index_html() -> str:
     display: flex;
     flex-direction: column;
     height: 100vh;
+    overflow: hidden;
   }
   header {
     background: var(--bg-surface);
     border-bottom: 1px solid var(--border);
-    padding: 10px 16px;
+    padding: 0 14px;
+    height: 49px;
+    flex-shrink: 0;
     display: flex;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     gap: 10px;
     align-items: center;
     justify-content: space-between;
@@ -508,27 +511,38 @@ def _index_html() -> str:
   .btn.active { border-color: var(--accent-active); background: var(--accent-active-bg); }
   .btn:disabled { opacity: 0.45; cursor: not-allowed; }
   .subbar {
-    padding: 8px 16px;
+    padding: 6px 14px;
+    min-height: 44px;
+    flex-shrink: 0;
     background: var(--bg-surface);
     border-bottom: 1px solid var(--border);
     display: flex;
-    flex-wrap: wrap;
-    gap: 10px;
+    flex-wrap: nowrap;
+    gap: 8px;
     align-items: center;
     justify-content: space-between;
+    overflow-x: auto;
   }
-  .demo-group { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 12px; color: var(--ink-secondary); }
+  .subbar-status {
+    display: none;
+  }
+  .demo-group { display: flex; flex-wrap: nowrap; gap: 5px; align-items: center; font-size: 12px; color: var(--ink-secondary); flex-shrink: 0; }
   .drop-zone {
-    flex: 1;
-    min-width: 260px;
-    padding: 8px 12px;
-    border: 2px dashed var(--border);
+    flex: 1 1 200px;
+    min-width: 180px;
+    max-width: 360px;
+    padding: 4px 10px;
+    border: 1px dashed var(--border);
     border-radius: 4px;
-    font-size: 12.5px;
+    font-size: 12px;
     color: var(--ink-secondary);
     text-align: center;
     background: var(--bg-elevated);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
+  .drop-zone input[type="file"] { max-width: 170px; font-size: 11px; }
   .drop-zone.dragover { border-color: var(--accent-active); color: var(--ink-primary); }
   .status-line { font-size: 12px; color: var(--ink-secondary); font-weight: 600; }
   .error-banner {
@@ -562,13 +576,17 @@ def _index_html() -> str:
   }
   iframe#dossier-frame {
     flex: 1;
+    min-height: 0;
     width: 100%;
     border: none;
     background: var(--bg-canvas);
   }
   footer {
-    padding: 8px 16px;
-    font-size: 11px;
+    flex-shrink: 0;
+    padding: 6px 14px;
+    font-size: 10.5px;
+    line-height: 1.3;
+    white-space: nowrap;
     color: var(--ink-secondary);
     background: var(--bg-surface);
     border-top: 1px solid var(--border);
@@ -611,7 +629,7 @@ def _index_html() -> str:
   </div>
 </div>
 
-<div class="subbar" style="padding-top:4px;padding-bottom:4px;">
+<div class="subbar subbar-status">
   <span class="status-line" id="status">Showing instant demo: Servo Station (LAD)</span>
 </div>
 

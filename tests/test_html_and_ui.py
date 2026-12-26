@@ -631,3 +631,69 @@ def test_wide_monitor_lad_svg_classes_and_css() -> None:
     assert ".svg-slot svg.fbd-svg { display: block; max-width: 100%; height: auto; }" in doc
 
 
+def test_block_explorer_master_detail_and_locked_pages_shell(tmp_path: Path) -> None:
+    """Ladder and SCL tabs use the 2-column Block Explorer layout and Pages shell is locked to 100vh."""
+    import subprocess
+    import sys
+
+    proj = {
+        "project_name": "BlockExplorerDemo",
+        "metadata": {"tia_version": "V18"},
+        "networks": [
+            {
+                "index": 1,
+                "nid": "10",
+                "language": "LAD",
+                "elements": [
+                    {"uid": "1", "kind": "Part", "name": "Contact", "pins": {"operand": "StartBtn"}},
+                    {"uid": "2", "kind": "Part", "name": "Coil", "pins": {"operand": "MotorRun"}},
+                ],
+                "wires": [
+                    {"powerrail": True, "powerrail_links": [{"to_uid": "1", "to_pin": "in"}], "pcon_links": []},
+                    {"powerrail": False, "powerrail_links": [], "pcon_links": [{"from_uid": "1", "from_pin": "out", "to_uid": "2", "to_pin": "in"}]},
+                ],
+            },
+            {
+                "index": 2,
+                "nid": "20",
+                "language": "LAD",
+                "elements": [
+                    {"uid": "3", "kind": "Part", "name": "Contact", "pins": {"operand": "StopBtn"}},
+                    {"uid": "4", "kind": "Part", "name": "Coil", "pins": {"operand": "AlarmOut"}},
+                ],
+                "wires": [
+                    {"powerrail": True, "powerrail_links": [{"to_uid": "3", "to_pin": "in"}], "pcon_links": []},
+                    {"powerrail": False, "powerrail_links": [], "pcon_links": [{"from_uid": "3", "from_pin": "out", "to_uid": "4", "to_pin": "in"}]},
+                ],
+            },
+        ],
+        "scl_blocks": [
+            {"name": "MainSeq", "source": "DEMO", "line_count": 1, "code": "Run := TRUE;"},
+            {"name": "AuxSeq", "source": "DEMO", "line_count": 1, "code": "Aux := FALSE;"},
+        ],
+        "graph_blocks": [],
+        "hmi_inventory": {"has_hmi_runtime_file": False, "screens": [], "widgets": []},
+    }
+    doc = render_html_dossier(proj, lang="en")
+    assert "grid-template-columns: 260px minmax(0, 1fr);" in doc
+    assert 'class="explorer-layout" data-explorer="ladder"' in doc
+    assert 'class="explorer-layout" data-explorer="scl"' in doc
+    assert 'data-explorer-group="ladder" data-target-card="nw-1"' in doc
+    assert 'data-explorer-group="ladder" data-target-card="nw-2"' in doc
+    assert 'data-explorer-group="scl" data-target-card="scl-block-1"' in doc
+    assert 'data-explorer-group="scl" data-target-card="scl-block-2"' in doc
+    assert 'class="tabs-right"' in doc
+    assert "function selectExplorerItem(" in doc
+    assert "btn-primary dl-active-btn" in doc
+    assert ".in-iframe footer { display: none; }" in doc
+
+    script = Path(__file__).resolve().parent.parent / "scripts" / "build_pages.py"
+    subprocess.run([sys.executable, str(script), "--out", str(tmp_path)], capture_output=True, text=True, check=True)
+    index_txt = (tmp_path / "index.html").read_text(encoding="utf-8")
+    assert "height: 100vh;" in index_txt
+    assert "overflow: hidden;" in index_txt
+    assert "min-height: 0;" in index_txt
+    assert "flex-wrap: nowrap;" in index_txt
+    assert "white-space: nowrap;" in index_txt
+
+

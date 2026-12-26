@@ -205,7 +205,7 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
             f'<button type="button" class="view-toggle-btn" data-card="{cid}" data-view="st" data-i18n-title="view_st_title" title="Structured Text (ST)">ST</button>'
             f'</div>'
             f'<button type="button" class="btn copy-active-btn" data-card="{cid}" data-i18n="copy">Copy</button>'
-            f'<button type="button" class="btn dl-active-btn" data-card="{cid}" data-dl-stem="{stem}" data-i18n="download">Download</button>'
+            f'<button type="button" class="btn btn-primary dl-active-btn" data-card="{cid}" data-dl-stem="{stem}" data-i18n="download">Download</button>'
             f'</div>'
         )
         body_html = (
@@ -272,9 +272,10 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
         else ""
     )
 
-    # Build Ladder tab network cards (pure LAD only; GRAPH TrCoil rungs excluded)
+    # Build Ladder tab network cards & Block Explorer sidebar items (pure LAD only; GRAPH TrCoil rungs excluded)
+    ladder_explorer_items: list[str] = []
     ladder_cards: list[str] = []
-    for nw in lad_networks:
+    for nw_pos, nw in enumerate(lad_networks):
         idx = nw.get("index")
         nid = nw.get("nid") or ""
         nw_label = f"NW{idx:02d}" if isinstance(idx, int) else f"NW{idx or '?'}"
@@ -295,16 +296,26 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
             chips_html += f'<span class="muted">+{len(syms) - 16} more</span>'
 
         nw_id = f"nw-{idx}"
+        sel_cls = " active" if nw_pos == 0 else ""
+        card_sel_cls = " selected" if nw_pos == 0 else ""
+        lang_tag = str(nw.get("language") or "LAD")
         actions_html, body_html = _build_nw_views_html(nw_id, nw, "lad", nw_label.lower())
+
+        ladder_explorer_items.append(
+            f'<button type="button" class="explorer-item{sel_cls}" data-explorer-group="ladder" data-target-card="{_esc(nw_id)}" data-symbols="{syms_json}" data-search="{_esc(nw_label.lower())} nid:{_esc(str(nid).lower())} {syms_lower}">'
+            f'<span class="explorer-name mono">{_esc(nw_label)}</span>'
+            f'<span class="badge badge-neutral">{_esc(lang_tag)}</span>'
+            f'</button>'
+        )
 
         ladder_cards.append(
             f"""
-            <article class="card nw-card" id="{_esc(nw_id)}" data-active-view="lad" data-default-view="lad" data-nw-index="{_esc(idx)}" data-nid="{_esc(nid)}" data-symbols="{syms_json}" data-search="{_esc(nw_label.lower())} nid:{_esc(str(nid).lower())} {syms_lower}">
+            <article class="card nw-card{card_sel_cls}" id="{_esc(nw_id)}" data-active-view="lad" data-default-view="lad" data-nw-index="{_esc(idx)}" data-nid="{_esc(nid)}" data-symbols="{syms_json}" data-search="{_esc(nw_label.lower())} nid:{_esc(str(nid).lower())} {syms_lower}">
               <div class="nw-head">
                 <div class="nw-title-row">
                   <span class="nw-id">{_esc(nw_label)}</span>
                   <span class="nw-nid">NID: {_esc(nid or "-")}</span>
-                  <span class="nw-lang">{_esc(nw.get("language") or "LAD")}</span>
+                  <span class="nw-lang">{_esc(lang_tag)}</span>
                   {badge_html}
                 </div>
                 {actions_html}
@@ -315,7 +326,17 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
         )
 
     if not ladder_cards:
-        ladder_cards.append('<div class="card empty" data-i18n="empty_lad">No LAD networks extracted.</div>')
+        ladder_section_html = '<div class="card empty" data-i18n="empty_lad">No LAD networks extracted.</div>'
+    else:
+        ladder_section_html = (
+            '<div class="explorer-layout" data-explorer="ladder">'
+            '<aside class="explorer-sidebar">'
+            '<div class="explorer-hdr" data-i18n="block_explorer">Block Explorer</div>'
+            f'<div class="explorer-list">{"".join(ladder_explorer_items)}</div>'
+            '</aside>'
+            f'<div class="explorer-detail">{"".join(ladder_cards)}</div>'
+            '</div>'
+        )
 
     # Build XRef tab rows
     xref_rows: list[str] = []
@@ -651,28 +672,50 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
 
     known_symbols_json = json.dumps(list(symbols_map.keys()))
 
-    # Build SCL Blocks tab panels
+    # Build SCL Blocks tab panels & Block Explorer sidebar items
+    scl_explorer_items: list[str] = []
     scl_panels: list[str] = []
     for i, blk in enumerate(scl_blocks, start=1):
         bname = str(blk.get("name") or blk.get("inferred_name") or f"SCL_Block_{i:02d}")
         scl_slug = re.sub(r"[^A-Za-z0-9_-]+", "_", bname.strip()).strip("_") or f"SCL_Block_{i:02d}"
         code = str(blk.get("code") or "")
         code_id = f"scl-block-{i}-code"
+        card_id = f"scl-block-{i}"
+        sel_cls = " active" if i == 1 else ""
+        card_sel_cls = " selected" if i == 1 else ""
+        src_val = str(blk.get("source") or "?")
+        search_val = _esc(f"{bname} {src_val}".lower())
+        scl_explorer_items.append(
+            f'<button type="button" class="explorer-item{sel_cls}" data-explorer-group="scl" data-target-card="{card_id}" data-search="{search_val}">'
+            f'<span class="explorer-name mono">{_esc(bname)}</span>'
+            f'<span class="badge badge-neutral">SCL</span>'
+            f'</button>'
+        )
         scl_panels.append(
             f"""
-            <article class="card" id="scl-block-{i}">
+            <article class="card scl-card{card_sel_cls}" id="{card_id}" data-search="{search_val}">
               <div class="code-toolbar">
-                <span class="mono small"><strong>{_esc(bname)}</strong> &middot; {_esc(blk.get("source") or "?")} &middot; {blk.get("line_count", 0)} lines</span>
+                <span class="mono small"><strong>{_esc(bname)}</strong> &middot; {_esc(src_val)} &middot; {blk.get("line_count", 0)} lines</span>
                 <div style="display:flex;gap:6px">
                   <button type="button" class="btn copy-btn" data-copy-target="{code_id}" data-i18n="copy">Copy</button>
-                  <button type="button" class="btn dl-btn" data-dl-target="{code_id}" data-dl-name="{_esc(scl_slug)}.scl" data-dl-mime="text/plain;charset=utf-8" data-i18n="download">Download</button>
+                  <button type="button" class="btn btn-primary dl-btn" data-dl-target="{code_id}" data-dl-name="{_esc(scl_slug)}.scl" data-dl-mime="text/plain;charset=utf-8" data-i18n="download">Download</button>
                 </div>
               </div>
               <pre class="code-box" id="{code_id}">{_esc(code)}</pre>
             </article>"""
         )
     if not scl_panels:
-        scl_panels.append('<div class="card empty" data-i18n="empty_scl">No SCL blocks extracted.</div>')
+        scl_section_html = '<div class="card empty" data-i18n="empty_scl">No SCL blocks extracted.</div>'
+    else:
+        scl_section_html = (
+            '<div class="explorer-layout" data-explorer="scl">'
+            '<aside class="explorer-sidebar">'
+            '<div class="explorer-hdr" data-i18n="block_explorer">Block Explorer</div>'
+            f'<div class="explorer-list">{"".join(scl_explorer_items)}</div>'
+            '</aside>'
+            f'<div class="explorer-detail">{"".join(scl_panels)}</div>'
+            '</div>'
+        )
 
     return f"""<!DOCTYPE html>
 <html lang="{initial_lang}" data-theme="{initial_theme}">
@@ -776,29 +819,125 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
     cursor: pointer;
   }}
   .btn:hover {{ border-color: var(--accent-active); }}
+  .btn-primary {{
+    background: var(--accent-active);
+    border-color: var(--accent-active);
+    color: #FFFFFF;
+  }}
+  .btn-primary:hover {{ filter: brightness(0.95); }}
   nav.tabs {{
     display: flex;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
+    overflow-x: auto;
     gap: 2px;
-    padding: 0 18px;
+    padding: 0 14px;
     background: var(--bg-surface);
     border-bottom: 1px solid var(--border);
+    align-items: center;
+  }}
+  .tabs-right {{
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    flex-shrink: 0;
+    padding: 4px 0;
   }}
   .tab-btn {{
-    padding: 10px 14px;
-    font-size: 13px;
+    padding: 9px 12px;
+    font-size: 12.5px;
     font-weight: 600;
     color: var(--ink-secondary);
     background: transparent;
     border: none;
-    border-bottom: 3px solid transparent;
+    border-bottom: 2px solid transparent;
     cursor: pointer;
+    white-space: nowrap;
   }}
+  .tab-btn:focus {{ outline: none; }}
+  .tab-btn:focus-visible {{ outline: 2px solid var(--accent-active); outline-offset: -2px; border-radius: 3px; }}
   .tab-btn.active {{
-    color: var(--ink-primary);
+    color: var(--accent-active);
     border-bottom-color: var(--accent-active);
   }}
-  main {{ padding: 16px 18px 40px; max-width: 1440px; margin: 0 auto; }}
+  main {{ padding: 12px; max-width: none; width: 100%; margin: 0; }}
+  .explorer-layout {{
+    display: grid;
+    grid-template-columns: 260px minmax(0, 1fr);
+    gap: 12px;
+    background: var(--bg-canvas);
+    align-items: start;
+  }}
+  .explorer-sidebar {{
+    display: flex;
+    flex-direction: column;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    overflow: hidden;
+    position: sticky;
+    top: 12px;
+    max-height: calc(100vh - 130px);
+  }}
+  .explorer-hdr {{
+    padding: 8px 12px;
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--ink-secondary);
+    background: var(--bg-surface);
+    border-bottom: 1px solid var(--border);
+  }}
+  .explorer-list {{
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+    flex: 1;
+  }}
+  .explorer-item {{
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+    text-align: left;
+    border: 0;
+    border-left: 3px solid transparent;
+    border-bottom: 1px solid var(--border);
+    background: transparent;
+    color: var(--ink-primary);
+    padding: 7px 10px;
+    cursor: pointer;
+    font-size: 12.5px;
+  }}
+  .explorer-item:last-child {{ border-bottom: 0; }}
+  .explorer-item:hover {{ background: var(--bg-surface); }}
+  .explorer-item.active {{
+    background: var(--accent-active-bg);
+    border-left-color: var(--accent-active);
+    color: var(--accent-active);
+    font-weight: 600;
+  }}
+  .explorer-name {{ overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }}
+  .explorer-detail {{
+    min-width: 0;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    overflow: hidden;
+  }}
+  .explorer-detail > .nw-card,
+  .explorer-detail > .scl-card {{
+    display: none;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+    background: var(--bg-elevated);
+  }}
+  .explorer-detail > .nw-card.selected,
+  .explorer-detail > .scl-card.selected {{
+    display: block;
+  }}
   .tab-panel {{ display: none; }}
   .tab-panel.active {{ display: block; }}
   .highlight-banner {{
@@ -972,7 +1111,6 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
     <span class="kpi sev-info" data-i18n="kpi_info" data-prefix="◆" data-count="{info_count}">◆ {info_count} Info</span>
   </div>
   <div class="controls">
-    {bulk_view_toggle_html}
     <input type="search" id="global-search" class="search" placeholder="Filter networks, tags, rules..." data-i18n-placeholder="search_placeholder">
     <button type="button" id="lang-toggle" class="btn">EN / ES</button>
     <button type="button" id="theme-toggle" class="btn" data-i18n="toggle_theme">Toggle Theme</button>
@@ -989,6 +1127,7 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
   <button type="button" class="tab-btn" data-tab="tab-hw" data-i18n="tab_hw">Hardware &amp; TOs</button>
   <button type="button" class="tab-btn" data-tab="tab-sysmac" data-i18n="tab_sysmac">Sysmac Migration</button>
   <button type="button" class="tab-btn" data-tab="tab-plcopen" data-i18n="tab_plcopen">PLCopen XML</button>
+  <div class="tabs-right">{bulk_view_toggle_html}</div>
 </nav>
 
 <main>
@@ -998,11 +1137,11 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
   </div>
 
   <section id="tab-ladder" class="tab-panel{lad_active}">
-    {"".join(ladder_cards)}
+    {ladder_section_html}
   </section>
 
   <section id="tab-scl" class="tab-panel">
-    {"".join(scl_panels)}
+    {scl_section_html}
   </section>
 
   {graph_tab_section}
@@ -1193,6 +1332,7 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
       bulk_view_lad_title: 'Show all networks as LAD',
       bulk_view_fbd_title: 'Show all networks as FBD',
       bulk_view_st_title: 'Show all networks as ST',
+      block_explorer: 'Block Explorer',
       highlighting_prefix: 'Highlighting tag "',
       highlighting_mid: '" (',
       highlighting_suffix: ' network(s))',
@@ -1297,6 +1437,7 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
       bulk_view_lad_title: 'Mostrar todas las redes como LAD',
       bulk_view_fbd_title: 'Mostrar todas las redes como FBD',
       bulk_view_st_title: 'Mostrar todas las redes como ST',
+      block_explorer: 'Explorador de Bloques',
       highlighting_prefix: 'Resaltando etiqueta "',
       highlighting_mid: '" (',
       highlighting_suffix: ' red(es))',
@@ -1372,10 +1513,35 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
 
   applyLang(currentLang, false);
 
+  function selectExplorerItem(group, targetId) {{
+    document.querySelectorAll('.explorer-item[data-explorer-group="' + group + '"]').forEach(item => {{
+      item.classList.toggle('active', item.dataset.targetCard === targetId);
+    }});
+    const container = document.querySelector('.explorer-layout[data-explorer="' + group + '"] .explorer-detail');
+    if (container) {{
+      container.querySelectorAll('.nw-card, .scl-card').forEach(card => {{
+        card.classList.toggle('selected', card.id === targetId);
+      }});
+    }}
+  }}
+
+  document.querySelectorAll('.explorer-item').forEach(item => {{
+    item.addEventListener('click', () => {{
+      selectExplorerItem(item.dataset.explorerGroup, item.dataset.targetCard);
+    }});
+  }});
+
   function switchTab(tabId) {{
     document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tabId));
     document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('active', p.id === tabId));
+    const bulkWrap = document.querySelector('.tabs-right');
+    if (bulkWrap) {{
+      bulkWrap.style.display = (tabId === 'tab-ladder' || tabId === 'tab-fbd') ? 'inline-flex' : 'none';
+    }}
   }}
+
+  const initialActiveTab = document.querySelector('.tab-btn.active');
+  if (initialActiveTab) switchTab(initialActiveTab.dataset.tab);
 
   document.querySelectorAll('.tab-btn').forEach(btn => {{
     btn.addEventListener('click', () => switchTab(btn.dataset.tab));
@@ -1413,6 +1579,30 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
         card.classList.remove('highlighted');
       }}
       card.classList.toggle('hidden', !show);
+    }});
+
+    ['ladder', 'scl'].forEach(group => {{
+      const items = Array.from(document.querySelectorAll('.explorer-item[data-explorer-group="' + group + '"]'));
+      if (!items.length) return;
+      let firstVisible = null;
+      let activeVisible = false;
+      items.forEach(item => {{
+        const hay = item.dataset.search || '';
+        let show = !q || hay.includes(q);
+        if (group === 'ladder' && activeSymbol) {{
+          let syms = [];
+          try {{ syms = JSON.parse(item.dataset.symbols || '[]'); }} catch (e) {{}}
+          show = show && syms.includes(activeSymbol);
+        }}
+        item.classList.toggle('hidden', !show);
+        const card = document.getElementById(item.dataset.targetCard);
+        if (group === 'scl' && card) card.classList.toggle('hidden', !show);
+        if (show && !firstVisible) firstVisible = item.dataset.targetCard;
+        if (show && item.classList.contains('active')) activeVisible = true;
+      }});
+      if (!activeVisible && firstVisible) {{
+        selectExplorerItem(group, firstVisible);
+      }}
     }});
 
     document.querySelectorAll('.sym-chip').forEach(chip => {{
@@ -1463,7 +1653,9 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
     el.addEventListener('click', () => {{
       clearHighlight();
       switchTab('tab-ladder');
-      const card = document.getElementById('nw-' + el.dataset.nw);
+      const cardId = 'nw-' + el.dataset.nw;
+      selectExplorerItem('ladder', cardId);
+      const card = document.getElementById(cardId);
       if (card) card.scrollIntoView({{ behavior: 'smooth', block: 'start' }});
     }});
   }});
@@ -1472,7 +1664,9 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
     el.addEventListener('click', () => {{
       clearHighlight();
       switchTab('tab-scl');
-      const card = document.getElementById('scl-block-' + el.dataset.sclBlock);
+      const cardId = 'scl-block-' + el.dataset.sclBlock;
+      selectExplorerItem('scl', cardId);
+      const card = document.getElementById(cardId);
       if (card) card.scrollIntoView({{ behavior: 'smooth', block: 'start' }});
     }});
   }});

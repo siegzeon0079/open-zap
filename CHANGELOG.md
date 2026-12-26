@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.11] - 2026-12-25
+
+### Changed
+- **Modern Block Explorer Master-Detail Layout (`Z6.16`):** Upgraded `Ladder` and `SCL Blocks` tabs in `src/open_zap/html_dossier.py` to the canonical 2-column Block Explorer workspace (`260px` sidebar + detail pane, `--bg-canvas` `12px` gutter, soft ISA-101 `--accent-active-bg` active row tint, compact single-item detail header with primary `#2563EB` `Download` button, right-aligned `Default | All LAD | All FBD | All ST` switcher scoped to logic tabs, and uncapped `main` width).
+- **Locked `100vh` Pages Shell (`Z6.16`):** Locked `scripts/build_pages.py` outer shell to `height: 100vh; overflow: hidden;` with `flex-shrink: 0` `<header>`, single-row `flex-wrap: nowrap` utility bar, slim single-line `<footer>`, and internal `#dossier-frame` scroll (`min-height: 0`).
+
 ## [0.6.10] - 2026-12-25
 
 ### Added
