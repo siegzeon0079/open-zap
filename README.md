@@ -11,7 +11,7 @@
 
 Zero-dependency, offline Siemens TIA Portal & SimaticML project inspector, LAD/SCL/FBD/GRAPH SFC extractor, PLCopen TC6 XML 2.01 exporter, IEC SVG ladder renderer, static PLC linter (`OZ001`–`OZ008` + SARIF 2.1.0), tag cross-reference engine, semantic diff tool, Omron Sysmac Studio migration generator, and ISA-101 interactive HTML dossier.
 
-> **Live Browser Demo (Zero Uploads):** Try **`open-zap`** instantly at **[https://siegzeon0079.github.io/open-zap/](https://siegzeon0079.github.io/open-zap/)** — includes pre-built LAD, SCL & GRAPH SFC demos plus a 100% client-side WebAssembly (Pyodide) inspector. Your `.zap*`, `.zip`, and `.xml` files **never leave your device**.
+> **Live Browser Demo (Zero Uploads):** Try **`open-zap`** instantly at **[https://siegzeon0079.github.io/open-zap/](https://siegzeon0079.github.io/open-zap/)** via the unified `v0.10.0` outer GitHub Pages shell (`Demos` dropdown, centered drop zone, reset-on-change `Export` dropdown) with **5 built-in clean-room synthetic instant demos** (**`Servo (LAD)`**, **`Conveyor (SCL/LAD)`**, **`GRAPH (SFC)`**, **`Packaging Cell (HMI + HW)`**, and **`Process PID (SCL + FB)`**) plus a 100% client-side WebAssembly (Pyodide) inspector. Your `.zap*`, `.zip`, and `.xml` files **never leave your device**.
 
 ---
 
@@ -150,27 +150,31 @@ For full SimaticML XML exports directly from an installed copy of TIA Portal V18
 
 ---
 
-## Disclaimers & Legal Notice
+## Disclaimers & Notices
 
 ### Trademark & Non-Affiliation Disclaimer
 
-`open-zap` is an independent, clean-room open-source project and is **not affiliated with, endorsed by, or sponsored by Siemens AG or OMRON Corporation**.
+`open-zap` is an independent, clean-room open-source project and is **not affiliated with, endorsed by, or sponsored by Siemens AG, OMRON Corporation, or PLCopen**.
 
 Siemens, SIMATIC, STEP 7, TIA Portal, and SINAMICS are trademarks of Siemens AG. OMRON and Sysmac Studio are trademarks of OMRON Corporation. PLCopen is a trademark of PLCopen.
 
 ### Engineering & Industrial Safety Disclaimer
 
-`open-zap` is a read-only offline inspection, documentation, linting, and migration-assistance tool provided **"as is"** under the [MIT License](LICENSE). Any exported PLCopen XML, Omron Sysmac Studio ST/CSV/ladder migration guides, or lint/cross-reference outputs **must be thoroughly reviewed, compiled, simulated, and safety-validated by a qualified controls engineer** before downloading to or commissioning on live industrial machinery.
+`open-zap` is a read-only offline inspection, documentation, linting, and migration-assistance tool provided **"as is"** under the [MIT License](LICENSE). It is **not safety-rated**; any exported PLCopen XML, Omron Sysmac Studio ST/CSV/ladder migration guides, hardware parameters, or lint/cross-reference outputs **must be thoroughly reviewed, compiled, simulated, and safety-validated in official vendor engineering software** before downloading to or commissioning on live industrial machinery.
 
-### Privacy & Clean-Room Note
+### Clean-Room & Privacy Notice
 
-`open-zap` contains zero telemetry, zero external Python runtime dependencies, and no vendor binaries or DLLs. When using the GitHub Pages web app, all archive parsing runs 100% locally in your browser via WebAssembly (Pyodide). Both the Pages shell and standalone HTML dossiers include a bilingual EN/ES Siemens/OMRON/PLCopen disclaimer footer (automatically deduplicated inside the Pages iframe).
+`open-zap` is MIT clean-room software with zero telemetry, zero external Python runtime dependencies, and no vendor binaries, DLLs, or proprietary archives committed. When using the GitHub Pages web app, all archive parsing runs 100% client-side in your browser via WebAssembly (Pyodide). Both the Pages shell and standalone HTML dossiers include a bilingual EN/ES Siemens/OMRON/PLCopen disclaimer footer (automatically deduplicated inside the Pages iframe).
+
+### AI-Assisted Development
+
+`open-zap` was designed, implemented, tested, and documented with the assistance of AI-assisted software engineering tools under human direction, review, and verification.
 
 ---
 
 ## Documentation & Contributing
 
-- **Current release:** `v0.9.1` (strict SemVer 2.0.0, pure Python 3.11+ stdlib).
+- **Current release:** `v0.11.0` (strict SemVer 2.0.0, pure Python 3.11+ stdlib).
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — pipeline architecture, `PEData.plf` / `<FlgNet>` recovery, GRAPH SFC + `TrCoil` linking, SVG layout, and Pyodide WASM deployment.
 - [CONTRIBUTING.md](CONTRIBUTING.md) — local setup, verification checks, Python 3.11 compatibility, and clean-room rules.
 - [SECURITY.md](SECURITY.md) — offline threat model and private vulnerability reporting.
