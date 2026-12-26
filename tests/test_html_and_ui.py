@@ -808,6 +808,8 @@ def test_compact_sidebar_and_canonical_design_guidelines_parity(tmp_path: Path) 
     assert '[data-theme="dark"] .explorer-item.active' in doc
     assert "color: #E2E6EC;" in doc
     assert "padding: 8px 18px;" in doc
+    assert "letter-spacing: 0.05em;" in doc
+    assert "font-size: 13px;" in doc
     lad_dark = render_network_svg(nw, theme="dark", force_mode="lad")
     assert ".bg { fill: #2D3540; }" in lad_dark
     assert ".hdr-bg { fill: #252B33; }" in lad_dark

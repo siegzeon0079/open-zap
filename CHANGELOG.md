@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.17] - 2026-12-26
+
+### Changed
+- **Block Explorer Typography Parity (`Z6.19c`):** Updated `.explorer-hdr` `letter-spacing` from `0.04em` to `0.05em` and `.explorer-item` `font-size` from `12.5px` to `13px` in `src/open_zap/html_dossier.py` to match `open-awl` `v0.6.17` and `open-smc2` `v0.5.7`.
+
 ## [0.6.16] - 2026-12-26
 
 ### Fixed

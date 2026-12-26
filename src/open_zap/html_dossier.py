@@ -946,7 +946,7 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
     font-size: 11px;
     font-weight: 700;
     text-transform: uppercase;
-    letter-spacing: 0.04em;
+    letter-spacing: 0.05em;
     color: var(--ink-secondary);
     background: var(--bg-surface);
     border-bottom: 1px solid var(--border);
@@ -971,7 +971,7 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
     color: var(--ink-primary);
     padding: 7px 10px;
     cursor: pointer;
-    font-size: 12.5px;
+    font-size: 13px;
   }}
   .explorer-item:last-child {{ border-bottom: 0; }}
   .explorer-item:hover {{ background: var(--bg-surface); }}
