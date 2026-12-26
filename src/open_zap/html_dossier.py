@@ -804,6 +804,7 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
 <title>{_esc(proj_name)} — open-zap ISA-101 Dossier</title>
 <style>
   :root, [data-theme="light"] {{
+    --font-mono: ui-monospace, "Cascadia Code", "JetBrains Mono", Consolas, monospace;
     --bg-canvas: #ECEEF2;
     --bg-surface: #F7F8FA;
     --bg-elevated: #FFFFFF;
@@ -1127,13 +1128,28 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
   }}
   .highlight-banner.visible {{ display: flex; }}
   .card {{
-    background: var(--bg-surface);
+    background: var(--bg-elevated);
     border: 1px solid var(--border);
     border-radius: 4px;
     margin-bottom: 14px;
     overflow: hidden;
   }}
   .card.pad {{ padding: 14px 16px; }}
+  #tab-xref > .card, #tab-lint > .card {{ padding: 0; }}
+  #tab-xref > .card > .nw-head,
+  #tab-lint > .card > .nw-head {{
+    padding: 8px 12px;
+    min-height: 0;
+    background: var(--bg-surface);
+    border-bottom: 1px solid var(--border);
+  }}
+  #tab-xref > .card > .nw-head .btn,
+  #tab-lint > .card > .nw-head .btn {{
+    border-radius: 4px;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 4px 10px;
+  }}
   .nw-card.highlighted {{ border: 2px solid var(--accent-active); box-shadow: 0 0 0 2px var(--accent-active-bg); }}
   .nw-head {{
     padding: 8px 14px;
@@ -1212,25 +1228,49 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
   .sev-error {{ border-color: var(--accent-error); background: var(--accent-error-bg); color: var(--accent-error); }}
   .sev-warn {{ border-color: var(--accent-warn); background: var(--accent-warn-bg); color: var(--accent-warn); }}
   .sev-info {{ border-color: var(--accent-info); background: var(--accent-info-bg); color: var(--accent-info); }}
-  table {{ width: 100%; border-collapse: collapse; background: var(--bg-surface); font-size: 13px; }}
-  th, td {{ padding: 8px 10px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }}
-  th {{ background: var(--bg-elevated); color: var(--ink-secondary); font-weight: 700; font-size: 12px; text-transform: uppercase; letter-spacing: 0.03em; }}
-  td.num {{ text-align: right; font-family: Consolas, monospace; }}
-  .mono {{ font-family: Consolas, "DejaVu Sans Mono", monospace; }}
+  table {{ width: 100%; border-collapse: collapse; background: var(--bg-elevated); font-size: 13px; }}
+  th {{
+    padding: 7px 10px;
+    border-bottom: 1px solid var(--border);
+    text-align: left;
+    vertical-align: top;
+    background: var(--bg-surface);
+    color: var(--ink-secondary);
+    font-weight: 700;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }}
+  td {{
+    padding: 7px 10px;
+    border-bottom: 1px solid var(--border);
+    text-align: left;
+    vertical-align: top;
+    font-size: 13px;
+    font-weight: 400;
+  }}
+  tbody tr:hover td {{ background: #F7F8FA; }}
+  [data-theme="dark"] tbody tr:hover td {{ background: #333C48; }}
+  td.num, th.num {{ text-align: right; font-family: var(--font-mono); font-variant-numeric: tabular-nums; }}
+  .mono {{ font-family: var(--font-mono); }}
   .small {{ font-size: 12px; }}
   .muted {{ color: var(--ink-secondary); font-size: 12px; }}
   .empty {{ padding: 18px; color: var(--ink-secondary); text-align: center; }}
-  .sym-link, .nw-jump {{
+  .sym-link, .nw-jump, table a {{
     background: none;
     border: none;
     padding: 0;
-    color: var(--accent-active);
-    font-family: Consolas, monospace;
+    color: #1D4ED8;
+    font-family: var(--font-mono);
     font-size: 12.5px;
     font-weight: 600;
     cursor: pointer;
-    text-decoration: underline;
+    text-decoration: none;
   }}
+  .sym-link:hover, .nw-jump:hover, table a:hover {{ text-decoration: underline; }}
+  [data-theme="dark"] .sym-link,
+  [data-theme="dark"] .nw-jump,
+  [data-theme="dark"] table a {{ color: #93C5FD; }}
   .grid-2 {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; }}
   .subtabs {{ display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 10px; }}
   .subtab-btn {{
@@ -1512,7 +1552,7 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
       </div>
       <table>
         <thead>
-          <tr><th data-i18n="th_symbol">Symbol</th><th data-i18n="th_class">Class</th><th style="text-align:right" data-i18n="th_reads">Reads</th><th style="text-align:right" data-i18n="th_writes">Writes</th><th data-i18n="th_locations">Locations</th></tr>
+          <tr><th data-i18n="th_symbol">Symbol</th><th data-i18n="th_class">Class</th><th class="num" data-i18n="th_reads">Reads</th><th class="num" data-i18n="th_writes">Writes</th><th data-i18n="th_locations">Locations</th></tr>
         </thead>
         <tbody>{"".join(xref_rows)}</tbody>
       </table>

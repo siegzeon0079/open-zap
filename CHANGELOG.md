@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-26
+
+### Changed
+- **ISA-101.01 Data Tables Standardization (Section 3e):** Fixed `<th>` Dark background from `#2D3540` to `var(--bg-surface)` (`#252B33`), standardized `<th>` (`11px` / `700` / UPPERCASE / `0.04em` / `7px 10px`) and `<td>` (`13px` / `7px 10px`, no zebra striping, `#F7F8FA`/`#333C48` row hover), fixed table link colors (`#1D4ED8` Light / `#93C5FD` Dark), `tabular-nums` on numeric columns, and flush `#tab-xref`/`#tab-lint` cards with `8px 12px` toolbar strip.
+- Synced `docs/design_guidelines.md` (added Section 3e) byte-for-byte from `open-smc2`.
+
 ## [0.7.0] - 2026-12-26
 
 ### Changed
