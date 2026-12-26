@@ -724,7 +724,10 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
             f"""
             <article class="card scl-card{card_sel_cls}" id="{card_id}" data-search="{search_val}">
               <div class="code-toolbar">
-                <span class="mono small"><strong>{_esc(bname)}</strong> &middot; {_esc(src_val)} &middot; {blk.get("line_count", 0)} lines</span>
+                <div class="nw-title-row">
+                  <strong class="code-title">{_esc(bname)}</strong>
+                  <span class="badge meta-pill">{_esc(src_val)} &middot; {blk.get("line_count", 0)} lines</span>
+                </div>
                 <div style="display:flex;gap:6px">
                   <button type="button" class="btn copy-btn" data-copy-target="{code_id}" data-i18n="copy">Copy</button>
                   <button type="button" class="btn btn-primary dl-btn" data-dl-target="{code_id}" data-dl-name="{_esc(scl_slug)}.scl" data-dl-mime="text/plain;charset=utf-8" data-i18n="download">Download</button>
@@ -1099,17 +1102,29 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
   .card.pad {{ padding: 14px 16px; }}
   .nw-card.highlighted {{ border: 2px solid var(--accent-active); box-shadow: 0 0 0 2px var(--accent-active-bg); }}
   .nw-head {{
-    padding: 10px 14px;
+    padding: 8px 14px;
+    min-height: 44px;
+    background: var(--bg-surface);
     border-bottom: 1px solid var(--border);
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
     align-items: center;
     justify-content: space-between;
+    margin: 0;
   }}
   .nw-title-row {{ display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }}
-  .nw-id {{ font-weight: 700; font-family: Consolas, monospace; font-size: 13px; }}
-  .nw-nid, .nw-lang {{ font-size: 12px; color: var(--ink-secondary); font-family: Consolas, monospace; }}
+  .nw-id, .code-title {{ font-family: inherit; font-weight: 700; font-size: 14px; color: var(--ink-primary); }}
+  .nw-nid, .nw-lang, .meta-pill {{
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 7px;
+    border-radius: 4px;
+    border: 1px solid var(--border);
+    background: var(--bg-elevated);
+    color: var(--ink-secondary);
+  }}
   .nw-chips {{ display: flex; gap: 4px; flex-wrap: wrap; align-items: center; width: 100%; }}
   .nw-actions {{ display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }}
   .view-toggle {{ display: inline-flex; border: 1px solid var(--border); border-radius: 4px; overflow: hidden; background: var(--bg-elevated); }}
@@ -1123,6 +1138,9 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
     background: var(--bg-elevated);
     color: var(--ink-primary);
     cursor: pointer;
+  }}
+  .nw-head .view-toggle-btn {{
+    padding: 4px 9px;
   }}
   .view-toggle-btn:last-child {{ border-right: none; }}
   .view-toggle-btn.active {{ background: #2563EB; color: #FFFFFF; }}
@@ -1198,11 +1216,15 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
     display: flex;
     justify-content: space-between;
     align-items: center;
-    padding: 6px 10px;
-    background: var(--bg-elevated);
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 8px 14px;
+    min-height: 44px;
+    background: var(--bg-surface);
     border: 1px solid var(--border);
-    border-bottom: none;
-    border-radius: 4px 4px 0 0;
+    border-bottom: 1px solid var(--border);
+    border-radius: 6px 6px 0 0;
+    margin: 0;
   }}
   .code-toolbar .btn, .nw-actions .btn {{
     font-family: inherit;
@@ -1219,7 +1241,10 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
     color: #E2E6EC;
     border-color: #38414D;
   }}
-  .code-toolbar .btn-primary, .nw-actions .btn-primary {{
+  .code-toolbar .btn-primary,
+  .nw-actions .btn-primary,
+  [data-theme="dark"] .code-toolbar .btn-primary,
+  [data-theme="dark"] .nw-actions .btn-primary {{
     background: #2563EB;
     color: #FFFFFF;
     border-color: #2563EB;

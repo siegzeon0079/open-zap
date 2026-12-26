@@ -827,6 +827,8 @@ def test_compact_sidebar_and_canonical_design_guidelines_parity(tmp_path: Path) 
     assert "padding: 5px 10px;" in doc
     assert '<span class="hl-kw">' in doc
     assert '<span class="hl-num">TRUE</span>' in doc
+    assert "min-height: 44px;" in doc
+    assert '[data-theme="dark"] .code-toolbar .btn-primary' in doc
     lad_dark = render_network_svg(nw, theme="dark", force_mode="lad")
     assert ".bg { fill: #2D3540; }" in lad_dark
     assert ".hdr-bg { fill: #252B33; }" in lad_dark

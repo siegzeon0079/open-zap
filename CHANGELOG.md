@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.22] - 2026-12-26
+
+### Changed
+- **Canonical Viewer Pane Header Bar (`Z6.23`):** Aligned `.nw-head` and `.code-toolbar` (`padding: 8px 14px; min-height: 44px; background: var(--bg-surface); border-bottom: 1px solid var(--border);`), UI sans-serif `.nw-id` / `.code-title` (`14px`, `700`), neutral-slate `.nw-nid` / `.nw-lang` / `.meta-pill` (`11px`, `600`, `2px 7px`, `4px` radius), `.nw-head .view-toggle-btn` (`4px 9px`), and added `[data-theme="dark"] .code-toolbar .btn-primary, [data-theme="dark"] .nw-actions .btn-primary` (`#2563EB` / `#FFFFFF`) so Dark mode Download buttons never get overridden to gray in `src/open_zap/html_dossier.py`.
+
 ## [0.6.21] - 2026-12-26
 
 ### Changed
