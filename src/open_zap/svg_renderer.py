@@ -13,10 +13,10 @@ from typing import Any
 
 # Layout constants (px)
 _MARGIN_X = 24
-_HEADER_H = 54
-_RUNG_GAP = 22
-_RUNG_PAD_TOP = 38
-_RUNG_PAD_BOT = 24
+_HEADER_H = 44
+_RUNG_GAP = 14
+_RUNG_PAD_TOP = 32
+_RUNG_PAD_BOT = 16
 _GUTTER_W = 42
 _RAIL_PAD = 22
 _CONTACT_W = 128
@@ -96,9 +96,11 @@ def _theme_css(theme: str) -> str:
         return "\n".join(
             [
                 "  .bg { fill: #f8fafc; }",
-                "  .hdr-bg { fill: #0f172a; }",
-                "  .hdr-title { font-family: 'Segoe UI', Arial, sans-serif; font-size: 15px; font-weight: bold; fill: #f8fafc; }",
-                "  .hdr-meta { font-family: 'Segoe UI', Arial, sans-serif; font-size: 11.5px; fill: #94a3b8; }",
+                "  .hdr-bg { fill: #E8EEF5; }",
+                "  .hdr-line { stroke: #CFD5DE; stroke-width: 1; }",
+                "  .hdr-title { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 13px; font-weight: 700; fill: #1E242B; }",
+                "  .badge-bg { fill: #2563EB; }",
+                "  .badge-txt { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 10px; font-weight: 700; fill: #FFFFFF; }",
                 "  .rung-card { fill: #ffffff; stroke: #e2e8f0; stroke-width: 1; }",
                 "  .rung-hdr { fill: #f1f5f9; stroke: #e2e8f0; stroke-width: 1; }",
                 "  .rung-num-bg { fill: #e2e8f0; }",
@@ -126,9 +128,11 @@ def _theme_css(theme: str) -> str:
         return "\n".join(
             [
                 "  .bg { fill: #0b1120; }",
-                "  .hdr-bg { fill: #1e293b; }",
-                "  .hdr-title { font-family: 'Segoe UI', Arial, sans-serif; font-size: 15px; font-weight: bold; fill: #f8fafc; }",
-                "  .hdr-meta { font-family: 'Segoe UI', Arial, sans-serif; font-size: 11.5px; fill: #94a3b8; }",
+                "  .hdr-bg { fill: #2D3540; }",
+                "  .hdr-line { stroke: #38414D; stroke-width: 1; }",
+                "  .hdr-title { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 13px; font-weight: 700; fill: #E2E6EC; }",
+                "  .badge-bg { fill: #2563EB; }",
+                "  .badge-txt { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 10px; font-weight: 700; fill: #FFFFFF; }",
                 "  .rung-card { fill: #0f172a; stroke: #1e293b; stroke-width: 1; }",
                 "  .rung-hdr { fill: #1e293b; stroke: #334155; stroke-width: 1; }",
                 "  .rung-num-bg { fill: #334155; }",
@@ -665,12 +669,27 @@ def _layout_network(network: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _isa_header_parts(svg_w: float, title: str, badge: str) -> list[str]:
+    """Return canonical 44px ISA-101 schematic header strip matching open-awl and open-smc2."""
+    badge_w = max(38, int(len(badge) * 7.5 + 16))
+    badge_x = max(_MARGIN_X, svg_w - _MARGIN_X - badge_w)
+    return [
+        f'<rect class="hdr-bg" x="0" y="0" width="{svg_w:.0f}" height="{_HEADER_H}" />',
+        f'<line class="hdr-line" x1="0" y1="{_HEADER_H}" x2="{svg_w:.0f}" y2="{_HEADER_H}" />',
+        f'<text class="hdr-title" x="{_MARGIN_X}" y="27">{_esc(title)}</text>',
+        f'<rect class="badge-bg" x="{badge_x:.0f}" y="12" width="{badge_w}" height="20" rx="3" />',
+        f'<text class="badge-txt" x="{badge_x + badge_w / 2:.1f}" y="26" text-anchor="middle">{_esc(badge)}</text>',
+    ]
+
+
 def _render_rung_svg(
     lay: dict[str, Any],
     top_y: float,
     svg_w: float,
     left_rail_x: float,
     right_rail_x: float,
+    *,
+    show_inner_hdr: bool = True,
 ) -> list[str]:
     nw = lay["network"]
     idx = int(nw.get("index", 1))
@@ -685,30 +704,33 @@ def _render_rung_svg(
     pcon_out_by_uid: dict[str, set[str]] = lay["pcon_out_by_uid"]
 
     parts: list[str] = [f'<g id="network-{idx:02d}">']
-    parts.append(
-        f'  <rect class="rung-card" x="12" y="{top_y:.1f}" rx="6" ry="6" '
-        f'width="{svg_w - 24:.1f}" height="{rung_h:.1f}" />'
-    )
-    # Network header bar
-    parts.append(
-        f'  <rect class="rung-hdr" x="12" y="{top_y:.1f}" rx="6" ry="6" '
-        f'width="{svg_w - 24:.1f}" height="28" />'
-    )
-    parts.append(f'  <rect class="rung-num-bg" x="18" y="{top_y + 4:.1f}" width="32" height="20" rx="4" ry="4" />')
-    parts.append(
-        f'  <text class="rung-num" x="34" y="{top_y + 18:.1f}" text-anchor="middle">{idx:02d}</text>'
-    )
-    parts.append(
-        f'  <text class="rung-title" x="60" y="{top_y + 18:.1f}">Network {idx:02d}</text>'
-    )
-    if nid:
+    if show_inner_hdr:
         parts.append(
-            f'  <text class="rung-nid" x="{svg_w - 24:.1f}" y="{top_y + 18:.1f}" text-anchor="end">'
-            f'NID: {_esc(nid)}</text>'
+            f'  <rect class="rung-card" x="12" y="{top_y:.1f}" rx="6" ry="6" '
+            f'width="{svg_w - 24:.1f}" height="{rung_h:.1f}" />'
         )
-
-    rail_top = top_y + 34.0
-    rail_bot = top_y + rung_h - 10.0
+        # Network header bar (stacked multi-network sheet only)
+        parts.append(
+            f'  <rect class="rung-hdr" x="12" y="{top_y:.1f}" rx="6" ry="6" '
+            f'width="{svg_w - 24:.1f}" height="28" />'
+        )
+        parts.append(f'  <rect class="rung-num-bg" x="18" y="{top_y + 4:.1f}" width="32" height="20" rx="4" ry="4" />')
+        parts.append(
+            f'  <text class="rung-num" x="34" y="{top_y + 18:.1f}" text-anchor="middle">{idx:02d}</text>'
+        )
+        parts.append(
+            f'  <text class="rung-title" x="60" y="{top_y + 18:.1f}">Network {idx:02d}</text>'
+        )
+        if nid:
+            parts.append(
+                f'  <text class="rung-nid" x="{svg_w - 24:.1f}" y="{top_y + 18:.1f}" text-anchor="end">'
+                f'NID: {_esc(nid)}</text>'
+            )
+        rail_top = top_y + 34.0
+        rail_bot = top_y + rung_h - 10.0
+    else:
+        rail_top = top_y + 8.0
+        rail_bot = top_y + rung_h - 8.0
     parts.append(
         f'  <line class="rail" x1="{left_rail_x:.1f}" y1="{rail_top:.1f}" x2="{left_rail_x:.1f}" y2="{rail_bot:.1f}" />'
     )
@@ -1102,9 +1124,11 @@ def _render_svg_sheet(
     header_title: str,
     header_meta: str,
     theme: str = "light",
+    badge: str = "LAD",
 ) -> str:
     css = _theme_css(theme)
     layouts = [_layout_network(nw) for nw in networks]
+    show_inner_hdr = len(layouts) > 1
 
     max_content_w = 560.0
     for lay in layouts:
@@ -1115,13 +1139,13 @@ def _render_svg_sheet(
     right_rail_x = left_rail_x + _RAIL_PAD * 2 + max_content_w
     svg_w = max(right_rail_x + _MARGIN_X + 18.0, 680.0)
 
-    y_cursor = float(_HEADER_H + 16)
+    y_cursor = float(_HEADER_H + (12 if show_inner_hdr else 0))
     rung_tops: list[float] = []
     for lay in layouts:
         rung_tops.append(y_cursor)
         y_cursor += lay["rung_h"] + _RUNG_GAP
 
-    svg_h = max(y_cursor + 12.0, 180.0)
+    svg_h = max(y_cursor + 6.0, 140.0)
     lad_svg_class = "logic-svg lad-svg wide-svg" if svg_w > 1600 else "logic-svg lad-svg"
 
     parts: list[str] = [
@@ -1131,18 +1155,25 @@ def _render_svg_sheet(
         css,
         "]]></style></defs>",
         f'<rect class="bg" x="0" y="0" width="{svg_w:.0f}" height="{svg_h:.0f}" />',
-        f'<rect class="hdr-bg" x="0" y="0" width="{svg_w:.0f}" height="{_HEADER_H}" />',
-        f'<text class="hdr-title" x="{_MARGIN_X}" y="24">{_esc(header_title)}</text>',
-        f'<text class="hdr-meta" x="{_MARGIN_X}" y="42">{_esc(header_meta)}</text>',
+        *_isa_header_parts(svg_w, header_title, badge),
     ]
 
     if not layouts:
         parts.append(
-            f'<text class="var-lbl" x="{_MARGIN_X}" y="{_HEADER_H + 40}">(No LAD networks found)</text>'
+            f'<text class="var-lbl" x="{_MARGIN_X}" y="{_HEADER_H + 36}">(No LAD networks found)</text>'
         )
     else:
         for lay, top_y in zip(layouts, rung_tops):
-            parts.extend(_render_rung_svg(lay, top_y, svg_w, left_rail_x, right_rail_x))
+            parts.extend(
+                _render_rung_svg(
+                    lay,
+                    top_y,
+                    svg_w,
+                    left_rail_x,
+                    right_rail_x,
+                    show_inner_hdr=show_inner_hdr,
+                )
+            )
 
     parts.append("</svg>")
     return "\n".join(parts) + "\n"
@@ -1227,10 +1258,8 @@ def render_fbd_network_svg(
             css,
             "]]></style></defs>",
             f'<rect class="bg" x="0" y="0" width="{svg_w:.0f}" height="{svg_h:.0f}" />',
-            f'<rect class="hdr-bg" x="0" y="0" width="{svg_w:.0f}" height="{_HEADER_H}" />',
-            f'<text class="hdr-title" x="{_MARGIN_X}" y="24">{_esc(hdr_title)}</text>',
-            f'<text class="hdr-meta" x="{_MARGIN_X}" y="42">{_esc("  |  ".join(meta_parts))}</text>',
-            f'<text class="var-lbl" x="{_MARGIN_X}" y="{_HEADER_H + 40}">(Empty FBD network)</text>',
+            *_isa_header_parts(svg_w, hdr_title, "FBD"),
+            f'<text class="var-lbl" x="{_MARGIN_X}" y="{_HEADER_H + 36}">(Empty FBD network)</text>',
             "</svg>",
         ]) + "\n"
 
@@ -1548,9 +1577,7 @@ def render_fbd_network_svg(
         css,
         "]]></style></defs>",
         f'<rect class="bg" x="0" y="0" width="{svg_w:.0f}" height="{svg_h:.0f}" />',
-        f'<rect class="hdr-bg" x="0" y="0" width="{svg_w:.0f}" height="{_HEADER_H}" />',
-        f'<text class="hdr-title" x="{_MARGIN_X}" y="24">{_esc(hdr_title)}</text>',
-        f'<text class="hdr-meta" x="{_MARGIN_X}" y="42">{_esc("  |  ".join(meta_parts))}</text>',
+        *_isa_header_parts(svg_w, hdr_title, "FBD"),
     ]
 
     # Subtle dashed separators between weakly connected component bands

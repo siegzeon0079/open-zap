@@ -40,3 +40,4 @@
 ## Wave 8 — OpenPLC/Beremiz PLCopen Parity & Wide-Monitor LAD Layout (`Z6.15`)
 - [x] **Z6.15** — Emit `Config0`/`Res0`/`MainTask`/`pouInstance` and sanitized IEC identifiers/addresses in `plcopen.py` (defaulting `productVersion` to `__version__`), add `lad-svg` / `wide-svg` / `fbd-svg` classes and responsive CSS, update tests and bilingual docs, and cut `v0.6.10`.
 - [x] **Z6.16** — Upgrade `open-zap` HTML dossier to canonical 2-column Block Explorer master-detail layout (`Ladder` & `SCL Blocks`) and lock `100vh` single-row Pages shell (`v0.6.11`).
+- [x] **Z6.17** — Replace double dark-navy/teal SVG header with canonical `44px` ISA-101 header strip (`#E8EEF5` / `#2D3540` + `#2563EB` `LAD`/`FBD` pill), stretch Block Explorer sidebar (`align-items: stretch; min-height: 520px`), and tighten Row 2 utility bar for `1368×768` single-line layout (`v0.6.12`).

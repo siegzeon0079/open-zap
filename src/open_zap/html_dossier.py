@@ -865,7 +865,8 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
     grid-template-columns: 260px minmax(0, 1fr);
     gap: 12px;
     background: var(--bg-canvas);
-    align-items: start;
+    align-items: stretch;
+    min-height: 520px;
   }}
   .explorer-sidebar {{
     display: flex;
@@ -874,9 +875,7 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
     border: 1px solid var(--border);
     border-radius: 6px;
     overflow: hidden;
-    position: sticky;
-    top: 12px;
-    max-height: calc(100vh - 130px);
+    min-height: 520px;
   }}
   .explorer-hdr {{
     padding: 8px 12px;

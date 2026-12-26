@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.12] - 2026-12-25
+
+### Changed
+- **Canonical `44px` ISA-101 SVG Header Strip (`Z6.17`):** Replaced the tall dark-navy banner and duplicate inner teal header in single-network LAD and FBD SVGs (`src/open_zap/svg_renderer.py`) with the canonical `44px` ISA-101 header strip (`#E8EEF5` light / `#2D3540` dark, `1px` `#CFD5DE` / `#38414D` divider, `#1E242B` / `#E2E6EC` title left, solid `#2563EB` `LAD`/`FBD` pill right) matching `open-awl` and `open-smc2`.
+- **Full-Height Block Explorer Sidebar (`Z6.17`):** Updated `.explorer-layout` to `align-items: stretch; min-height: 520px;` and `.explorer-sidebar` to `min-height: 520px;` (`src/open_zap/html_dossier.py`) so the left sidebar stretches cleanly alongside the detail pane.
+- **Single-Row Utility Bar at `1368×768` (`Z6.17`):** Tightened demo pill labels (`Servo (LAD)`, `Conveyor (SCL)`, `Packaging (SFC)`), button padding, and dropzone width in `scripts/build_pages.py` so all 6 export pills stay on one single horizontal row at `1368×768` and `1920×1080`.
+
 ## [0.6.11] - 2026-12-25
 
 ### Changed

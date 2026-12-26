@@ -455,7 +455,8 @@ def test_render_network_svg_force_mode_cross_rendering_and_themes() -> None:
         forced_lad = render_network_svg(fbd_nw, theme=theme, force_mode="lad")
         _assert_valid_svg_with_numeric_dims(forced_lad)
         assert 'class="rail"' in forced_lad
-        assert "Lang: LAD" in forced_lad
+        assert ">LAD</text>" in forced_lad
+        assert "#2563EB" in forced_lad
         assert "PermA" in forced_lad
         assert "ManualReq" in forced_lad
         assert "ValveOut" in forced_lad

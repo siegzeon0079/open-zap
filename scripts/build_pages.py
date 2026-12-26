@@ -511,30 +511,35 @@ def _index_html() -> str:
   .btn.active { border-color: var(--accent-active); background: var(--accent-active-bg); }
   .btn:disabled { opacity: 0.45; cursor: not-allowed; }
   .subbar {
-    padding: 6px 14px;
-    min-height: 44px;
+    padding: 5px 12px;
+    min-height: 42px;
     flex-shrink: 0;
     background: var(--bg-surface);
     border-bottom: 1px solid var(--border);
     display: flex;
     flex-wrap: nowrap;
-    gap: 8px;
+    gap: 6px;
     align-items: center;
     justify-content: space-between;
     overflow-x: auto;
   }
+  .subbar .btn {
+    padding: 4px 8px;
+    font-size: 11.5px;
+    white-space: nowrap;
+  }
   .subbar-status {
     display: none;
   }
-  .demo-group { display: flex; flex-wrap: nowrap; gap: 5px; align-items: center; font-size: 12px; color: var(--ink-secondary); flex-shrink: 0; }
+  .demo-group { display: flex; flex-wrap: nowrap; gap: 4px; align-items: center; font-size: 11.5px; color: var(--ink-secondary); flex-shrink: 0; }
   .drop-zone {
-    flex: 1 1 200px;
-    min-width: 180px;
-    max-width: 360px;
-    padding: 4px 10px;
+    flex: 1 1 160px;
+    min-width: 140px;
+    max-width: 260px;
+    padding: 3px 8px;
     border: 1px dashed var(--border);
     border-radius: 4px;
-    font-size: 12px;
+    font-size: 11.5px;
     color: var(--ink-secondary);
     text-align: center;
     background: var(--bg-elevated);
@@ -542,7 +547,7 @@ def _index_html() -> str:
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .drop-zone input[type="file"] { max-width: 170px; font-size: 11px; }
+  .drop-zone input[type="file"] { max-width: 135px; font-size: 10.5px; }
   .drop-zone.dragover { border-color: var(--accent-active); color: var(--ink-primary); }
   .status-line { font-size: 12px; color: var(--ink-secondary); font-weight: 600; }
   .error-banner {
@@ -611,9 +616,9 @@ def _index_html() -> str:
 <div class="subbar">
   <div class="demo-group">
     <span data-i18n="instant_demos">Instant Demos:</span>
-    <button type="button" class="btn active" id="demo-servo" data-src="./demos/servo_station.html?v=__OPEN_AWL_ZAP_HASH__" data-i18n="demo_servo">Servo Station (LAD)</button>
-    <button type="button" class="btn" id="demo-conveyor" data-src="./demos/conveyor_scl_lad.html?v=__OPEN_AWL_ZAP_HASH__" data-i18n="demo_conveyor">Conveyor (LAD + SCL)</button>
-    <button type="button" class="btn" id="demo-graph" data-src="./demos/graph_sfc_demo.html?v=__OPEN_AWL_ZAP_HASH__" data-i18n="demo_graph">Packaging (GRAPH SFC)</button>
+    <button type="button" class="btn active" id="demo-servo" data-src="./demos/servo_station.html?v=__OPEN_AWL_ZAP_HASH__" data-i18n="demo_servo">Servo (LAD)</button>
+    <button type="button" class="btn" id="demo-conveyor" data-src="./demos/conveyor_scl_lad.html?v=__OPEN_AWL_ZAP_HASH__" data-i18n="demo_conveyor">Conveyor (SCL)</button>
+    <button type="button" class="btn" id="demo-graph" data-src="./demos/graph_sfc_demo.html?v=__OPEN_AWL_ZAP_HASH__" data-i18n="demo_graph">Packaging (SFC)</button>
   </div>
   <div class="drop-zone" id="drop-zone">
     <span data-i18n="drop_prompt">Drop .zap*, .zip, or SimaticML .xml here:</span>
@@ -668,9 +673,9 @@ def _index_html() -> str:
       toggle_diff: "Semantic Diff (2 Files)",
       toggle_theme: "Toggle Theme",
       instant_demos: "Instant Demos:",
-      demo_servo: "Servo Station (LAD)",
-      demo_conveyor: "Conveyor (LAD + SCL)",
-      demo_graph: "Packaging (GRAPH SFC)",
+      demo_servo: "Servo (LAD)",
+      demo_conveyor: "Conveyor (SCL)",
+      demo_graph: "Packaging (SFC)",
       drop_prompt: "Drop .zap*, .zip, or SimaticML .xml here:",
       diff_old: "Old:",
       diff_new: "New:",
@@ -699,9 +704,9 @@ def _index_html() -> str:
       toggle_diff: "Diff Semántico (2 Archivos)",
       toggle_theme: "Cambiar Tema",
       instant_demos: "Demos Instantáneos:",
-      demo_servo: "Estación Servo (LAD)",
-      demo_conveyor: "Transportador (LAD + SCL)",
-      demo_graph: "Empaque (GRAPH SFC)",
+      demo_servo: "Servo (LAD)",
+      demo_conveyor: "Conveyor (SCL)",
+      demo_graph: "Empaque (SFC)",
       drop_prompt: "Arrastra .zap*, .zip o SimaticML .xml aquí:",
       diff_old: "Anterior:",
       diff_new: "Nuevo:",

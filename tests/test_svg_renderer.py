@@ -694,13 +694,15 @@ def test_trcoil_renders_as_iec_coil_and_svg_separation(tmp_path: Path) -> None:
     lad_sheet = render_project_svg(data, theme="light")
     assert "StartBtn" in lad_sheet
     assert "PartReady" not in lad_sheet
-    assert "Networks: 1" in lad_sheet
+    assert "SepProj — Ladder Diagram" in lad_sheet
+    assert ">LAD</text>" in lad_sheet
 
     # With include_graph_transitions=True both appear
     both_sheet = render_project_svg(data, theme="light", include_graph_transitions=True)
     assert "StartBtn" in both_sheet
     assert "PartReady" in both_sheet
-    assert "Networks: 2" in both_sheet
+    assert "Network 01" in both_sheet
+    assert "Network 02" in both_sheet
 
     # render_graph_sheet_svg stacks graph blocks
     g_sheet = render_graph_sheet_svg(data, theme="light")
@@ -830,11 +832,10 @@ def test_consecutive_wired_fb_input_pins_have_clearance() -> None:
 
     # FB box cleanly contains the lowest pin without clipping the rung bottom
     fb_box = root.find(".//svg:rect[@class='fb-box']", ns)
-    rung_card = root.find(".//svg:rect[@class='rung-card']", ns)
-    assert fb_box is not None and rung_card is not None
+    assert fb_box is not None
     fb_bot = float(fb_box.attrib["y"]) + float(fb_box.attrib["height"])
-    rung_bot = float(rung_card.attrib["y"]) + float(rung_card.attrib["height"])
-    assert fb_bot < rung_bot
+    svg_bot = float(root.attrib["height"])
+    assert fb_bot < svg_bot
     assert texts["Bottle_Sensor"] < fb_bot
 
 

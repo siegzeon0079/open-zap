@@ -695,5 +695,49 @@ def test_block_explorer_master_detail_and_locked_pages_shell(tmp_path: Path) -> 
     assert "min-height: 0;" in index_txt
     assert "flex-wrap: nowrap;" in index_txt
     assert "white-space: nowrap;" in index_txt
+    assert "Servo (LAD)" in index_txt
+    assert "Conveyor (SCL)" in index_txt
+    assert "Packaging (SFC)" in index_txt
+    assert "align-items: stretch;" in doc
+    assert "min-height: 520px;" in doc
+
+
+def test_isa101_44px_svg_header_strip_no_dark_navy() -> None:
+    """LAD and FBD SVGs use the single canonical 44px ISA-101 header strip with LAD/FBD pill."""
+    import xml.etree.ElementTree as ET
+
+    from open_zap.svg_renderer import render_network_svg
+
+    nw = {
+        "index": 1,
+        "nid": "10",
+        "language": "LAD",
+        "elements": [
+            {"uid": "1", "kind": "Part", "name": "Contact", "pins": {"operand": "Start"}},
+            {"uid": "2", "kind": "Part", "name": "Coil", "pins": {"operand": "Motor"}},
+        ],
+        "wires": [
+            {"powerrail": True, "powerrail_links": [{"to_uid": "1", "to_pin": "in"}], "pcon_links": []},
+            {"powerrail": False, "powerrail_links": [], "pcon_links": [{"from_uid": "1", "from_pin": "out", "to_uid": "2", "to_pin": "in"}]},
+        ],
+    }
+
+    lad_light = render_network_svg(nw, theme="light", force_mode="lad")
+    lad_dark = render_network_svg(nw, theme="dark", force_mode="lad")
+    fbd_light = render_network_svg(nw, theme="light", force_mode="fbd")
+
+    for svg_txt in (lad_light, lad_dark, fbd_light):
+        ET.fromstring(svg_txt)
+        assert 'class="hdr-bg" x="0" y="0"' in svg_txt
+        assert 'height="44"' in svg_txt
+        assert 'class="hdr-line"' in svg_txt
+        assert "#2563EB" in svg_txt
+        assert 'class="rung-hdr"' not in svg_txt
+        assert "hdr-meta" not in svg_txt
+
+    assert "#E8EEF5" in lad_light
+    assert "#2D3540" in lad_dark
+    assert ">LAD</text>" in lad_light
+    assert ">FBD</text>" in fbd_light
 
 
