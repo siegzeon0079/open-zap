@@ -178,3 +178,9 @@ Siemens, SIMATIC, STEP 7, TIA Portal, and SINAMICS are trademarks of Siemens AG.
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — pipeline architecture, `PEData.plf` / `<FlgNet>` recovery, GRAPH SFC + `TrCoil` linking, SVG layout, and Pyodide WASM deployment.
 - [CONTRIBUTING.md](CONTRIBUTING.md) — local setup, verification checks, Python 3.11 compatibility, and clean-room rules.
 - [SECURITY.md](SECURITY.md) — offline threat model and private vulnerability reporting.
+
+## Companion Projects
+
+- [open-ab](https://github.com/siegzeon0079/open-ab) ([Live web app](https://siegzeon0079.github.io/open-ab/)) — Offline Allen-Bradley / Rockwell Automation PLC, HMI, Motion, Safety, and Drive inspector (`.ACD`, `.L5X`, `.L5K`, `.RSS`, `.ccwarc`, `.apa`, `.optix`, `.PBA`/`.PVA`, `.cd3`, `.iuux`, `.csf`)
+- [open-awl](https://github.com/siegzeon0079/open-awl) ([Live web app](https://siegzeon0079.github.io/open-awl/)) — Offline Siemens Classic STEP 7 (`.s7p`) inspector
+- [open-smc2](https://github.com/siegzeon0079/open-smc2) ([Live web app](https://siegzeon0079.github.io/open-smc2/)) — Offline Omron Sysmac Studio (`.smc2`) inspector
