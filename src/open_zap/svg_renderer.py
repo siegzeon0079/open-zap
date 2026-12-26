@@ -15,8 +15,8 @@ from typing import Any
 _MARGIN_X = 24
 _HEADER_H = 44
 _RUNG_GAP = 12
-_RUNG_PAD_TOP = 14
-_RUNG_PAD_BOT = 12
+_RUNG_PAD_TOP = 18
+_RUNG_PAD_BOT = 14
 _GUTTER_W = 42
 _RAIL_PAD = 22
 _CONTACT_W = 128
@@ -1139,9 +1139,10 @@ def _render_svg_sheet(
         cw_sum = sum(lay["col_widths"]) + max(0, len(lay["col_widths"]) - 1) * _COL_GAP
         max_content_w = max(max_content_w, cw_sum)
 
-    left_rail_x = float(_MARGIN_X + _GUTTER_W)
-    right_rail_x = left_rail_x + _RAIL_PAD * 2 + max_content_w
-    svg_w = max(right_rail_x + _MARGIN_X + 18.0, _MIN_LAD_WIDTH)
+    left_rail_x = float(_MARGIN_X + _GUTTER_W) if show_inner_hdr else float(_MARGIN_X)
+    natural_w = left_rail_x + _RAIL_PAD * 2 + max_content_w + float(_MARGIN_X) + (18.0 if show_inner_hdr else 0.0)
+    svg_w = max(natural_w, _MIN_LAD_WIDTH)
+    right_rail_x = svg_w - float(_MARGIN_X) - (18.0 if show_inner_hdr else 0.0)
 
     y_cursor = float(_HEADER_H + (12 if show_inner_hdr else 0))
     rung_tops: list[float] = []

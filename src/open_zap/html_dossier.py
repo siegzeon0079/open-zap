@@ -2202,9 +2202,13 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
     const doc = parser.parseFromString(resolved, 'image/svg+xml');
     const svgEl = doc.documentElement;
     if (!svgEl || svgEl.tagName.toLowerCase() !== 'svg') return;
+    const origVbAttr = svgEl.getAttribute('data-orig-viewbox');
+    if (origVbAttr) svgEl.setAttribute('viewBox', origVbAttr);
+    const origHAttr = svgEl.getAttribute('data-orig-height');
+    if (origHAttr) svgEl.setAttribute('height', origHAttr);
     const vb = (svgEl.getAttribute('viewBox') || '').split(/\\s+/).map(Number);
     const w = Number(svgEl.getAttribute('width')) || (vb.length === 4 ? vb[2] : 960);
-    const h = Number(svgEl.getAttribute('height')) || (vb.length === 4 ? vb[3] : 200);
+    const h = Number(origHAttr || svgEl.getAttribute('height')) || (vb.length === 4 ? vb[3] : 200);
     svgEl.setAttribute('width', String(w));
     svgEl.setAttribute('height', String(h));
     svgEl.querySelectorAll('.svg-hdr').forEach(g => g.removeAttribute('style'));
@@ -2260,9 +2264,15 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
 
   document.querySelectorAll('.nw-svg-wrap svg').forEach(svg => {{
     if (!svg.querySelector('.svg-hdr')) return;
-    const vb = (svg.getAttribute('viewBox') || '').split(/\\s+/).map(Number);
+    const origVb = svg.getAttribute('viewBox') || '';
+    const vb = origVb.split(/\\s+/).map(Number);
     if (vb.length === 4 && vb[1] === 0 && vb[3] > 60) {{
-      svg.setAttribute('viewBox', '0 44 ' + vb[2] + ' ' + (vb[3] - 44));
+      const origH = svg.getAttribute('height') || String(vb[3]);
+      svg.dataset.origViewbox = origVb;
+      svg.dataset.origHeight = origH;
+      const croppedH = String(vb[3] - 44);
+      svg.setAttribute('viewBox', '0 44 ' + vb[2] + ' ' + croppedH);
+      svg.setAttribute('height', croppedH);
     }}
   }});
 

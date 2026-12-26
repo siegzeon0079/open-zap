@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.24] - 2026-12-26
+
+### Fixed
+- **SVG Viewport Cropping & Internal LAD Power Rail Alignment (`Z6.25`):** Updated inline `.nw-svg-wrap svg` cropping to update `height` alongside `viewBox` (`data-orig-viewbox` and `data-orig-height` saved and restored in `copySvgAsPng()`); in `svg_renderer.py`, removed the unused `_GUTTER_W = 42` left margin on single-network LAD rendering (`left_rail_x = 24.0`), computed `svg_w = max(natural_w, 960.0)` before setting `right_rail_x = svg_w - 24.0` so trailing coils align flush to the right power rail (`936.0` on a `960` canvas), and adjusted vertical rung padding to `_RUNG_PAD_TOP = 18`, `_RUNG_PAD_BOT = 14`.
+
 ## [0.6.23] - 2026-12-26
 
 ### Changed
