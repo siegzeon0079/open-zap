@@ -30,7 +30,7 @@ Canonical visual, color, layout, and schematic standard shared across the clean-
 
 ## 2. Companion Web Shell & Dossier Layout (`open-awl` Modern Reference)
 
-`open-awl`'s Block Explorer layout is the canonical modern companion UI (`open-zap` retains the older Classic single-column layout).
+`open-awl`, `open-smc2`, and `open-zap` all now share the canonical modern Block Explorer layout.
 
 ### Outer GitHub Pages Shell (`scripts/build_pages.py`)
 1. **Top Header (`49px`, `--bg-surface`, `1px solid var(--border)` bottom):**
@@ -51,6 +51,16 @@ Canonical visual, color, layout, and schematic standard shared across the clean-
 - **POU Header (`.pou-head`):** POU name, kind/language badges on the left; per-POU segmented `LAD | FBD` switcher and metadata right-aligned on the **same header row** (no extra standalone `[LAD] [FBD]` row above `Rung 0`).
 - **Rung & Screen Card Headers:** Shaded `--bg-surface` strip with title/comment left, mode/dimension badges + neutral outline `Copy SVG` button + primary `#2563EB` `Download SVG` button right (EN/ES synced).
 - **ST Source Cards (`.st-card`):** Open directly in the detail pane (never collapsed inside `<details>`) with stdlib syntax highlighting (`.st-kw`, `.st-cmt`, `.st-num`) and `Copy` (outline) + `Download .st` (primary `#2563EB`) buttons.
+
+### Compact Sidebar Layout Specification (Optional Secondary Mode)
+- **Layout Toggle & State Sync:** Top-right `Classic | Compact` pill sets `data-layout="classic" | "compact"` on the outer document, persists to `localStorage`, and mirrors `document.documentElement.dataset.layout` into the `#viewer` iframe on every `load` event.
+- **Shared Locked `100vh` Outer Shell:** Both `Classic` and `Compact` lock `body` to `height: 100vh; overflow: hidden;` with `flex-shrink: 0` on `<header>` (`49px`), `.toolbar-bar`, and `<footer>` (`27px`), keeping all vertical scrolling inside `#viewer` (`flex: 1; width: 100%; min-height: 0; border: 0;`) so scrolling never hides the top header.
+- **Single-Row Utility Bar (`min-height: 44px`):** `[data-layout="compact"] .toolbar-bar` uses `display: flex; align-items: center; justify-content: space-between; flex-wrap: nowrap; overflow-x: auto;` with left `.demo-strip` (`gap: 5px`), center inline dashed `#dropzone` (`flex: 1 1 200px; min-width: 160px; max-width: 340px; white-space: nowrap; text-overflow: ellipsis;` and `.dropzone-sub { display: none; }`), right `.export-strip` (`gap: 5px`), and `.status { display: none; }`.
+- **Inner Dossier Left-Rail Sidebar:** `--bg-surface` vertical section rail (`1px solid var(--border)` right) with compact brand/subtitle header and anchor links (`Overview`, `POUs (N)`, `Global Variables`, `Data Types`, `Cross-Reference`, `Lint`, `PLCopen XML`, `Migration`, `Hardware & Motion`, `Tasks`, `HMI`, `3D Scene`).
+- **Embedded Theme-Toggle Deduplication:** Hide the sidebar's `#theme-toggle` button when embedded (`window.parent && window.parent !== window`), keeping it visible in standalone offline `.html` exports.
+- **Uncapped Wide-Screen Main Pane (`.main`):** `padding: 20px 24px 40px; max-width: none; width: 100%;` so Ladder/ST/table cards fill 100% of wide screens (`1368px`–`2560px`) with zero wasted right-side margin.
+- **Overview KPI Grid (`.kpi-grid`):** `display: grid; grid-template-columns: repeat(auto-fill, minmax(175px, 1fr)); gap: 10px; margin-bottom: 22px;` using `--bg-elevated` `.kpi-card` tiles (`11px` uppercase `--ink-secondary` label + `15px` bold value).
+- **Section & POU Cards:** Full-width `--bg-elevated` `.section` cards (`1px solid var(--border)`, `border-radius: 5px`, `padding: 16px 18px`) with inline kind-filter pills + search input and stacked `.pou-card` items reusing the exact same ISA-101 tokens and IEC 61131-3 `100%` edge-to-edge LAD/FBD/ST renderer as `Classic`.
 
 ---
 
