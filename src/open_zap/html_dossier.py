@@ -104,6 +104,24 @@ def _format_xref_loc(rec: dict[str, Any], prefix: str) -> str:
     return f"{prefix}:{lbl} ({rec.get('element', '')}.{rec.get('pin', '')})"
 
 
+def classify_mlfb(mlfb: str) -> str:
+    """Classify a Siemens MLFB order number into an ISA-101 Section 3g category."""
+    compact = re.sub(r"[^A-Za-z0-9]", "", str(mlfb or "")).upper()
+    if compact.startswith(("6ES721", "6ES731", "6ES741", "6ES751", "6ES761", "6ES767")):
+        return "CPU"
+    if compact.startswith(("6ES7", "6ES5")):
+        return "I/O"
+    if compact.startswith("6GK7"):
+        return "CP"
+    if compact.startswith("6SL3"):
+        return "DRIVE"
+    if compact.startswith("1FK2"):
+        return "MOTOR"
+    if compact.startswith(("6AV2", "6AV6")):
+        return "HMI"
+    return "DEVICE"
+
+
 def _esc(val: Any) -> str:
     return html.escape(str(val if val is not None else ""), quote=True)
 
@@ -450,10 +468,107 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
     hmi_plc_links = list(hmi_obj.get("plc_tag_links") or [])
     hmi_popup_count = int(hmi_obj.get("popup_screens") or 0)
 
-    hw_html = "".join(f"<li><code>{_esc(m)}</code></li>" for m in hw_list) or '<li class="muted" data-i18n="none_detected">None detected</li>'
-    to_inst_html = "".join(f"<li><code>{_esc(t)}</code></li>" for t in to_instances) or '<li class="muted" data-i18n="none_detected">None detected</li>'
-    to_type_html = "".join(f"<li><code>{_esc(t)}</code></li>" for t in to_types) or '<li class="muted" data-i18n="none_detected">None detected</li>'
-    hmi_html = "".join(f"<li><code>{_esc(s)}</code></li>" for s in hmi_screens) or '<li class="muted" data-i18n="none_detected">None detected</li>'
+    hw_csv_rows: list[list[str]] = [["name", "model", "category", "location", "details"]]
+    hw_dev_rows: list[str] = []
+    for idx, m in enumerate(hw_list, start=1):
+        cat = classify_mlfb(str(m))
+        name = f"{cat}_{idx:02d}"
+        hw_csv_rows.append([name, str(m), cat, "-", "PEData.plf"])
+        hay = _esc(f"{name} {m} {cat}".lower())
+        hw_dev_rows.append(
+            f'<tr class="hw-filter-row" data-hw-search="{hay}">'
+            f'<td class="mono"><strong>{_esc(name)}</strong></td>'
+            f'<td class="mono">{_esc(m)}</td>'
+            f'<td><span class="badge badge-neutral">{_esc(cat)}</span></td>'
+            '<td class="mono num">-</td>'
+            '<td>PEData.plf</td>'
+            '</tr>'
+        )
+    if not hw_dev_rows:
+        hw_dev_rows.append(
+            '<tr><td colspan="5" class="muted" data-i18n="hw_empty_note">'
+            'Hardware inventory requires a full TIA Portal archive (.zap/.ap); '
+            'source-only inputs do not contain station configuration.'
+            '</td></tr>'
+        )
+
+    hw_to_rows: list[str] = []
+    for inst in to_instances:
+        hw_csv_rows.append([str(inst), "Technology Object", "TO", "-", "TIA Motion"])
+        hay = _esc(f"{inst} technology object to".lower())
+        hw_to_rows.append(
+            f'<tr class="hw-filter-row" data-hw-search="{hay}">'
+            f'<td class="mono"><strong>{_esc(inst)}</strong></td>'
+            '<td class="mono">Technology Object</td>'
+            '<td class="mono num">-</td>'
+            '<td>TIA Motion</td>'
+            '</tr>'
+        )
+    for ttype in to_types:
+        hw_csv_rows.append([str(ttype), "TO Type", "TO", "-", "Definition"])
+        hay = _esc(f"{ttype} to type".lower())
+        hw_to_rows.append(
+            f'<tr class="hw-filter-row" data-hw-search="{hay}">'
+            f'<td class="mono"><strong>{_esc(ttype)}</strong></td>'
+            '<td class="mono">TO Type</td>'
+            '<td class="mono num">-</td>'
+            '<td>Definition</td>'
+            '</tr>'
+        )
+    hw_to_section = (
+        '<div class="hw-subhdr sub-next" data-i18n="hw_sec_drives">DRIVES, AXES &amp; TECHNOLOGY OBJECTS</div>'
+        '<div style="overflow-x:auto"><table class="data-table"><thead><tr>'
+        '<th data-i18n="hw_col_name">Name</th>'
+        '<th data-i18n="hw_col_type_model">Type / Model</th>'
+        '<th class="num" data-i18n="hw_col_bus_addr">Bus / Address</th>'
+        '<th data-i18n="hw_col_details">Details / Parameters</th>'
+        f'</tr></thead><tbody>{"".join(hw_to_rows)}</tbody></table></div>'
+        if hw_to_rows
+        else ""
+    )
+
+    hw_hmi_rows: list[str] = []
+    for scr in hmi_screens:
+        hw_csv_rows.append([str(scr), "HMI Screen", "HMI", "-", f"{len(hmi_widgets)} widgets"])
+        hay = _esc(f"{scr} hmi screen".lower())
+        hw_hmi_rows.append(
+            f'<tr class="hw-filter-row" data-hw-search="{hay}">'
+            f'<td class="mono"><strong>{_esc(scr)}</strong></td>'
+            '<td><span class="badge badge-neutral">SCREEN</span></td>'
+            '<td>WinCC HMI</td>'
+            '</tr>'
+        )
+    if hmi_popup_count > 0:
+        hw_hmi_rows.append(
+            '<tr class="hw-filter-row" data-hw-search="popup screens hmi">'
+            '<td class="mono" data-i18n="hw_popup_screens">Popup screens</td>'
+            '<td><span class="badge badge-neutral">POPUP</span></td>'
+            f'<td class="num"><strong>{hmi_popup_count}</strong></td>'
+            '</tr>'
+        )
+    hw_hmi_section = (
+        '<div class="hw-subhdr sub-next" data-i18n="hw_sec_hmi">HMI INVENTORY</div>'
+        '<div style="overflow-x:auto"><table class="data-table"><thead><tr>'
+        '<th data-i18n="hw_col_screen">Name / Screen</th>'
+        '<th data-i18n="hw_col_type">Type</th>'
+        '<th data-i18n="hw_col_details">Details</th>'
+        f'</tr></thead><tbody>{"".join(hw_hmi_rows)}</tbody></table></div>'
+        if hw_hmi_rows
+        else ""
+    )
+
+    has_hw_items = bool(hw_list or to_instances or to_types or hmi_screens)
+    def _csv_cell(v: str) -> str:
+        return f'"{v.replace(chr(34), chr(34)*2)}"' if any(c in v for c in '",\n') else v
+    hw_csv_text = "\n".join(",".join(_csv_cell(c) for c in r) for r in hw_csv_rows) + "\n"
+    hw_dl_btn = (
+        '<button type="button" class="btn btn-primary dl-btn" '
+        'data-dl-target="hw-csv-raw" data-dl-name="hardware.csv" '
+        'data-dl-mime="text/csv;charset=utf-8" data-i18n="hw_dl_csv">Download hardware.csv</button>'
+        if has_hw_items
+        else ""
+    )
+    hw_html = "".join(hw_dev_rows)
     hmi_popup_html = (
         f'<p class="small muted"><span data-i18n="hw_popup_screens">Popup screens</span>: <strong>{hmi_popup_count}</strong></p>'
         if hmi_popup_count > 0
@@ -1138,6 +1253,30 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
     overflow: hidden;
   }}
   .card.pad {{ padding: 14px 16px; }}
+  #tab-hw > .card {{ padding: 0; overflow: hidden; }}
+  .hw-toolbar {{
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 8px 12px;
+    background: var(--bg-surface);
+    border-bottom: 1px solid var(--border);
+  }}
+  .hw-toolbar input.search {{ min-width: 260px; }}
+  .hw-toolbar .btn {{ border-radius: 4px; font-size: 12px; font-weight: 600; padding: 4px 10px; }}
+  .hw-subhdr {{
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    padding: 8px 12px;
+    background: var(--bg-surface);
+    color: var(--ink-secondary);
+    border-bottom: 1px solid var(--border);
+  }}
+  .hw-subhdr.sub-next {{ border-top: 1px solid var(--border); }}
   #tab-xref > .card, #tab-lint > .card {{ padding: 0; }}
   #tab-xref > .card > .nw-head,
   #tab-lint > .card > .nw-head {{
@@ -1583,28 +1722,31 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
 
   <section id="tab-hw" class="tab-panel">
     {hmi_wireframe_section}
-    <div class="grid-2">
-      <div class="card pad">
-        <h3><span data-i18n="hw_mlfbs">Hardware MLFBs</span> ({len(hw_list)})</h3>
-        <ul>{hw_html}</ul>
+    <div class="card">
+      <div class="hw-toolbar">
+        <input type="search" class="search" id="hw-filter-input" data-i18n-placeholder="hw_search_placeholder" placeholder="Filter devices, MLFBs, categories..." />
+        {hw_dl_btn}
       </div>
-      <div class="card pad">
-        <h3><span data-i18n="hw_tos">Technology Objects</span> ({len(to_instances)})</h3>
-        <ul>{to_inst_html}</ul>
-        <h4 data-i18n="hw_to_types">TO Types</h4>
-        <ul>{to_type_html}</ul>
+      <textarea id="hw-csv-raw" hidden>{_esc(hw_csv_text)}</textarea>
+      <div class="hw-subhdr" data-i18n="hw_sec_devices">DEVICES &amp; MODULES</div>
+      <div style="overflow-x:auto">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th data-i18n="hw_col_station">Name / Station</th>
+              <th data-i18n="hw_col_model">Model / MLFB</th>
+              <th data-i18n="hw_col_category">Category</th>
+              <th class="num" data-i18n="hw_col_location">Rack / Slot / Address</th>
+              <th data-i18n="hw_col_fw_details">Firmware / Details</th>
+            </tr>
+          </thead>
+          <tbody>{hw_html}</tbody>
+        </table>
       </div>
-      <div class="card pad">
-        <h3><span data-i18n="hw_hmi">HMI Inventory</span> ({len(hmi_screens)} <span data-i18n="hw_screens">screens</span>, {len(hmi_widgets)} <span data-i18n="hw_widgets">widgets</span>)</h3>
-        {hmi_popup_html}
-        <ul>{hmi_html}</ul>
-        {hmi_widgets_section}
-        {hmi_btn_captions_section}
-        {hmi_captions_section}
-        {hmi_tags_section}
-        {hmi_plc_links_section}
-      </div>
+      {hw_to_section}
+      {hw_hmi_section}
     </div>
+    {f'<div class="card pad">{hmi_widgets_section}{hmi_btn_captions_section}{hmi_captions_section}{hmi_tags_section}{hmi_plc_links_section}</div>' if (hmi_widgets_section or hmi_btn_captions_section or hmi_captions_section or hmi_tags_section or hmi_plc_links_section) else ''}
     {db_section_html}
   </section>
 
@@ -1751,6 +1893,23 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
       th_network: 'Network',
       th_message: 'Message',
       hw_mlfbs: 'Hardware MLFBs',
+      hw_sec_devices: 'DEVICES & MODULES',
+      hw_sec_drives: 'DRIVES, AXES & TECHNOLOGY OBJECTS',
+      hw_sec_hmi: 'HMI INVENTORY',
+      hw_col_station: 'Name / Station',
+      hw_col_model: 'Model / MLFB',
+      hw_col_category: 'Category',
+      hw_col_location: 'Rack / Slot / Address',
+      hw_col_fw_details: 'Firmware / Details',
+      hw_col_name: 'Name',
+      hw_col_type_model: 'Type / Model',
+      hw_col_bus_addr: 'Bus / Address',
+      hw_col_details: 'Details / Parameters',
+      hw_col_screen: 'Name / Screen',
+      hw_col_type: 'Type',
+      hw_search_placeholder: 'Filter devices, MLFBs, categories...',
+      hw_dl_csv: 'Download hardware.csv',
+      hw_empty_note: 'Hardware inventory requires a full TIA Portal archive (.zap/.ap); source-only inputs do not contain station configuration.',
       hw_tos: 'Technology Objects',
       hw_to_types: 'TO Types',
       hw_hmi: 'HMI Inventory',
@@ -1861,6 +2020,23 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
       th_network: 'Red / Bloque',
       th_message: 'Mensaje',
       hw_mlfbs: 'MLFBs de Hardware',
+      hw_sec_devices: 'DISPOSITIVOS Y MÓDULOS',
+      hw_sec_drives: 'VARIADORES, EJES Y OBJETOS TECNOLÓGICOS',
+      hw_sec_hmi: 'INVENTARIO HMI',
+      hw_col_station: 'Nombre / Estación',
+      hw_col_model: 'Modelo / MLFB',
+      hw_col_category: 'Categoría',
+      hw_col_location: 'Rack / Slot / Dirección',
+      hw_col_fw_details: 'Firmware / Detalles',
+      hw_col_name: 'Nombre',
+      hw_col_type_model: 'Tipo / Modelo',
+      hw_col_bus_addr: 'Bus / Dirección',
+      hw_col_details: 'Detalles / Parámetros',
+      hw_col_screen: 'Nombre / Pantalla',
+      hw_col_type: 'Tipo',
+      hw_search_placeholder: 'Filtrar dispositivos, MLFBs, categorías...',
+      hw_dl_csv: 'Descargar hardware.csv',
+      hw_empty_note: 'El inventario de hardware requiere un archivo completo de TIA Portal (.zap/.ap); las fuentes sueltas no contienen configuración de estación.',
       hw_tos: 'Technology Objects',
       hw_to_types: 'Tipos TO',
       hw_hmi: 'Inventario HMI',
@@ -2434,6 +2610,16 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
     }});
   }});
 
+  const hwFilterEl = document.getElementById('hw-filter-input');
+  if (hwFilterEl) {{
+    hwFilterEl.addEventListener('input', () => {{
+      const q = hwFilterEl.value.trim().toLowerCase();
+      document.querySelectorAll('.hw-filter-row').forEach(tr => {{
+        const hay = tr.dataset.hwSearch || '';
+        tr.style.display = (!q || hay.includes(q)) ? '' : 'none';
+      }});
+    }});
+  }}
   document.querySelectorAll('.dl-btn').forEach(btn => {{
     btn.addEventListener('click', () => {{
       const target = document.getElementById(btn.dataset.dlTarget);

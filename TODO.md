@@ -58,3 +58,4 @@
 - [x] **Milestone `v0.7.0`** — Aligned with `open-awl` and `open-smc2` at `v0.7.0` (ISA-101.01 + IEC 61131-3 parity milestone; strict SemVer 2.0.0 adopted).
 - [x] **Milestone `v0.8.0`** — Standardized Data Tables to ISA-101.01 Section 3e (`var(--bg-surface)` `<th>`, `11px`/`700`/UPPERCASE, `7px 10px` cells, `#1D4ED8`/`#93C5FD` table links, flush cards, `8px 12px` toolbar); synced `docs/design_guidelines.md`.
 - [x] **Patch `v0.8.1`** — Fixed Dark-mode inline table badge contrast and aligned `PLCopen XML` / `Sysmac Migration` headers (`#2563EB` active switcher & `Download` buttons); synced `docs/design_guidelines.md`.
+- [x] **Milestone `v0.9.0`** — Refactored **Hardware & TOs** (`#tab-hw`) to canonical Section 3g single flush card with stacked tables, MLFB auto-classification badges, filter toolbar, `hardware.csv` export, and unit tests; synced `docs/design_guidelines.md`.

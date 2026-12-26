@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-26
+
+### Changed
+- **Hardware, Motion & Device Inventory (Section 3g):** Replaced the 3 bullet-list cards in **Hardware & TOs** (`#tab-hw`) with a single flush `.card` containing stacked Section 3g tables (`DEVICES & MODULES`, `DRIVES, AXES & TECHNOLOGY OBJECTS`, `HMI INVENTORY`), top toolbar strip (`filter` + `Download hardware.csv`), EN/ES i18n, and source-only empty state.
+- Added `classify_mlfb()` auto-classification (`6ES7` → `CPU`/`I/O`, `6SL3` → `DRIVE`, `1FK2` → `MOTOR`, `6AV2`/`6AV6` → `HMI`, `6GK7` → `CP`) with neutral slate `CATEGORY` badges.
+- Added `tests/test_hardware_3g.py` and synced `docs/design_guidelines.md` (added Section 3g) byte-for-byte from `open-smc2`.
+
 ## [0.8.1] - 2026-12-26
 
 ### Fixed
