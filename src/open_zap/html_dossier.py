@@ -824,7 +824,7 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
     z-index: 20;
     background: var(--bg-surface);
     border-bottom: 1px solid var(--border);
-    padding: 12px 18px;
+    padding: 8px 18px;
     display: flex;
     flex-wrap: wrap;
     gap: 12px;
@@ -980,6 +980,11 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
     border-left-color: var(--accent-active);
     color: var(--accent-active);
     font-weight: 600;
+  }}
+  [data-theme="dark"] .explorer-item.active {{
+    background: rgba(37, 99, 235, 0.24);
+    border-left: 3px solid #2563EB;
+    color: #E2E6EC;
   }}
   .explorer-name {{ overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }}
   .explorer-detail {{

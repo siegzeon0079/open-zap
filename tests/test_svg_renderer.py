@@ -150,7 +150,7 @@ def test_render_project_svg_dark_and_fb_box() -> None:
     assert "AxisStatus" in svg
     assert "SvgDemo &amp; Test" in svg
     # Dark theme background
-    assert "#252B33" in svg
+    assert "#2D3540" in svg
 
 
 def test_cli_svg_flag_generates_files(tmp_path: Path) -> None:

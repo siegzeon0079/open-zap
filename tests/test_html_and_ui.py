@@ -804,9 +804,20 @@ def test_compact_sidebar_and_canonical_design_guidelines_parity(tmp_path: Path) 
     assert "#FCD34D" in doc
     assert "#93C5FD" in doc
 
-    # Dark SVG canvas fill uses ISA-101 dark slate
+    # Dark SVG canvas fill & FBD neutral slate + dark Block Explorer active contrast + header padding (Z6.19)
+    assert '[data-theme="dark"] .explorer-item.active' in doc
+    assert "color: #E2E6EC;" in doc
+    assert "padding: 8px 18px;" in doc
     lad_dark = render_network_svg(nw, theme="dark", force_mode="lad")
-    assert ".bg { fill: #252B33; }" in lad_dark
+    assert ".bg { fill: #2D3540; }" in lad_dark
+    assert ".hdr-bg { fill: #252B33; }" in lad_dark
     assert "#0b1120" not in lad_dark
+    fbd_dark = render_network_svg(nw, theme="dark", force_mode="fbd")
+    assert "#333C48" in fbd_dark
+    assert "#98A2B3" in fbd_dark
+    assert "#14b8a6" not in fbd_dark.lower()
+    assert "#0d9488" not in fbd_dark.lower()
+    assert "#2dd4bf" not in fbd_dark.lower()
+    assert "#0f766e" not in fbd_dark.lower()
 
 

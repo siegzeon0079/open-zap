@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.15] - 2026-12-25
+
+### Fixed
+- **ISA-101 Neutral Slate FBD Boxes & Unified Dark SVG Shades (`Z6.19`):** Replaced legacy teal/green FBD box and rung-title colors in `src/open_zap/svg_renderer.py` with canonical ISA-101 neutral slate (Light: `#FFFFFF` body, `#E2E8F0` header, `1.5px` `#525D6B` stroke, `#1E242B` text; Dark: `#252B33` body, `#333C48` header, `1.5px` `#98A2B3` stroke, `#E2E6EC` text), and aligned the dark SVG `44px` header strip (`#252B33` with `#38414D` divider) and body `.bg` (`#2D3540`) to match `open-smc2`.
+- **Dark Block Explorer Contrast & Header Padding (`Z6.19`):** Updated `[data-theme="dark"] .explorer-item.active` text color in `src/open_zap/html_dossier.py` to `#E2E6EC` (keeping `rgba(37, 99, 235, 0.24)` background and `3px solid #2563EB` left border) and tightened `header.topbar` padding from `12px 18px` to `8px 18px`.
+
 ## [0.6.14] - 2026-12-25
 
 ### Fixed

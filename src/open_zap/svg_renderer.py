@@ -105,7 +105,7 @@ def _theme_css(theme: str) -> str:
                 "  .rung-hdr { fill: #f1f5f9; stroke: #e2e8f0; stroke-width: 1; }",
                 "  .rung-num-bg { fill: #e2e8f0; }",
                 "  .rung-num { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 11px; font-weight: bold; fill: #334155; }",
-                "  .rung-title { font-family: 'Segoe UI', Arial, sans-serif; font-size: 12px; font-weight: bold; fill: #0f766e; }",
+                "  .rung-title { font-family: 'Segoe UI', Arial, sans-serif; font-size: 12px; font-weight: bold; fill: #1E242B; }",
                 "  .rung-nid { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 10.5px; fill: #64748b; }",
                 "  .rail { stroke: #1e293b; stroke-width: 3; stroke-linecap: square; }",
                 "  .wire { stroke: #334155; stroke-width: 1.8; fill: none; }",
@@ -118,17 +118,17 @@ def _theme_css(theme: str) -> str:
                 "  .fb-hdr { fill: #dbeafe; stroke: #1e3a8a; stroke-width: 1.2; }",
                 "  .fb-def { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 11.5px; font-weight: bold; fill: #1e3a8a; }",
                 "  .fb-inst { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 10.5px; font-weight: bold; fill: #7c2d12; }",
-                "  .fn-box { fill: #ffffff; stroke: #0f766e; stroke-width: 1.8; }",
-                "  .fn-hdr { fill: #ccfbf1; stroke: #0f766e; stroke-width: 1.2; }",
-                "  .fn-def { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 11.5px; font-weight: bold; fill: #115e59; }",
+                "  .fn-box { fill: #FFFFFF; stroke: #525D6B; stroke-width: 1.5; }",
+                "  .fn-hdr { fill: #E2E8F0; stroke: #525D6B; stroke-width: 1.2; }",
+                "  .fn-def { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 11.5px; font-weight: bold; fill: #1E242B; }",
                 "  .neg-dot { fill: #ffffff; stroke: #0f172a; stroke-width: 1.6; }",
             ]
         )
     if t == "dark":
         return "\n".join(
             [
-                "  .bg { fill: #252B33; }",
-                "  .hdr-bg { fill: #2D3540; }",
+                "  .bg { fill: #2D3540; }",
+                "  .hdr-bg { fill: #252B33; }",
                 "  .hdr-line { stroke: #38414D; stroke-width: 1; }",
                 "  .hdr-title { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 13px; font-weight: 700; fill: #E2E6EC; }",
                 "  .badge-bg { fill: #2563EB; }",
@@ -137,7 +137,7 @@ def _theme_css(theme: str) -> str:
                 "  .rung-hdr { fill: #252B33; stroke: #38414D; stroke-width: 1; }",
                 "  .rung-num-bg { fill: #334155; }",
                 "  .rung-num { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 11px; font-weight: bold; fill: #e2e8f0; }",
-                "  .rung-title { font-family: 'Segoe UI', Arial, sans-serif; font-size: 12px; font-weight: bold; fill: #2dd4bf; }",
+                "  .rung-title { font-family: 'Segoe UI', Arial, sans-serif; font-size: 12px; font-weight: bold; fill: #E2E6EC; }",
                 "  .rung-nid { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 10.5px; fill: #94a3b8; }",
                 "  .rail { stroke: #cbd5e1; stroke-width: 3; stroke-linecap: square; }",
                 "  .wire { stroke: #94a3b8; stroke-width: 1.8; fill: none; }",
@@ -150,9 +150,9 @@ def _theme_css(theme: str) -> str:
                 "  .fb-hdr { fill: #1e3a8a; stroke: #60a5fa; stroke-width: 1.2; }",
                 "  .fb-def { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 11.5px; font-weight: bold; fill: #dbeafe; }",
                 "  .fb-inst { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 10.5px; font-weight: bold; fill: #fdba74; }",
-                "  .fn-box { fill: #1E242B; stroke: #2dd4bf; stroke-width: 1.8; }",
-                "  .fn-hdr { fill: #115e59; stroke: #2dd4bf; stroke-width: 1.2; }",
-                "  .fn-def { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 11.5px; font-weight: bold; fill: #ccfbf1; }",
+                "  .fn-box { fill: #252B33; stroke: #98A2B3; stroke-width: 1.5; }",
+                "  .fn-hdr { fill: #333C48; stroke: #98A2B3; stroke-width: 1.2; }",
+                "  .fn-def { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 11.5px; font-weight: bold; fill: #E2E6EC; }",
                 "  .neg-dot { fill: #1E242B; stroke: #f8fafc; stroke-width: 1.6; }",
             ]
         )
