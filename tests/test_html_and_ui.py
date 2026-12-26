@@ -819,6 +819,8 @@ def test_compact_sidebar_and_canonical_design_guidelines_parity(tmp_path: Path) 
     assert ".explorer-item .badge {" in doc
     assert "color: #CBD5E1;" in doc
     assert "explorer-name mono" not in doc
+    assert "padding: 8px 12px;" in doc
+    assert "color: #93C5FD;" in doc
     lad_dark = render_network_svg(nw, theme="dark", force_mode="lad")
     assert ".bg { fill: #2D3540; }" in lad_dark
     assert ".hdr-bg { fill: #252B33; }" in lad_dark

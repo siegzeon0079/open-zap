@@ -1,6 +1,6 @@
 """open-zap: offline Siemens TIA Portal project extractor, PLCopen exporter, SVG renderer, diff, and linter."""
 
-__version__ = "0.6.19"
+__version__ = "0.6.20"
 
 from .diff import diff_projects, format_diff_markdown
 from .extractor import (

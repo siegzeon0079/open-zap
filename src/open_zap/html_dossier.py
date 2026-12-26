@@ -907,9 +907,11 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
     padding: 4px 0;
   }}
   .tab-btn {{
-    padding: 9px 12px;
-    font-size: 12.5px;
+    font-family: inherit;
+    font-size: 13px;
     font-weight: 600;
+    line-height: 1.3;
+    padding: 8px 12px;
     color: var(--ink-secondary);
     background: transparent;
     border: none;
@@ -920,8 +922,12 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
   .tab-btn:focus {{ outline: none; }}
   .tab-btn:focus-visible {{ outline: 2px solid var(--accent-active); outline-offset: -2px; border-radius: 3px; }}
   .tab-btn.active {{
-    color: var(--accent-active);
-    border-bottom-color: var(--accent-active);
+    color: #1D4ED8;
+    border-bottom: 2px solid #2563EB;
+  }}
+  [data-theme="dark"] .tab-btn.active {{
+    color: #93C5FD;
+    border-bottom: 2px solid #2563EB;
   }}
   main {{ padding: 12px; max-width: none; width: 100%; margin: 0; }}
   .explorer-layout {{
@@ -1079,18 +1085,18 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
   .nw-actions {{ display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }}
   .view-toggle {{ display: inline-flex; border: 1px solid var(--border); border-radius: 4px; overflow: hidden; background: var(--bg-elevated); }}
   .view-toggle-btn {{
-    padding: 4px 9px;
-    font-size: 11px;
-    font-weight: 700;
-    font-family: Consolas, monospace;
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 3px 8px;
     border: none;
     border-right: 1px solid var(--border);
-    background: transparent;
-    color: var(--ink-secondary);
+    background: var(--bg-elevated);
+    color: var(--ink-primary);
     cursor: pointer;
   }}
   .view-toggle-btn:last-child {{ border-right: none; }}
-  .view-toggle-btn.active {{ background: var(--accent-active); color: #FFFFFF; }}
+  .view-toggle-btn.active {{ background: #2563EB; color: #FFFFFF; }}
   .view-toggle-btn:hover:not(.active) {{ background: var(--accent-active-bg); color: var(--ink-primary); }}
   .view-pane {{ display: none; }}
   .view-pane.active {{ display: block; }}
