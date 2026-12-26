@@ -810,6 +810,10 @@ def test_compact_sidebar_and_canonical_design_guidelines_parity(tmp_path: Path) 
     assert "padding: 8px 18px;" in doc
     assert "letter-spacing: 0.05em;" in doc
     assert "font-size: 13px;" in doc
+    assert ".explorer-item:last-child" not in doc
+    _ei_start = doc.index(".explorer-item {")
+    _ei_block = doc[_ei_start:doc.index("}", _ei_start)]
+    assert "border-bottom" not in _ei_block
     lad_dark = render_network_svg(nw, theme="dark", force_mode="lad")
     assert ".bg { fill: #2D3540; }" in lad_dark
     assert ".hdr-bg { fill: #252B33; }" in lad_dark

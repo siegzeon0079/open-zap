@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.18] - 2026-12-26
+
+### Changed
+- **Clean Block Explorer Rows (`Z6.19d`):** Removed `border-bottom: 1px solid var(--border);` from `.explorer-item` and the `.explorer-item:last-child` rule in `src/open_zap/html_dossier.py` so only the `.explorer-hdr` divider and the active row highlight / `3px solid #2563EB` left bar appear.
+
 ## [0.6.17] - 2026-12-26
 
 ### Changed

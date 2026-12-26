@@ -46,3 +46,4 @@
 - [x] **Z6.19** — Replace legacy teal FBD boxes with ISA-101 neutral slate, unify dark SVG header (`#252B33`) / body (`#2D3540`), fix dark `.explorer-item.active` contrast (`#E2E6EC`), and tighten `header.topbar` padding to `8px 18px` (`v0.6.15`).
 - [x] **Z6.19b** — Add `.fn-title` to `.fn-def` SVG CSS rules so FBD box header titles render in `#E2E6EC` (Dark) / `#1E242B` (Light) (`v0.6.16`).
 - [x] **Z6.19c** — Lock `.explorer-hdr` `letter-spacing: 0.05em` and `.explorer-item` `font-size: 13px` to match `open-awl` `v0.6.17` and `open-smc2` `v0.5.7` (`v0.6.17`).
+- [x] **Z6.19d** — Remove horizontal `border-bottom` dividers between unselected `.explorer-item` rows in Block Explorer (`v0.6.18`).

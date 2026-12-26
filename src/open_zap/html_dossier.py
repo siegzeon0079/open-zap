@@ -966,14 +966,12 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
     text-align: left;
     border: 0;
     border-left: 3px solid transparent;
-    border-bottom: 1px solid var(--border);
     background: transparent;
     color: var(--ink-primary);
     padding: 7px 10px;
     cursor: pointer;
     font-size: 13px;
   }}
-  .explorer-item:last-child {{ border-bottom: 0; }}
   .explorer-item:hover {{ background: var(--bg-surface); }}
   .explorer-item.active {{
     background: var(--accent-active-bg);
