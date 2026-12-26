@@ -1261,10 +1261,11 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
     border-radius: 6px 6px 0 0;
     margin: 0;
   }}
-  .code-toolbar .btn, .nw-actions .btn {{
+  .code-toolbar .btn, .nw-actions .btn, .copy-png-btn, .copy-active-png-btn {{
     font-family: inherit;
     font-size: 12px;
     font-weight: 600;
+    line-height: 1.2;
     padding: 5px 10px;
     border-radius: 4px;
     background: #FFFFFF;

@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.25] - 2026-12-26
+
+### Changed
+- **Visualizer Typography Parity (`Z6.26`):** Locked `.copy-png-btn` / `.copy-active-png-btn` (and `.code-toolbar .btn` / `.nw-actions .btn`) to `font-family: inherit; font-size: 12px; font-weight: 600; line-height: 1.2; padding: 5px 10px; border-radius: 4px;`, and updated `graph.py` SFC font scale to `11.5px` (`600` / `700` initial step) for step labels and `10.5px` (`500`) for transition/action/badge labels.
+
 ## [0.6.24] - 2026-12-26
 
 ### Fixed

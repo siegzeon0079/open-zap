@@ -505,10 +505,11 @@ class GraphSequence:
             ".oz-g-step { fill: var(--svg-box, #FFFFFF); stroke: var(--svg-box-stroke, #525D6B); stroke-width: 1.8; }",
             ".oz-g-step-init { fill: var(--svg-box, #FFFFFF); stroke: #2563EB; stroke-width: 2.0; }",
             ".oz-g-step-inner { fill: none; stroke: #2563EB; stroke-width: 1.2; }",
-            ".oz-g-txt { font-size: 11px; font-weight: 600; fill: var(--svg-var-lbl, #1E242B); }",
-            ".oz-g-sub { font-size: 10px; fill: var(--svg-pin-lbl, #525D6B); }",
+            ".oz-g-txt { font-size: 11.5px; font-weight: 600; fill: var(--svg-var-lbl, #1E242B); }",
+            ".oz-g-txt-init { font-size: 11.5px; font-weight: 700; fill: var(--svg-var-lbl, #1E242B); }",
+            ".oz-g-sub { font-size: 10.5px; font-weight: 500; fill: var(--svg-pin-lbl, #525D6B); }",
             ".oz-g-trans-bar { stroke: var(--svg-rail, #1E242B); stroke-width: 3; }",
-            ".oz-g-trans-lbl { font-size: 10px; fill: var(--svg-pin-lbl, #525D6B); }",
+            ".oz-g-trans-lbl { font-size: 10.5px; font-weight: 500; fill: var(--svg-pin-lbl, #525D6B); }",
             ".oz-g-rail { stroke: var(--svg-rail, #1E242B); stroke-width: 2.5; }",
             ".oz-g-rail-sim { stroke: var(--svg-rail, #1E242B); stroke-width: 1.8; }",
             ".oz-g-edge { fill: none; stroke: var(--svg-wire, #525D6B); stroke-width: 1.5; }",
@@ -589,8 +590,9 @@ class GraphSequence:
                         f'<rect x="{x - w/2 + 4:.1f}" y="{y - h/2 + 4:.1f}" width="{w - 8}" '
                         f'height="{h - 8}" rx="2" class="oz-g-step-inner" />'
                     )
+                txt_cls = "oz-g-txt-init" if (step and step.init) else "oz-g-txt"
                 parts.append(
-                    f'<text x="{x:.1f}" y="{y + 4:.1f}" text-anchor="middle" class="oz-g-txt">{esc(label)}</text>'
+                    f'<text x="{x:.1f}" y="{y + 4:.1f}" text-anchor="middle" class="{txt_cls}">{esc(label)}</text>'
                 )
                 if step and step.actions:
                     act_txt = f"{len(step.actions)} act"
