@@ -120,7 +120,7 @@ def _theme_css(theme: str) -> str:
                 "  .fb-inst { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 10.5px; font-weight: bold; fill: #7c2d12; }",
                 "  .fn-box { fill: #FFFFFF; stroke: #525D6B; stroke-width: 1.5; }",
                 "  .fn-hdr { fill: #E2E8F0; stroke: #525D6B; stroke-width: 1.2; }",
-                "  .fn-def { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 11.5px; font-weight: bold; fill: #1E242B; }",
+                "  .fn-def, .fn-title { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 11.5px; font-weight: bold; fill: #1E242B; }",
                 "  .neg-dot { fill: #ffffff; stroke: #0f172a; stroke-width: 1.6; }",
             ]
         )
@@ -152,7 +152,7 @@ def _theme_css(theme: str) -> str:
                 "  .fb-inst { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 10.5px; font-weight: bold; fill: #fdba74; }",
                 "  .fn-box { fill: #252B33; stroke: #98A2B3; stroke-width: 1.5; }",
                 "  .fn-hdr { fill: #333C48; stroke: #98A2B3; stroke-width: 1.2; }",
-                "  .fn-def { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 11.5px; font-weight: bold; fill: #E2E6EC; }",
+                "  .fn-def, .fn-title { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 11.5px; font-weight: bold; fill: #E2E6EC; }",
                 "  .neg-dot { fill: #1E242B; stroke: #f8fafc; stroke-width: 1.6; }",
             ]
         )

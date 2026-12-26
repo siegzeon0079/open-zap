@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.16] - 2026-12-26
+
+### Fixed
+- **FBD Box Header Title Contrast (`Z6.19b`):** Added `.fn-title` to the `.fn-def` SVG CSS rules in `src/open_zap/svg_renderer.py` so FBD box header titles (`Contact`, `>=1`, `=`) render in `#E2E6EC` in Dark Mode and `#1E242B` in Light Mode instead of defaulting to black.
+
 ## [0.6.15] - 2026-12-25
 
 ### Fixed

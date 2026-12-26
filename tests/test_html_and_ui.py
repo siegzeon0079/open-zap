@@ -815,6 +815,8 @@ def test_compact_sidebar_and_canonical_design_guidelines_parity(tmp_path: Path) 
     fbd_dark = render_network_svg(nw, theme="dark", force_mode="fbd")
     assert "#333C48" in fbd_dark
     assert "#98A2B3" in fbd_dark
+    assert ".fn-def, .fn-title" in fbd_dark
+    assert "fill: #E2E6EC;" in fbd_dark
     assert "#14b8a6" not in fbd_dark.lower()
     assert "#0d9488" not in fbd_dark.lower()
     assert "#2dd4bf" not in fbd_dark.lower()
