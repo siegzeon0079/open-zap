@@ -421,6 +421,295 @@ def _demo_graph_sfc() -> dict[str, Any]:
     }
 
 
+def _demo_packaging_cell_hmi() -> dict[str, Any]:
+    """Synthetic clean-room TIA Portal Packaging Cell (HMI + HW + Lint) demo."""
+    overview_widgets = [
+        {"name": "Header_Title", "class": "TextField", "caption": "PACKAGING CELL — OVERVIEW", "left": 16, "top": 12, "width": 768, "height": 44},
+        {"name": "Btn_AutoStart", "class": "Button", "caption": "AUTO START", "left": 24, "top": 80, "width": 160, "height": 64},
+        {"name": "Btn_StopCycle", "class": "Button", "caption": "CYCLE STOP", "left": 204, "top": 80, "width": 160, "height": 64},
+        {"name": "Btn_HomeAxis", "class": "Button", "caption": "HOME SEAL AXIS", "left": 384, "top": 80, "width": 170, "height": 64},
+        {"name": "Lamp_Run", "class": "Circle", "caption": "RUN", "left": 600, "top": 86, "width": 52, "height": 52},
+        {"name": "Lamp_Fault", "class": "Circle", "caption": "FLT", "left": 680, "top": 86, "width": 52, "height": 52},
+        {"name": "IO_SealTemp", "class": "IOField", "caption": "185.0 °C", "left": 24, "top": 180, "width": 220, "height": 48},
+        {"name": "IO_PackCount", "class": "IOField", "caption": "1420 pcs", "left": 268, "top": 180, "width": 220, "height": 48},
+        {"name": "IO_LineSpeed", "class": "IOField", "caption": "45.0 ppm", "left": 512, "top": 180, "width": 220, "height": 48},
+        {"name": "Txt_Status", "class": "TextField", "caption": "S210 SealAxis Ready — KTP700 Basic", "left": 24, "top": 264, "width": 708, "height": 52},
+    ]
+    recipe_widgets = [
+        {"name": "Recipe_Header", "class": "TextField", "caption": "RECIPE & SEAL PARAMETERS", "left": 16, "top": 12, "width": 768, "height": 44},
+        {"name": "IO_TempSP", "class": "IOField", "caption": "Temp SP: 185 °C", "left": 24, "top": 88, "width": 240, "height": 48},
+        {"name": "IO_DwellMs", "class": "IOField", "caption": "Dwell: 350 ms", "left": 288, "top": 88, "width": 240, "height": 48},
+        {"name": "Btn_LoadRecipe", "class": "Button", "caption": "LOAD RECIPE", "left": 24, "top": 172, "width": 180, "height": 60},
+        {"name": "Btn_SaveRecipe", "class": "Button", "caption": "SAVE RECIPE", "left": 228, "top": 172, "width": 180, "height": 60},
+        {"name": "Btn_BackMain", "class": "Button", "caption": "OVERVIEW", "left": 584, "top": 388, "width": 180, "height": 60},
+    ]
+    return {
+        "project_name": "PackagingCell_HMI_HW_Demo",
+        "source": "demo/packaging_cell_hmi",
+        "out_slug": "packaging_cell_hmi",
+        "metadata": {"ap_file": "PackagingCell.ap19", "tia_version": "V19", "products": ["TIA Portal V19", "WinCC Basic V19"]},
+        "plf_stats": {
+            "plf_bytes": 0,
+            "zlib_chunks": 0,
+            "chained_blobs": 0,
+            "ident_xml_parts": 1,
+            "unique_rids": 12,
+            "resolved_refs": 12,
+            "total_refs": 12,
+            "resolution_pct": 100.0,
+        },
+        "hardware_mlfbs": [
+            "6ES7 515-2AM02-0AB0",
+            "6ES7 155-6AU01-0BN0",
+            "6SL3 210-5HB10-4UF0",
+            "6AV2 123-2GB03-0AX0",
+        ],
+        "technology_objects": {
+            "types": ["FBT.TO.SMC.TO_PositioningAxis.V6.0"],
+            "instances": ["SealAxis_1", "FeedAxis_2"],
+        },
+        "hmi_inventory": {
+            "has_hmi_runtime_file": True,
+            "screens": ["PackagingOverview", "RecipeControl"],
+            "widgets": [w["name"] for w in overview_widgets + recipe_widgets],
+            "widget_details": overview_widgets + recipe_widgets,
+            "screen_layouts": [
+                {"name": "PackagingOverview", "width": 800, "height": 480, "widgets": overview_widgets},
+                {"name": "RecipeControl", "width": 800, "height": 480, "widgets": recipe_widgets},
+            ],
+            "captions": [
+                "PACKAGING CELL — OVERVIEW",
+                "AUTO START",
+                "CYCLE STOP",
+                "HOME SEAL AXIS",
+                "RECIPE & SEAL PARAMETERS",
+                "LOAD RECIPE",
+                "SAVE RECIPE",
+            ],
+            "button_captions": ["AUTO START", "CYCLE STOP", "HOME SEAL AXIS", "LOAD RECIPE", "SAVE RECIPE", "OVERVIEW"],
+            "hmi_tags": ["HMI_AutoStart", "HMI_CycleStop", "HMI_SealTempSP", "HMI_PackCount", "SealHeaterCmd"],
+            "plc_tag_links": [
+                {"tag": "HMI_AutoStart", "networks": [1]},
+                {"tag": "SealHeaterCmd", "networks": [1, 2]},
+                {"tag": "FaultLatch", "networks": [2]},
+            ],
+            "popup_screens": 1,
+        },
+        "tag_addresses": [
+            {"name": "HMI_AutoStart", "address": "%I0.0"},
+            {"name": "SafetyGateOK", "address": "%I0.1"},
+            {"name": "HeaterTempOK", "address": "%I0.2"},
+            {"name": "SealHeaterCmd", "address": "%Q0.0"},
+            {"name": "ConveyorRunOut", "address": "%Q0.1"},
+            {"name": "FaultLatch", "address": "%M10.0"},
+        ],
+        "networks": [
+            {
+                "index": 1,
+                "nid": "10",
+                "source": "DEMO",
+                "language": "LAD",
+                "elements": [
+                    {"uid": "1", "kind": "Part", "name": "Contact", "instance": None, "pins": {"operand": "HMI_AutoStart"}, "negated": False, "negated_pins": []},
+                    {"uid": "2", "kind": "Part", "name": "Contact", "instance": None, "pins": {"operand": "SafetyGateOK"}, "negated": False, "negated_pins": []},
+                    {"uid": "3", "kind": "Part", "name": "Coil", "instance": None, "pins": {"operand": "SealHeaterCmd"}, "negated": False, "negated_pins": []},
+                ],
+                "wires": [
+                    {"uid": "w1", "powerrail": True, "negated": False, "powerrail_links": [{"to_uid": "1", "to_pin": "in", "negated": False}], "pcon_links": [], "ocon_links": []},
+                    {"uid": "w2", "powerrail": False, "negated": False, "powerrail_links": [], "pcon_links": [{"from_uid": "1", "from_pin": "out", "to_uid": "2", "to_pin": "in", "negated": False}, {"from_uid": "2", "from_pin": "out", "to_uid": "3", "to_pin": "in", "negated": False}], "ocon_links": []},
+                ],
+                "operands": ["HMI_AutoStart", "SafetyGateOK", "SealHeaterCmd"],
+                "operand_details": [],
+            },
+            {
+                "index": 2,
+                "nid": "20",
+                "source": "DEMO",
+                "language": "LAD",
+                "elements": [
+                    # Intentional OZ001 (duplicate Coil on SealHeaterCmd) + OZ002 (unpaired SCoil on FaultLatch)
+                    {"uid": "10", "kind": "Part", "name": "Contact", "instance": None, "pins": {"operand": "HeaterTempOK"}, "negated": True, "negated_pins": ["operand"]},
+                    {"uid": "11", "kind": "Part", "name": "Coil", "instance": None, "pins": {"operand": "SealHeaterCmd"}, "negated": False, "negated_pins": []},
+                    {"uid": "12", "kind": "Part", "name": "SCoil", "instance": None, "pins": {"operand": "FaultLatch"}, "negated": False, "negated_pins": []},
+                ],
+                "wires": [
+                    {"uid": "w10", "powerrail": True, "negated": False, "powerrail_links": [{"to_uid": "10", "to_pin": "in", "negated": False}], "pcon_links": [], "ocon_links": []},
+                    {"uid": "w11", "powerrail": False, "negated": False, "powerrail_links": [], "pcon_links": [{"from_uid": "10", "from_pin": "out", "to_uid": "11", "to_pin": "in", "negated": False}, {"from_uid": "11", "from_pin": "out", "to_uid": "12", "to_pin": "in", "negated": False}], "ocon_links": []},
+                ],
+                "operands": ["HeaterTempOK", "SealHeaterCmd", "FaultLatch"],
+                "operand_details": [],
+            },
+            {
+                "index": 3,
+                "nid": "30",
+                "source": "DEMO",
+                "language": "LAD",
+                "elements": [
+                    # Intentional OZ003 warning: unguarded Execute := TRUE on MC_MOVEABSOLUTE
+                    {"uid": "20", "kind": "Call", "name": "MC_MOVEABSOLUTE", "instance": "MC_SealMove_DB", "pins": {"Axis": "SealAxis_1", "Execute": "TRUE", "Position": "120.0", "Velocity": "400.0", "Done": "SealPosDone"}, "negated": False, "negated_pins": []},
+                ],
+                "wires": [
+                    {"uid": "w20", "powerrail": True, "negated": False, "powerrail_links": [{"to_uid": "20", "to_pin": "en", "negated": False}], "pcon_links": [], "ocon_links": []},
+                ],
+                "operands": ["SealAxis_1", "TRUE", "120.0", "400.0", "SealPosDone"],
+                "operand_details": [],
+            },
+        ],
+        "scl_blocks": [],
+        "graph_blocks": [],
+    }
+
+
+def _demo_process_pid_scl() -> dict[str, Any]:
+    """Synthetic clean-room TIA Portal Process PID (SCL + FB + LAD) demo."""
+    pid_loop_scl = "\n".join(
+        [
+            "// Process temperature PID supervisory block",
+            "IF NOT LoopSafetyOK THEN",
+            "    LoopMode := 0;",
+            "    ValveOutput := 0.0;",
+            "END_IF;",
+            "",
+            "CASE LoopMode OF",
+            "    0: // Safe standby",
+            "        HeaterEnable := FALSE;",
+            "        IF AutoStartCmd AND LoopSafetyOK THEN",
+            "            LoopMode := 10;",
+            "        END_IF;",
+            "    10: // Pre-heat & sensor filter",
+            "        HeaterEnable := TRUE;",
+            "        TempSum := 0.0;",
+            "        FOR SampleIdx := 0 TO 3 DO",
+            "            TempSum := TempSum + TempSamples[SampleIdx];",
+            "        END_FOR;",
+            "        FilteredTemp := TempSum / 4.0;",
+            "        IF FilteredTemp >= PreheatMin THEN",
+            "            LoopMode := 20;",
+            "        END_IF;",
+            "    20: // Closed-loop PID_Compact regulation",
+            "        PID_Compact_DB(",
+            "            Setpoint := TempSetpoint,",
+            "            Input := FilteredTemp,",
+            "            Mode := 3,",
+            "            Output => ValveOutput",
+            "        );",
+            "        IF FilteredTemp > HighTempLimit THEN",
+            "            HighTempAlarm := TRUE;",
+            "            LoopMode := 0;",
+            "        END_IF;",
+            "ELSE",
+            "    LoopMode := 0;",
+            "    HeaterEnable := FALSE;",
+            "END_CASE;",
+        ]
+    )
+    scaling_fb_scl = "\n".join(
+        [
+            "// Linear engineering-unit scaling helper FB",
+            "IF RawCounts <= 0 THEN",
+            "    EngValue := EngMin;",
+            "ELSIF RawCounts >= 27648 THEN",
+            "    EngValue := EngMax;",
+            "ELSE",
+            "    EngValue := EngMin + (INT_TO_REAL(RawCounts) / 27648.0) * (EngMax - EngMin);",
+            "END_IF;",
+        ]
+    )
+    return {
+        "project_name": "ProcessPID_SCL_Demo",
+        "source": "demo/process_pid_scl",
+        "out_slug": "process_pid_scl",
+        "metadata": {"ap_file": "ProcessPID.ap20", "tia_version": "V20", "products": ["TIA Portal V20"]},
+        "plf_stats": {
+            "plf_bytes": 0,
+            "zlib_chunks": 0,
+            "chained_blobs": 0,
+            "ident_xml_parts": 1,
+            "unique_rids": 10,
+            "resolved_refs": 10,
+            "total_refs": 10,
+            "resolution_pct": 100.0,
+        },
+        "hardware_mlfbs": [
+            "6ES7 516-3AN02-0AB0",
+            "6ES7 531-7KF00-0AB0",
+            "6ES7 532-5HF00-0AB0",
+        ],
+        "technology_objects": {
+            "types": ["FBT.TO.PID.PID_Compact.V2.4"],
+            "instances": ["PID_Compact_DB"],
+        },
+        "hmi_inventory": {"has_hmi_runtime_file": False, "screens": ["PID_Faceplate"], "widgets": []},
+        "tag_addresses": [
+            {"name": "AutoStartCmd", "address": "%I0.0"},
+            {"name": "LoopSafetyOK", "address": "%I0.1"},
+            {"name": "HeaterEnable", "address": "%Q0.0"},
+            {"name": "HighTempAlarm", "address": "%Q0.1"},
+            {"name": "TempSetpoint", "address": "%MD20"},
+            {"name": "FilteredTemp", "address": "%MD24"},
+            {"name": "ValveOutput", "address": "%MD28"},
+        ],
+        "networks": [
+            {
+                "index": 1,
+                "nid": "10",
+                "source": "DEMO",
+                "language": "LAD",
+                "elements": [
+                    {"uid": "1", "kind": "Part", "name": "Contact", "instance": None, "pins": {"operand": "LoopSafetyOK"}, "negated": False, "negated_pins": []},
+                    {"uid": "2", "kind": "Part", "name": "Contact", "instance": None, "pins": {"operand": "HeaterEnable"}, "negated": False, "negated_pins": []},
+                    {"uid": "3", "kind": "Part", "name": "Coil", "instance": None, "pins": {"operand": "SSR_Output"}, "negated": False, "negated_pins": []},
+                ],
+                "wires": [
+                    {"uid": "w1", "powerrail": True, "negated": False, "powerrail_links": [{"to_uid": "1", "to_pin": "in", "negated": False}], "pcon_links": [], "ocon_links": []},
+                    {"uid": "w2", "powerrail": False, "negated": False, "powerrail_links": [], "pcon_links": [{"from_uid": "1", "from_pin": "out", "to_uid": "2", "to_pin": "in", "negated": False}, {"from_uid": "2", "from_pin": "out", "to_uid": "3", "to_pin": "in", "negated": False}], "ocon_links": []},
+                ],
+                "operands": ["LoopSafetyOK", "HeaterEnable", "SSR_Output"],
+                "operand_details": [],
+            },
+        ],
+        "scl_blocks": [
+            {
+                "index": 1,
+                "name": "FB_TempPID_Controller",
+                "inferred_name": "FB_TempPID_Controller",
+                "source": "DEMO",
+                "version": "2.4",
+                "line_count": len(pid_loop_scl.splitlines()),
+                "code": pid_loop_scl,
+                "symbols": [
+                    "LoopSafetyOK",
+                    "LoopMode",
+                    "ValveOutput",
+                    "HeaterEnable",
+                    "AutoStartCmd",
+                    "TempSum",
+                    "SampleIdx",
+                    "TempSamples",
+                    "FilteredTemp",
+                    "PreheatMin",
+                    "TempSetpoint",
+                    "HighTempLimit",
+                    "HighTempAlarm",
+                ],
+                "calls": ["PID_Compact"],
+            },
+            {
+                "index": 2,
+                "name": "FB_AnalogScale",
+                "inferred_name": "FB_AnalogScale",
+                "source": "DEMO",
+                "version": "1.0",
+                "line_count": len(scaling_fb_scl.splitlines()),
+                "code": scaling_fb_scl,
+                "symbols": ["RawCounts", "EngValue", "EngMin", "EngMax"],
+                "calls": ["INT_TO_REAL"],
+            },
+        ],
+        "graph_blocks": [],
+    }
+
+
 def _index_html() -> str:
     return """<!DOCTYPE html>
 <html lang="en" data-theme="light" data-layout="classic">
@@ -726,6 +1015,8 @@ def _index_html() -> str:
       <option id="demo-servo" value="./demos/servo_station.html?v=__OPEN_AWL_ZAP_HASH__" data-i18n="demo_servo" selected>Servo (LAD)</option>
       <option id="demo-conveyor" value="./demos/conveyor_scl_lad.html?v=__OPEN_AWL_ZAP_HASH__" data-i18n="demo_conveyor">Conveyor (SCL/LAD)</option>
       <option id="demo-graph" value="./demos/graph_sfc_demo.html?v=__OPEN_AWL_ZAP_HASH__" data-i18n="demo_graph">GRAPH (SFC)</option>
+      <option id="demo-packaging" value="./demos/packaging_cell_hmi.html?v=__OPEN_AWL_ZAP_HASH__" data-i18n="demo_packaging">Packaging Cell (HMI + HW)</option>
+      <option id="demo-pid" value="./demos/process_pid_scl.html?v=__OPEN_AWL_ZAP_HASH__" data-i18n="demo_pid">Process PID (SCL + FB)</option>
     </select>
   </div>
   <div class="drop-zone" id="drop-zone" role="button" tabindex="0">
@@ -792,6 +1083,8 @@ def _index_html() -> str:
       demo_servo: "Servo (LAD)",
       demo_conveyor: "Conveyor (SCL/LAD)",
       demo_graph: "GRAPH (SFC)",
+      demo_packaging: "Packaging Cell (HMI + HW)",
+      demo_pid: "Process PID (SCL + FB)",
       drop_prompt: "Drop a .zap*, .zip, or SimaticML .xml archive here, or click to select",
       diff_old: "Old:",
       diff_new: "New:",
@@ -827,6 +1120,8 @@ def _index_html() -> str:
       demo_servo: "Servo (LAD)",
       demo_conveyor: "Conveyor (SCL/LAD)",
       demo_graph: "GRAPH (SFC)",
+      demo_packaging: "Celda Empaque (HMI + HW)",
+      demo_pid: "PID Proceso (SCL + FB)",
       drop_prompt: "Arrastra un archivo .zap*, .zip o SimaticML .xml aquí, o haz clic para seleccionar",
       diff_old: "Anterior:",
       diff_new: "Nuevo:",
@@ -1207,6 +1502,12 @@ def build_pages(out_dir: Path) -> dict[str, Path]:
     graph_path = demos_dir / "graph_sfc_demo.html"
     graph_path.write_text(render_html_dossier(_demo_graph_sfc(), theme="light"), encoding="utf-8")
 
+    packaging_path = demos_dir / "packaging_cell_hmi.html"
+    packaging_path.write_text(render_html_dossier(_demo_packaging_cell_hmi(), theme="light"), encoding="utf-8")
+
+    pid_path = demos_dir / "process_pid_scl.html"
+    pid_path.write_text(render_html_dossier(_demo_process_pid_scl(), theme="light"), encoding="utf-8")
+
     # Main ISA-101 app shell
     index_path = out_dir / "index.html"
     index_path.write_text(
@@ -1220,6 +1521,8 @@ def build_pages(out_dir: Path) -> dict[str, Path]:
         "servo_demo": servo_path,
         "conveyor_demo": conveyor_path,
         "graph_demo": graph_path,
+        "packaging_demo": packaging_path,
+        "pid_demo": pid_path,
         "index": index_path,
     }
 

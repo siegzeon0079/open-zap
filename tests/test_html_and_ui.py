@@ -700,8 +700,51 @@ def test_block_explorer_master_detail_and_locked_pages_shell(tmp_path: Path) -> 
     assert "Servo (LAD)" in index_txt
     assert "Conveyor (SCL/LAD)" in index_txt
     assert "GRAPH (SFC)" in index_txt
+    assert "Packaging Cell (HMI + HW)" in index_txt
+    assert "Celda Empaque (HMI + HW)" in index_txt
+    assert "Process PID (SCL + FB)" in index_txt
+    assert "PID Proceso (SCL + FB)" in index_txt
+    assert 'id="demo-packaging"' in index_txt
+    assert 'id="demo-pid"' in index_txt
     assert "align-items: stretch;" in doc
     assert "min-height: 520px;" in doc
+
+
+def test_build_pages_generates_all_five_demos(tmp_path: Path) -> None:
+    import sys
+
+    scripts_dir = str(Path(__file__).resolve().parent.parent / "scripts")
+    if scripts_dir not in sys.path:
+        sys.path.insert(0, scripts_dir)
+    from build_pages import build_pages
+
+    written = build_pages(tmp_path / "_site")
+    for key in ("servo_demo", "conveyor_demo", "graph_demo", "packaging_demo", "pid_demo"):
+        assert key in written
+        assert written[key].is_file()
+
+    index_txt = written["index"].read_text(encoding="utf-8")
+    for opt_id in ("demo-servo", "demo-conveyor", "demo-graph", "demo-packaging", "demo-pid"):
+        assert f'id="{opt_id}"' in index_txt
+
+    pkg_html = written["packaging_demo"].read_text(encoding="utf-8")
+    assert "6ES7 515-2AM02-0AB0" in pkg_html
+    assert "6ES7 155-6AU01-0BN0" in pkg_html
+    assert "6SL3 210-5HB10-4UF0" in pkg_html
+    assert "6AV2 123-2GB03-0AX0" in pkg_html
+    assert "PackagingOverview" in pkg_html
+    assert "RecipeControl" in pkg_html
+    assert "HMI Screen Wireframe Preview" in pkg_html
+    assert "OZ001" in pkg_html
+    assert "OZ002" in pkg_html
+    assert "OZ003" in pkg_html
+
+    pid_html = written["pid_demo"].read_text(encoding="utf-8")
+    assert "FB_TempPID_Controller" in pid_html
+    assert "PID_Compact" in pid_html
+    assert "FB_AnalogScale" in pid_html
+    assert "plcopen.xml" in pid_html
+    assert "sysmac_program.st" in pid_html
 
 
 def test_isa101_44px_svg_header_strip_no_dark_navy() -> None:

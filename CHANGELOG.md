@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-26
+
+### Added
+- **Expanded Built-In Instant Demo Library (`scripts/build_pages.py`):** Expanded the `DEMOS` dropdown from 3 to 5 clean-room MIT synthetic demos by adding:
+  - **Packaging Cell (HMI + HW)** (`demos/packaging_cell_hmi.html`): Showcases S7-1500 (`6ES7 515-2AM02-0AB0`), ET 200SP (`6ES7 155-6AU01-0BN0`), SINAMICS S210 (`6SL3 210-5HB10-4UF0`), KTP700 Basic (`6AV2 123-2GB03-0AX0`), Technology Objects, multi-screen WinCC HMI SVG wireframes, watch-table tag addresses, and LAD lint diagnostics (`OZ001`–`OZ003`).
+  - **Process PID (SCL + FB)** (`demos/process_pid_scl.html`): Multi-block SCL + LAD project with structured `CASE`/`FOR`/`IF` logic, `PID_Compact` call, rich tag cross-references, and Sysmac Migration + PLCopen XML export.
+- Updated `tests/test_html_and_ui.py` to verify all 5 demo HTML files, `#demo-select` options, and rendered Hardware/HMI/SCL sections.
+
 ## [0.10.0] - 2026-12-26
 
 ### Changed
