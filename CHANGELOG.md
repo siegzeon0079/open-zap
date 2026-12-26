@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.10] - 2026-12-25
+
+### Added
+- **OpenPLC/Beremiz-Ready PLCopen TC6 XML (`Z6.15`):** `src/open_zap/plcopen.py` now emits `<configuration name="Config0"><resource name="Res0"><task name="MainTask" priority="0" interval="T#20ms"><pouInstance name="Inst0" typeName="<entry_pou>"/></task></resource></configuration>` (preferring `OB1` / `Main` / first `program` POU), sanitizes & deduplicates `<pou>` and `<globalVars>` IEC 61131-3 identifiers (preserving original names in `<documentation>`), normalizes `<globalVars>` addresses to strict IEC format (`%IX`, `%QX`, `%MX`, `%IB/%IW/%ID`, `%QB/%QW/%QD`, `%MB/%MW/%MD`) while skipping block-table/non-IEC addresses, pretty-prints with `ET.indent(tree, space="  ")`, and defaults `productVersion` to `open_zap.__version__`.
+- **Wide-Monitor (`1920px+`) Responsive LAD SVG Layout (`Z6.15`):** `src/open_zap/svg_renderer.py` now emits `class="logic-svg lad-svg"` on LAD SVGs (`width <= 1600`), `class="logic-svg lad-svg wide-svg"` when `width > 1600`, and `class="logic-svg fbd-svg"` on FBD SVGs. `src/open_zap/html_dossier.py` CSS fills `100%` width for `.lad-svg`, scrolls horizontally at 1:1 scale for `.lad-svg.wide-svg` (`max-width: none`), and caps `.fbd-svg` at `max-width: 100%`.
+
 ## [0.6.9] - 2026-12-24
 
 ### Added

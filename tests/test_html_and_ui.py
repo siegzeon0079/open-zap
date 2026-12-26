@@ -573,3 +573,61 @@ def test_multi_screen_hmi_wireframes_and_selector_pills() -> None:
     assert 'id="hmi-wireframe-raw-svg-1"' in doc
 
 
+def test_wide_monitor_lad_svg_classes_and_css() -> None:
+    """LAD SVGs <= 1600px fill 100%, > 1600px get wide-svg horizontal scroll, FBD stays compact."""
+    import xml.etree.ElementTree as ET
+
+    from open_zap.svg_renderer import render_network_svg
+
+    normal_nw = {
+        "index": 1,
+        "language": "LAD",
+        "elements": [
+            {"uid": "1", "kind": "Part", "name": "Contact", "pins": {"operand": "Start"}},
+            {"uid": "2", "kind": "Part", "name": "Coil", "pins": {"operand": "Motor"}},
+        ],
+        "wires": [
+            {"powerrail": True, "powerrail_links": [{"to_uid": "1", "to_pin": "in"}], "pcon_links": []},
+            {"powerrail": False, "powerrail_links": [], "pcon_links": [{"from_uid": "1", "from_pin": "out", "to_uid": "2", "to_pin": "in"}]},
+        ],
+    }
+
+    wide_elements = [
+        {"uid": str(i), "kind": "Part", "name": "Contact", "pins": {"operand": f"Wide_Cond_{i}"}}
+        for i in range(1, 16)
+    ] + [{"uid": "16", "kind": "Part", "name": "Coil", "pins": {"operand": "Wide_Out"}}]
+    wide_wires = [
+        {"powerrail": True, "powerrail_links": [{"to_uid": "1", "to_pin": "in"}], "pcon_links": []},
+    ] + [
+        {"powerrail": False, "powerrail_links": [], "pcon_links": [{"from_uid": str(i), "from_pin": "out", "to_uid": str(i + 1), "to_pin": "in"}]}
+        for i in range(1, 16)
+    ]
+    wide_nw = {"index": 2, "language": "LAD", "elements": wide_elements, "wires": wide_wires}
+
+    normal_svg = render_network_svg(normal_nw, force_mode="lad")
+    wide_svg = render_network_svg(wide_nw, force_mode="lad")
+    fbd_svg = render_network_svg(normal_nw, force_mode="fbd")
+
+    assert 'class="logic-svg lad-svg"' in normal_svg
+    assert "wide-svg" not in normal_svg
+    assert int(ET.fromstring(normal_svg).attrib["width"]) <= 1600
+
+    assert 'class="logic-svg lad-svg wide-svg"' in wide_svg
+    assert int(ET.fromstring(wide_svg).attrib["width"]) > 1600
+
+    assert 'class="logic-svg fbd-svg"' in fbd_svg
+
+    proj = {
+        "project_name": "WideMonitorDemo",
+        "metadata": {"tia_version": "V18"},
+        "networks": [normal_nw, wide_nw],
+        "scl_blocks": [],
+        "graph_blocks": [],
+        "hmi_inventory": {"has_hmi_runtime_file": False, "screens": [], "widgets": []},
+    }
+    doc = render_html_dossier(proj, lang="en")
+    assert ".svg-slot svg.lad-svg { display: block; width: 100%; height: auto; }" in doc
+    assert ".svg-slot svg.lad-svg.wide-svg { display: block; width: auto; min-width: 100%; max-width: none; height: auto; }" in doc
+    assert ".svg-slot svg.fbd-svg { display: block; max-width: 100%; height: auto; }" in doc
+
+

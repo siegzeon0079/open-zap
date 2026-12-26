@@ -1122,10 +1122,11 @@ def _render_svg_sheet(
         y_cursor += lay["rung_h"] + _RUNG_GAP
 
     svg_h = max(y_cursor + 12.0, 180.0)
+    lad_svg_class = "logic-svg lad-svg wide-svg" if svg_w > 1600 else "logic-svg lad-svg"
 
     parts: list[str] = [
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{svg_w:.0f}" height="{svg_h:.0f}" '
-        f'viewBox="0 0 {svg_w:.0f} {svg_h:.0f}">',
+        f'viewBox="0 0 {svg_w:.0f} {svg_h:.0f}" class="{lad_svg_class}">',
         "<defs><style><![CDATA[",
         css,
         "]]></style></defs>",
@@ -1220,7 +1221,8 @@ def render_fbd_network_svg(
     if not elements:
         svg_w, svg_h = 520.0, 140.0
         return "\n".join([
-            f'<svg xmlns="http://www.w3.org/2000/svg" width="{svg_w:.0f}" height="{svg_h:.0f}" viewBox="0 0 {svg_w:.0f} {svg_h:.0f}">',
+            f'<svg xmlns="http://www.w3.org/2000/svg" width="{svg_w:.0f}" height="{svg_h:.0f}" '
+            f'viewBox="0 0 {svg_w:.0f} {svg_h:.0f}" class="logic-svg fbd-svg">',
             "<defs><style><![CDATA[",
             css,
             "]]></style></defs>",
@@ -1541,7 +1543,7 @@ def render_fbd_network_svg(
 
     parts: list[str] = [
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{svg_w:.0f}" height="{svg_h:.0f}" '
-        f'viewBox="0 0 {svg_w:.0f} {svg_h:.0f}">',
+        f'viewBox="0 0 {svg_w:.0f} {svg_h:.0f}" class="logic-svg fbd-svg">',
         "<defs><style><![CDATA[",
         css,
         "]]></style></defs>",

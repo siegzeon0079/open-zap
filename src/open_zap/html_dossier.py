@@ -869,6 +869,9 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
   .sym-chip.active, .sym-chip:hover {{ border-color: var(--accent-active); background: var(--accent-active-bg); }}
   .nw-svg-wrap {{ padding: 8px; overflow-x: auto; background: var(--bg-elevated); }}
   .svg-slot svg {{ max-width: 100%; height: auto; display: block; }}
+  .svg-slot svg.lad-svg {{ display: block; width: 100%; height: auto; }}
+  .svg-slot svg.lad-svg.wide-svg {{ display: block; width: auto; min-width: 100%; max-width: none; height: auto; }}
+  .svg-slot svg.fbd-svg {{ display: block; max-width: 100%; height: auto; }}
   .badge {{
     display: inline-block;
     font-size: 11px;

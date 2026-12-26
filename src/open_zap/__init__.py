@@ -1,5 +1,7 @@
 """open-zap: offline Siemens TIA Portal project extractor, PLCopen exporter, SVG renderer, diff, and linter."""
 
+__version__ = "0.6.10"
+
 from .diff import diff_projects, format_diff_markdown
 from .extractor import (
     parse_flgnets,
@@ -16,8 +18,6 @@ from .simaticml import is_simaticml_xml, load_simaticml_project
 from .svg_renderer import render_network_svg, render_project_svg, write_project_svgs
 from .sysmac_migration import generate_sysmac_migration, render_network_st, write_sysmac_migration
 from .xref import build_xref, format_xref_markdown
-
-__version__ = "0.6.9"
 
 __all__ = [
     "__version__",

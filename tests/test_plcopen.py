@@ -315,3 +315,87 @@ def test_negated_child_tag_sets_extractor_and_plcopen_negated() -> None:
     assert contact is not None and contact.attrib["negated"] == "true"
     assert coil is not None and coil.attrib["negated"] == "true"
 
+
+def test_plcopen_openplc_config_resource_and_sanitization() -> None:
+    """OpenPLC/Beremiz compatibility: Config0/Res0/MainTask, IEC sanitization, address normalization, pretty XML."""
+    from open_zap import __version__
+
+    data = {
+        "project_name": "OpenPlcParity",
+        "networks": [
+            {
+                "index": 1,
+                "language": "LAD",
+                "elements": [
+                    {"uid": "1", "kind": "Part", "name": "Contact", "pins": {"operand": "Start"}},
+                    {"uid": "2", "kind": "Part", "name": "Coil", "pins": {"operand": "Motor"}},
+                ],
+                "wires": [
+                    {"powerrail": True, "powerrail_links": [{"to_uid": "1", "to_pin": "in"}], "pcon_links": []},
+                    {"powerrail": False, "powerrail_links": [], "pcon_links": [{"from_uid": "1", "from_pin": "out", "to_uid": "2", "to_pin": "in"}]},
+                ],
+            }
+        ],
+        "scl_blocks": [
+            {"name": "1st Valve Control", "code": "Out := TRUE;"},
+        ],
+        "tag_addresses": [
+            {"name": "Start Btn", "address": "I 0.0", "data_type": "BOOL", "comment": "Pushbutton"},
+            {"name": "Speed Cmd", "address": "QW 10", "data_type": "WORD"},
+            {"name": "Periph In", "address": "PIB 4", "data_type": "BYTE"},
+            {"name": "123_Tag", "address": "%MX 2.1", "data_type": "BOOL"},
+            {"name": "Dup Tag", "address": "M 1.0", "data_type": "BOOL"},
+            {"name": "Dup Tag", "address": "M 1.1", "data_type": "BOOL"},
+            {"name": "BlockEntry", "address": "DB10", "data_type": "BOOL"},
+            {"name": "NonIecTag", "address": "S5#123", "data_type": "BOOL"},
+        ],
+    }
+
+    xml_text = export_plcopen_xml(data, pou_name="Main Cycle!", creation_datetime="2026-12-25T00:00:00+00:00")
+    assert "\n  <fileHeader" in xml_text
+    assert "\n      <resource name=\"Res0\">" in xml_text or '<resource name="Res0">' in xml_text
+
+    root = ET.fromstring(xml_text)
+    file_hdr = root.find("tc6:fileHeader", NS)
+    assert file_hdr is not None
+    assert file_hdr.attrib["productVersion"] == __version__
+
+    # POU names sanitized, original kept in documentation
+    pous = {p.attrib["name"]: p for p in root.findall(".//tc6:pou", NS)}
+    assert "Main_Cycle" in pous
+    assert "SCL_Block_01_1st_Valve_Control" in pous
+    lad_doc = pous["Main_Cycle"].findtext("./tc6:documentation/{http://www.w3.org/1999/xhtml}p", namespaces=NS)
+    assert lad_doc == "Main Cycle!"
+    scl_doc = pous["SCL_Block_01_1st_Valve_Control"].findtext(
+        "./tc6:documentation/{http://www.w3.org/1999/xhtml}p", namespaces=NS
+    )
+    assert scl_doc == "1st Valve Control"
+
+    # Config0 -> Res0 -> MainTask -> Inst0
+    cfg = root.find("./tc6:instances/tc6:configurations/tc6:configuration[@name='Config0']", NS)
+    assert cfg is not None
+    res = cfg.find("./tc6:resource[@name='Res0']", NS)
+    assert res is not None
+    task = res.find("./tc6:task[@name='MainTask']", NS)
+    assert task is not None
+    assert task.attrib["priority"] == "0"
+    assert task.attrib["interval"] == "T#20ms"
+    inst = task.find("./tc6:pouInstance[@name='Inst0']", NS)
+    assert inst is not None
+    assert inst.attrib["typeName"] == "Main_Cycle"
+
+    # Global vars sanitized, deduplicated, block tables skipped, addresses normalized
+    gvars = {v.attrib["name"]: v for v in cfg.findall("./tc6:globalVars/tc6:variable", NS)}
+    assert "BlockEntry" not in gvars
+    assert gvars["Start_Btn"].attrib["address"] == "%IX0.0"
+    start_doc = gvars["Start_Btn"].findtext("./tc6:documentation/{http://www.w3.org/1999/xhtml}p", namespaces=NS)
+    assert "Start Btn" in (start_doc or "")
+    assert "Pushbutton" in (start_doc or "")
+    assert gvars["Speed_Cmd"].attrib["address"] == "%QW10"
+    assert gvars["Periph_In"].attrib["address"] == "%IB4"
+    assert gvars["VAR_123_Tag"].attrib["address"] == "%MX2.1"
+    assert "Dup_Tag" in gvars and "Dup_Tag_2" in gvars
+    assert gvars["Dup_Tag"].attrib["address"] == "%MX1.0"
+    assert gvars["Dup_Tag_2"].attrib["address"] == "%MX1.1"
+    assert "address" not in gvars["NonIecTag"].attrib
+

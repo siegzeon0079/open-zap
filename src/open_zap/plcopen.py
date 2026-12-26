@@ -12,6 +12,7 @@ from collections import deque
 from pathlib import Path
 from typing import Any
 
+from . import __version__
 from .svg_renderer import is_fbd_network, is_graph_internal_network
 
 TC6_NS = "http://www.plcopen.org/xml/tc6_0201"
@@ -69,10 +70,64 @@ _LITERAL_RE = re.compile(
     r"^(?:TRUE|FALSE|[+-]?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|T#[^ ]+|TIME#[^ ]+|'.*'|\"[^\"]*\"|16#[0-9A-Fa-f_]+|2#[01_]+|8#[0-7_]+)$",
     re.I,
 )
+_BLOCK_TABLE_ADDR_RE = re.compile(r"^(?:OB|FB|FC|DB|SFC|SFB|UDT|VAT)\s*\d+$", re.IGNORECASE)
+_IEC_ADDR_RE = re.compile(r"^%[IQM][XBWDL]?\d+(?:\.\d+)?$", re.IGNORECASE)
+_S7_BIT_ADDR_RE = re.compile(r"^([IQM])\s*(\d+\.\d+)$", re.IGNORECASE)
+_S7_MULTI_ADDR_RE = re.compile(r"^([IQM])([BWD])\s*(\d+)$", re.IGNORECASE)
+_S7_PERIPH_ADDR_RE = re.compile(r"^P([IQ])([BWD])\s*(\d+)$", re.IGNORECASE)
 
 
 def _tag(name: str) -> str:
     return f"{{{TC6_NS}}}{name}"
+
+
+def _append_doc(parent: ET.Element, text: str) -> None:
+    doc_el = ET.SubElement(parent, _tag("documentation"))
+    p_el = ET.SubElement(doc_el, f"{{{XHTML_NS}}}p")
+    p_el.text = text
+
+
+def _is_block_table_address(raw_addr: str) -> bool:
+    return bool(_BLOCK_TABLE_ADDR_RE.match((raw_addr or "").strip()))
+
+
+def _normalize_iec_address(raw_addr: str) -> str | None:
+    cleaned = (raw_addr or "").strip()
+    if not cleaned or _is_block_table_address(cleaned):
+        return None
+    compact = re.sub(r"\s+", "", cleaned)
+    if _IEC_ADDR_RE.match(compact):
+        return compact.upper()
+    m = _S7_PERIPH_ADDR_RE.match(cleaned)
+    if m:
+        return f"%{m.group(1).upper()}{m.group(2).upper()}{m.group(3)}"
+    m = _S7_MULTI_ADDR_RE.match(cleaned)
+    if m:
+        return f"%{m.group(1).upper()}{m.group(2).upper()}{m.group(3)}"
+    m = _S7_BIT_ADDR_RE.match(cleaned)
+    if m:
+        return f"%{m.group(1).upper()}X{m.group(2)}"
+    return None
+
+
+def _sanitize_iec_identifier(raw_name: str, fallback: str = "POU") -> str:
+    cleaned = re.sub(r"[^A-Za-z0-9_]+", "_", (raw_name or "").strip())
+    cleaned = re.sub(r"_+", "_", cleaned).strip("_")
+    if not cleaned:
+        return fallback
+    if cleaned[0].isdigit():
+        return f"{fallback}_{cleaned}"
+    return cleaned
+
+
+def _unique_name(base: str, used: set[str]) -> str:
+    name = base
+    suffix = 2
+    while name in used:
+        name = f"{base}_{suffix}"
+        suffix += 1
+    used.add(name)
+    return name
 
 
 def _is_literal_symbol(symbol: str, explicit_flag: bool = False) -> bool:
@@ -300,7 +355,7 @@ def _collect_variables(
 def build_plcopen_tree(
     data: dict[str, Any],
     *,
-    product_version: str = "0.1.0",
+    product_version: str | None = None,
     pou_name: str = "Extracted_LAD",
     creation_datetime: str | None = None,
 ) -> ET.ElementTree:
@@ -309,6 +364,7 @@ def build_plcopen_tree(
 
     project_name = data.get("project_name") or "open_zap_project"
     ts = creation_datetime or _dt.datetime.now(_dt.timezone.utc).replace(microsecond=0).isoformat()
+    resolved_version = __version__ if product_version is None else product_version
 
     root = ET.Element(_tag("project"))
 
@@ -318,7 +374,7 @@ def build_plcopen_tree(
         {
             "companyName": "open-zap",
             "productName": "open-zap",
-            "productVersion": product_version,
+            "productVersion": resolved_version,
             "creationDateTime": ts,
         },
     )
@@ -332,7 +388,14 @@ def build_plcopen_tree(
     types_el = ET.SubElement(root, _tag("types"))
     ET.SubElement(types_el, _tag("dataTypes"))
     pous_el = ET.SubElement(types_el, _tag("pous"))
-    pou_el = ET.SubElement(pous_el, _tag("pou"), {"name": pou_name, "pouType": "program"})
+
+    used_pou_names: set[str] = set()
+    exported_pous: list[tuple[str, str]] = []  # (pou_type, pou_name)
+
+    raw_lad_name = pou_name
+    safe_lad_name = _unique_name(_sanitize_iec_identifier(raw_lad_name, fallback="Extracted_LAD"), used_pou_names)
+    exported_pous.append(("program", safe_lad_name))
+    pou_el = ET.SubElement(pous_el, _tag("pou"), {"name": safe_lad_name, "pouType": "program"})
 
     # Interface variables
     iface_el = ET.SubElement(pou_el, _tag("interface"))
@@ -544,27 +607,96 @@ def build_plcopen_tree(
         max_rows = max(col_row_counter.values(), default=1)
         y_cursor += max(120, max(max_rows, elem_height_rows) * 60 + 60)
 
+    if raw_lad_name and raw_lad_name != safe_lad_name:
+        _append_doc(pou_el, raw_lad_name)
+
     # Emit one PLCopen ST POU per extracted SCL block alongside the LAD POU.
     for i, blk in enumerate(data.get("scl_blocks") or [], start=1):
-        scl_name = str(blk.get("name") or blk.get("inferred_name") or f"SCL_Block_{i:02d}")
+        raw_scl_name = str(blk.get("name") or blk.get("inferred_name") or f"SCL_Block_{i:02d}")
+        scl_name = _unique_name(
+            _sanitize_iec_identifier(raw_scl_name, fallback=f"SCL_Block_{i:02d}"),
+            used_pou_names,
+        )
+        exported_pous.append(("program", scl_name))
         scl_pou = ET.SubElement(pous_el, _tag("pou"), {"name": scl_name, "pouType": "program"})
         ET.SubElement(scl_pou, _tag("interface"))
         scl_body = ET.SubElement(scl_pou, _tag("body"))
         st_el = ET.SubElement(scl_body, _tag("ST"))
         p_el = ET.SubElement(st_el, f"{{{XHTML_NS}}}p")
         p_el.text = str(blk.get("code") or "")
+        if raw_scl_name and raw_scl_name != scl_name:
+            _append_doc(scl_pou, raw_scl_name)
 
     # Emit one PLCopen SFC functionBlock POU per decoded TIA Portal GRAPH block.
     for i, gblk in enumerate(data.get("graph_blocks") or [], start=1):
-        _emit_sfc_pou(pous_el, gblk, index=i)
+        g_name = _emit_sfc_pou(pous_el, gblk, index=i, used_pou_names=used_pou_names)
+        exported_pous.append(("functionBlock", g_name))
 
     # Emit one PLCopen FBD program POU per non-empty FBD / FBD_CLASSIC network.
     for nw in data.get("networks") or []:
         if (nw.get("elements") or []) and not is_graph_internal_network(nw) and is_fbd_network(nw):
-            _emit_fbd_pou(pous_el, nw)
+            fbd_name = _emit_fbd_pou(pous_el, nw, used_pou_names=used_pou_names)
+            exported_pous.append(("program", fbd_name))
+
+    entry_pou: str | None = None
+    for _ptype, pname in exported_pous:
+        if pname.lower() in ("ob1", "main"):
+            entry_pou = pname
+            break
+    if entry_pou is None:
+        for ptype, pname in exported_pous:
+            if ptype == "program":
+                entry_pou = pname
+                break
+    if entry_pou is None and exported_pous:
+        entry_pou = exported_pous[0][1]
 
     instances_el = ET.SubElement(root, _tag("instances"))
-    ET.SubElement(instances_el, _tag("configurations"))
+    configs_el = ET.SubElement(instances_el, _tag("configurations"))
+    config_el = ET.SubElement(configs_el, _tag("configuration"), {"name": "Config0"})
+    resource_el = ET.SubElement(config_el, _tag("resource"), {"name": "Res0"})
+    task_el = ET.SubElement(
+        resource_el,
+        _tag("task"),
+        {"name": "MainTask", "priority": "0", "interval": "T#20ms"},
+    )
+    if entry_pou is not None:
+        ET.SubElement(task_el, _tag("pouInstance"), {"name": "Inst0", "typeName": entry_pou})
+
+    tag_addresses = data.get("tag_addresses") or []
+    global_entries: list[tuple[dict[str, str], str, list[str]]] = []
+    used_global_names: set[str] = set()
+    for tag in tag_addresses:
+        raw_tname = str(tag.get("name") or "").strip()
+        raw_addr = str(tag.get("address") or "").strip()
+        if raw_addr and _is_block_table_address(raw_addr):
+            continue
+        if not raw_tname and not raw_addr:
+            continue
+        safe_name = _unique_name(
+            _sanitize_iec_identifier(raw_tname or raw_addr, fallback="VAR"),
+            used_global_names,
+        )
+        attrs: dict[str, str] = {"name": safe_name}
+        if raw_addr:
+            norm_addr = _normalize_iec_address(raw_addr)
+            if norm_addr is not None:
+                attrs["address"] = norm_addr
+        docs: list[str] = []
+        if raw_tname and raw_tname != safe_name:
+            docs.append(raw_tname)
+        comment = str(tag.get("comment") or "").strip()
+        if comment:
+            docs.append(comment)
+        global_entries.append((attrs, str(tag.get("data_type") or "BOOL"), docs))
+
+    if global_entries:
+        global_vars_el = ET.SubElement(config_el, _tag("globalVars"))
+        for attrs, dtype, docs in global_entries:
+            var_el = ET.SubElement(global_vars_el, _tag("variable"), attrs)
+            _append_type(var_el, dtype)
+            if docs:
+                _append_doc(var_el, " — ".join(docs))
 
     tree = ET.ElementTree(root)
     ET.indent(tree, space="  ")
@@ -579,10 +711,20 @@ _BRANCH_TYPE_TAGS: dict[str, str] = {
 }
 
 
-def _emit_fbd_pou(pous_el: ET.Element, nw: dict[str, Any]) -> None:
+def _emit_fbd_pou(
+    pous_el: ET.Element,
+    nw: dict[str, Any],
+    *,
+    used_pou_names: set[str] | None = None,
+) -> str:
     """Emit a PLCopen TC6 XML 2.01 <pou pouType='program'> containing <FBD>."""
     idx = int(nw.get("index") or 1)
-    pou_name = f"FBD_NW{idx:02d}"
+    raw_name = f"FBD_NW{idx:02d}"
+    pou_name = (
+        _unique_name(_sanitize_iec_identifier(raw_name, fallback=raw_name), used_pou_names)
+        if used_pou_names is not None
+        else _sanitize_iec_identifier(raw_name, fallback=raw_name)
+    )
     pou_el = ET.SubElement(pous_el, _tag("pou"), {"name": pou_name, "pouType": "program"})
     ET.SubElement(pou_el, _tag("interface"))
     body_el = ET.SubElement(pou_el, _tag("body"))
@@ -684,12 +826,26 @@ def _emit_fbd_pou(pous_el: ET.Element, nw: dict[str, Any]) -> None:
         ov = ET.SubElement(ovars, _tag("variable"), {"formalParameter": "OUT"})
         ET.SubElement(ov, _tag("connectionPointOut"))
         y_cursor += max(80, len(all_in_pins) * 28 + 20)
+    return pou_name
 
 
-def _emit_sfc_pou(pous_el: ET.Element, gblk: dict[str, Any], *, index: int) -> None:
+def _emit_sfc_pou(
+    pous_el: ET.Element,
+    gblk: dict[str, Any],
+    *,
+    index: int,
+    used_pou_names: set[str] | None = None,
+) -> str:
     """Emit a PLCopen TC6 XML 2.01 <pou pouType='functionBlock'> containing <SFC>."""
-    pou_name = str(gblk.get("name") or gblk.get("block_id") or f"GRAPH_Block_{index:02d}")
+    raw_name = str(gblk.get("name") or gblk.get("block_id") or f"GRAPH_Block_{index:02d}")
+    pou_name = (
+        _unique_name(_sanitize_iec_identifier(raw_name, fallback=f"GRAPH_Block_{index:02d}"), used_pou_names)
+        if used_pou_names is not None
+        else _sanitize_iec_identifier(raw_name, fallback=f"GRAPH_Block_{index:02d}")
+    )
     pou_el = ET.SubElement(pous_el, _tag("pou"), {"name": pou_name, "pouType": "functionBlock"})
+    if raw_name and raw_name != pou_name:
+        _append_doc(pou_el, raw_name)
     ET.SubElement(pou_el, _tag("interface"))
     body_el = ET.SubElement(pou_el, _tag("body"))
     sfc_el = ET.SubElement(body_el, _tag("SFC"))
@@ -821,12 +977,13 @@ def _emit_sfc_pou(pous_el: ET.Element, gblk: dict[str, Any], *, index: int) -> N
         else:
             ET.SubElement(j_el, _tag("connectionPointIn"))
         y_pos += 40
+    return pou_name
 
 
 def export_plcopen_xml(
     data: dict[str, Any],
     *,
-    product_version: str = "0.1.0",
+    product_version: str | None = None,
     pou_name: str = "Extracted_LAD",
     creation_datetime: str | None = None,
 ) -> str:
@@ -837,6 +994,7 @@ def export_plcopen_xml(
         pou_name=pou_name,
         creation_datetime=creation_datetime,
     )
+    ET.indent(tree, space="  ")
     return ET.tostring(tree.getroot(), encoding="unicode", xml_declaration=True) + "\n"
 
 
@@ -844,7 +1002,7 @@ def write_plcopen_xml(
     data: dict[str, Any],
     output_path: Path,
     *,
-    product_version: str = "0.1.0",
+    product_version: str | None = None,
     pou_name: str = "Extracted_LAD",
     creation_datetime: str | None = None,
 ) -> Path:

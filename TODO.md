@@ -36,3 +36,6 @@
 - [x] **Z6.13.1** — Inventory TIA Portal DB objects from `<AufDBBlock>`/`<DepDBBlock>` records in `<IdentXmlPart>`.
 - [x] **Z6.13.2** — Decode `<Root>` interface `<Member>` declarations and `<Values><V p="..." v="..."/></Values>` start values (nested structs, array paths, `StdO`/`Offsets`, `Remanence`, `Accessibility`, and `RID` type mapping), and report them in HTML/Markdown with optional `db_values.csv`.
 - [x] **Z6.13.3** — Document DB inventory/start-value decoding, synchronize bilingual docs, verify `97` tests, and cut `v0.6.9`.
+
+## Wave 8 — OpenPLC/Beremiz PLCopen Parity & Wide-Monitor LAD Layout (`Z6.15`)
+- [x] **Z6.15** — Emit `Config0`/`Res0`/`MainTask`/`pouInstance` and sanitized IEC identifiers/addresses in `plcopen.py` (defaulting `productVersion` to `__version__`), add `lad-svg` / `wide-svg` / `fbd-svg` classes and responsive CSS, update tests and bilingual docs, and cut `v0.6.10`.
