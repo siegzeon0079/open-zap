@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.1] - 2026-12-27
+
+### Security
+- **Bounded archive & zlib decompression caps (`src/open_zap/limits.py`):** Added `MAX_DECOMPRESSED_BYTES` (128 MiB), `MAX_ZIP_TOTAL_BYTES` (256 MiB), `MAX_ZIP_MEMBERS` (10,000), `MAX_ZIP_DEPTH` (3), `check_zip_limits()`, `read_zip_member_bounded()`, and `decompress_zlib_bounded()`, wired into `reconstruct_plf_blobs()` and `_load_from_zipfile()` (with nested ZIP depth limiting and running cumulative byte tracking) in `src/open_zap/extractor.py`.
+
 ## [0.11.0] - 2026-12-26
 
 ### Added

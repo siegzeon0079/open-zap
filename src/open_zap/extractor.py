@@ -21,6 +21,14 @@ import zlib
 from pathlib import Path
 from typing import Any
 
+from .limits import (
+    MAX_ZIP_DEPTH,
+    MAX_ZIP_TOTAL_BYTES,
+    check_zip_limits,
+    decompress_zlib_bounded,
+    read_zip_member_bounded,
+)
+
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
@@ -83,9 +91,10 @@ def reconstruct_plf_blobs(plf: bytes) -> tuple[list[tuple[int, int, bytes]], int
             break
         start = idx + 1
         try:
-            decomp = zlib.decompressobj()
             window = plf[idx : min(plf_len, idx + 300_000)]
-            dec = decomp.decompress(window)
+            dec = decompress_zlib_bounded(window)
+            decomp = zlib.decompressobj()
+            decomp.decompress(window)
             if decomp.eof and len(dec) > 0:
                 comp_len = len(window) - len(decomp.unused_data)
                 var_start = read_varint_backwards_match(plf, idx, comp_len)
@@ -115,7 +124,30 @@ def reconstruct_plf_blobs(plf: bytes) -> tuple[list[tuple[int, int, bytes]], int
 # Project Input Loader
 # ---------------------------------------------------------------------------
 
-def _load_from_zipfile(zf: zipfile.ZipFile, source_label: str, default_name: str) -> list[dict[str, Any]]:
+def _load_from_zipfile(
+    zf: zipfile.ZipFile,
+    source_label: str,
+    default_name: str,
+    *,
+    depth: int = 0,
+) -> list[dict[str, Any]]:
+    if depth > MAX_ZIP_DEPTH:
+        raise ValueError(
+            f"Nested ZIP archive depth ({depth}) exceeds maximum ({MAX_ZIP_DEPTH}): {source_label}"
+        )
+    check_zip_limits(zf)
+    total_read = 0
+
+    def _read_member(member: str) -> bytes:
+        nonlocal total_read
+        data = read_zip_member_bounded(zf, member)
+        total_read += len(data)
+        if total_read > MAX_ZIP_TOTAL_BYTES:
+            raise ValueError(
+                f"ZIP archive exceeds maximum total decompressed size ({MAX_ZIP_TOTAL_BYTES} bytes)"
+            )
+        return data
+
     names = zf.namelist()
     plf_files = [n for n in names if n.endswith("PEData.plf")]
     if plf_files:
@@ -127,9 +159,9 @@ def _load_from_zipfile(zf: zipfile.ZipFile, source_label: str, default_name: str
                 "out_slug": safe_filename(default_name),
                 "project_name": Path(ap_files[0]).stem if ap_files else default_name,
                 "ap_file": Path(ap_files[0]).name if ap_files else None,
-                "ap_xml": zf.read(ap_files[0]) if ap_files else None,
-                "plf": zf.read(plf_files[0]),
-                "rt_plf": zf.read(rt_files[0]) if rt_files else None,
+                "ap_xml": _read_member(ap_files[0]) if ap_files else None,
+                "plf": _read_member(plf_files[0]),
+                "rt_plf": _read_member(rt_files[0]) if rt_files else None,
             }
         ]
 
@@ -139,7 +171,7 @@ def _load_from_zipfile(zf: zipfile.ZipFile, source_label: str, default_name: str
         bundle_slug = safe_filename(default_name)
         loaded_list: list[dict[str, Any]] = []
         for member in sorted(nested):
-            raw_bytes = zf.read(member)
+            raw_bytes = _read_member(member)
             bio = io.BytesIO(raw_bytes)
             if not zipfile.is_zipfile(bio):
                 continue
@@ -150,6 +182,7 @@ def _load_from_zipfile(zf: zipfile.ZipFile, source_label: str, default_name: str
                         sub_zf,
                         f"{source_label}::{member}",
                         Path(member).stem,
+                        depth=depth + 1,
                     )
                 except FileNotFoundError:
                     continue
@@ -169,9 +202,9 @@ def _load_from_zipfile(zf: zipfile.ZipFile, source_label: str, default_name: str
                 "out_slug": safe_filename(default_name),
                 "project_name": Path(ap_files[0]).stem if ap_files else default_name,
                 "ap_file": Path(ap_files[0]).name if ap_files else None,
-                "ap_xml": zf.read(ap_files[0]) if ap_files else None,
+                "ap_xml": _read_member(ap_files[0]) if ap_files else None,
                 "plf": b"",
-                "rt_plf": zf.read(rt_files[0]),
+                "rt_plf": _read_member(rt_files[0]),
                 "is_hmi_only": True,
             }
         ]
