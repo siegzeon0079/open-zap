@@ -12,8 +12,8 @@ _SRC = Path(__file__).resolve().parent / "src"
 if str(_SRC) not in sys.path:
     sys.path.insert(0, str(_SRC))
 
-from open_zap.cli import main  # noqa: E402
-from open_zap.extractor import (  # noqa: E402, F401
+from open_zap.cli import main
+from open_zap.extractor import (  # noqa: F401
     decode_xml_escapes,
     extract_hardware_mlfbs,
     extract_hmi_inventory,
@@ -32,7 +32,6 @@ from open_zap.extractor import (  # noqa: E402, F401
     resolve_rid,
     safe_filename,
 )
-
 
 if __name__ == "__main__":
     raise SystemExit(main())

@@ -22,7 +22,7 @@ PKG_DIR = SRC_DIR / "open_zap"
 if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
-from open_zap import render_html_dossier  # noqa: E402
+from open_zap import render_html_dossier
 
 
 def _demo_servo_station() -> dict[str, Any]:
@@ -143,40 +143,36 @@ def _demo_servo_station() -> dict[str, Any]:
 
 
 def _demo_conveyor_scl_lad() -> dict[str, Any]:
-    state_machine_scl = "\n".join(
-        [
-            "// Conveyor cycle state machine",
-            "IF NOT SafetyOK THEN",
-            "    State := 0;",
-            "    ConveyorEnable := FALSE;",
-            "END_IF;",
-            "",
-            "CASE State OF",
-            "    0: // Idle",
-            "        IF StartCycle AND SafetyOK THEN",
-            "            State := 10;",
-            "        END_IF;",
-            "    10: // Feed",
-            "        ConveyorEnable := TRUE;",
-            "        IF PartAtSensor THEN",
-            "            State := 20;",
-            "        END_IF;",
-            "    20: // Transfer complete",
-            "        ConveyorEnable := FALSE;",
-            "        CycleDone := TRUE;",
-            "        State := 0;",
-            "END_CASE;",
-        ]
+    state_machine_scl = (
+        "// Conveyor cycle state machine\n"
+        "IF NOT SafetyOK THEN\n"
+        "    State := 0;\n"
+        "    ConveyorEnable := FALSE;\n"
+        "END_IF;\n"
+        "\n"
+        "CASE State OF\n"
+        "    0: // Idle\n"
+        "        IF StartCycle AND SafetyOK THEN\n"
+        "            State := 10;\n"
+        "        END_IF;\n"
+        "    10: // Feed\n"
+        "        ConveyorEnable := TRUE;\n"
+        "        IF PartAtSensor THEN\n"
+        "            State := 20;\n"
+        "        END_IF;\n"
+        "    20: // Transfer complete\n"
+        "        ConveyorEnable := FALSE;\n"
+        "        CycleDone := TRUE;\n"
+        "        State := 0;\n"
+        "END_CASE;"
     )
-    interlock_scl = "\n".join(
-        [
-            "// Safety interlock evaluation",
-            "IF GuardClosed AND NOT EStopTrip THEN",
-            "    InterlockReady := TRUE;",
-            "ELSE",
-            "    InterlockReady := FALSE;",
-            "END_IF;",
-        ]
+    interlock_scl = (
+        "// Safety interlock evaluation\n"
+        "IF GuardClosed AND NOT EStopTrip THEN\n"
+        "    InterlockReady := TRUE;\n"
+        "ELSE\n"
+        "    InterlockReady := FALSE;\n"
+        "END_IF;"
     )
     return {
         "project_name": "Conveyor_SCL_LAD_Demo",
@@ -562,58 +558,54 @@ def _demo_packaging_cell_hmi() -> dict[str, Any]:
 
 def _demo_process_pid_scl() -> dict[str, Any]:
     """Synthetic clean-room TIA Portal Process PID (SCL + FB + LAD) demo."""
-    pid_loop_scl = "\n".join(
-        [
-            "// Process temperature PID supervisory block",
-            "IF NOT LoopSafetyOK THEN",
-            "    LoopMode := 0;",
-            "    ValveOutput := 0.0;",
-            "END_IF;",
-            "",
-            "CASE LoopMode OF",
-            "    0: // Safe standby",
-            "        HeaterEnable := FALSE;",
-            "        IF AutoStartCmd AND LoopSafetyOK THEN",
-            "            LoopMode := 10;",
-            "        END_IF;",
-            "    10: // Pre-heat & sensor filter",
-            "        HeaterEnable := TRUE;",
-            "        TempSum := 0.0;",
-            "        FOR SampleIdx := 0 TO 3 DO",
-            "            TempSum := TempSum + TempSamples[SampleIdx];",
-            "        END_FOR;",
-            "        FilteredTemp := TempSum / 4.0;",
-            "        IF FilteredTemp >= PreheatMin THEN",
-            "            LoopMode := 20;",
-            "        END_IF;",
-            "    20: // Closed-loop PID_Compact regulation",
-            "        PID_Compact_DB(",
-            "            Setpoint := TempSetpoint,",
-            "            Input := FilteredTemp,",
-            "            Mode := 3,",
-            "            Output => ValveOutput",
-            "        );",
-            "        IF FilteredTemp > HighTempLimit THEN",
-            "            HighTempAlarm := TRUE;",
-            "            LoopMode := 0;",
-            "        END_IF;",
-            "ELSE",
-            "    LoopMode := 0;",
-            "    HeaterEnable := FALSE;",
-            "END_CASE;",
-        ]
+    pid_loop_scl = (
+        "// Process temperature PID supervisory block\n"
+        "IF NOT LoopSafetyOK THEN\n"
+        "    LoopMode := 0;\n"
+        "    ValveOutput := 0.0;\n"
+        "END_IF;\n"
+        "\n"
+        "CASE LoopMode OF\n"
+        "    0: // Safe standby\n"
+        "        HeaterEnable := FALSE;\n"
+        "        IF AutoStartCmd AND LoopSafetyOK THEN\n"
+        "            LoopMode := 10;\n"
+        "        END_IF;\n"
+        "    10: // Pre-heat & sensor filter\n"
+        "        HeaterEnable := TRUE;\n"
+        "        TempSum := 0.0;\n"
+        "        FOR SampleIdx := 0 TO 3 DO\n"
+        "            TempSum := TempSum + TempSamples[SampleIdx];\n"
+        "        END_FOR;\n"
+        "        FilteredTemp := TempSum / 4.0;\n"
+        "        IF FilteredTemp >= PreheatMin THEN\n"
+        "            LoopMode := 20;\n"
+        "        END_IF;\n"
+        "    20: // Closed-loop PID_Compact regulation\n"
+        "        PID_Compact_DB(\n"
+        "            Setpoint := TempSetpoint,\n"
+        "            Input := FilteredTemp,\n"
+        "            Mode := 3,\n"
+        "            Output => ValveOutput\n"
+        "        );\n"
+        "        IF FilteredTemp > HighTempLimit THEN\n"
+        "            HighTempAlarm := TRUE;\n"
+        "            LoopMode := 0;\n"
+        "        END_IF;\n"
+        "ELSE\n"
+        "    LoopMode := 0;\n"
+        "    HeaterEnable := FALSE;\n"
+        "END_CASE;"
     )
-    scaling_fb_scl = "\n".join(
-        [
-            "// Linear engineering-unit scaling helper FB",
-            "IF RawCounts <= 0 THEN",
-            "    EngValue := EngMin;",
-            "ELSIF RawCounts >= 27648 THEN",
-            "    EngValue := EngMax;",
-            "ELSE",
-            "    EngValue := EngMin + (INT_TO_REAL(RawCounts) / 27648.0) * (EngMax - EngMin);",
-            "END_IF;",
-        ]
+    scaling_fb_scl = (
+        "// Linear engineering-unit scaling helper FB\n"
+        "IF RawCounts <= 0 THEN\n"
+        "    EngValue := EngMin;\n"
+        "ELSIF RawCounts >= 27648 THEN\n"
+        "    EngValue := EngMax;\n"
+        "ELSE\n"
+        "    EngValue := EngMin + (INT_TO_REAL(RawCounts) / 27648.0) * (EngMax - EngMin);\n"
+        "END_IF;"
     )
     return {
         "project_name": "ProcessPID_SCL_Demo",
