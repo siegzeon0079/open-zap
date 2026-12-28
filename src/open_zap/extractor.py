@@ -930,6 +930,61 @@ def parse_flgnets(
 # Hardware, Technology Objects, Tag Addresses, & HMI Inventory
 # ---------------------------------------------------------------------------
 
+def extract_cpu_devices(raw_bytes: bytes, window: int = 512) -> list[dict[str, str]]:
+    """Extract metadata-only (station name, CPU MLFB, family) pairs from raw PEData.plf bytes."""
+    if not raw_bytes:
+        return []
+    plc_ascii = re.compile(rb"\bPLC_\d+\b")
+    mlfb_ascii = re.compile(rb"\b(6ES7)\s?([25]1[0-9])-([0-9A-Za-z*]{5})-([0-9A-Za-z*]{4})\b")
+    plc_u16 = re.compile(r"(?<!\x00)P\x00L\x00C\x00_\x00(?:\d\x00)+".encode("latin-1"))
+    mlfb_u16 = re.compile(
+        r"(6\x00E\x00S\x007\x00(?: \x00)?[25]\x001\x00[0-9]\x00-\x00"
+        r"(?:[0-9A-Za-z*]\x00){5}-\x00(?:[0-9A-Za-z*]\x00){4})".encode("latin-1")
+    )
+
+    pairs: set[tuple[str, str]] = set()
+
+    def _canon_and_add(name: str, mlfb_raw: str) -> None:
+        if "xx" in mlfb_raw.lower() or "*" in mlfb_raw:
+            return
+        compact = re.sub(r"\s+", "", mlfb_raw).upper()
+        m = re.match(r"^(6ES7)([25]1[0-9])-([0-9A-Z]{5})-([0-9A-Z]{4})$", compact)
+        if not m:
+            return
+        canon = f"{m.group(1)} {m.group(2)}-{m.group(3)}-{m.group(4)}"
+        pairs.add((name, canon))
+
+    mlfb_hits = [(m.start(), m.end(), m.group(0).decode("ascii", errors="ignore")) for m in mlfb_ascii.finditer(raw_bytes)]
+    if mlfb_hits:
+        for pm in plc_ascii.finditer(raw_bytes):
+            pname = pm.group(0).decode("ascii", errors="ignore")
+            p_lo = pm.start() - window
+            p_hi = pm.end() + window
+            for m_start, m_end, m_txt in mlfb_hits:
+                if m_end >= p_lo and m_start <= p_hi:
+                    _canon_and_add(pname, m_txt)
+
+    u16_mlfb_hits = [
+        (m.start(), m.end(), m.group(0).decode("utf-16le", errors="ignore"))
+        for m in mlfb_u16.finditer(raw_bytes)
+    ]
+    if u16_mlfb_hits:
+        u16_win = window * 2
+        for pm in plc_u16.finditer(raw_bytes):
+            pname = pm.group(0).decode("utf-16le", errors="ignore")
+            p_lo = pm.start() - u16_win
+            p_hi = pm.end() + u16_win
+            for m_start, m_end, m_txt in u16_mlfb_hits:
+                if m_end >= p_lo and m_start <= p_hi:
+                    _canon_and_add(pname, m_txt)
+
+    devices: list[dict[str, str]] = []
+    for name, mlfb in sorted(pairs):
+        family = "S7-1200" if mlfb.startswith("6ES7 21") else "S7-1500"
+        devices.append({"name": name, "mlfb": mlfb, "family": family})
+    return devices
+
+
 def extract_hardware_mlfbs(all_bytes: bytes) -> list[str]:
     """Extract clean Siemens MLFB order numbers (CPU, SINAMICS, Motors, HMI)."""
     pat = re.compile(rb"\b((?:6ES7|6SL3|1FK2|6AV2|6GK7)\s?[0-9A-Za-z]{3,4}-[0-9A-Za-z*]{5}-[0-9A-Za-z*]{4})")
@@ -2615,6 +2670,7 @@ def process_loaded_project(
         extract_graph_sequences_from_sources(sources, by_rid=by_rid, networks=networks) if sources else []
     )
     hardware_mlfbs = extract_hardware_mlfbs(all_bytes) if all_bytes else []
+    devices = extract_cpu_devices(plf) if plf else []
     tech_objects = extract_technology_objects(all_bytes) if all_bytes else {"types": [], "instances": []}
     tag_addresses = extract_watch_table_addresses(sources) if sources else []
     db_inventory = extract_db_inventory(sources) if sources else []
@@ -2644,6 +2700,7 @@ def process_loaded_project(
             "resolution_pct": round(res_pct, 2),
         },
         "hardware_mlfbs": hardware_mlfbs,
+        "devices": devices,
         "technology_objects": tech_objects,
         "hmi_inventory": hmi_inventory,
         "tag_addresses": tag_addresses,

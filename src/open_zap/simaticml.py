@@ -530,6 +530,7 @@ def load_simaticml_project(path: Path) -> dict[str, Any]:
             "resolution_pct": 100.0,
         },
         "hardware_mlfbs": [],
+        "devices": [],
         "technology_objects": {"types": [], "instances": []},
         "hmi_inventory": {"has_hmi_runtime_file": False, "screens": [], "widgets": []},
         "tag_addresses": [],

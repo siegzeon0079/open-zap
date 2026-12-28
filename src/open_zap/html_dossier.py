@@ -454,6 +454,32 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
 
     # Hardware & TOs
     hw_list = list(project.get("hardware_mlfbs") or [])
+    cpu_devices = list(project.get("devices") or [])
+    hw_cpu_rows: list[str] = []
+    for dev in cpu_devices:
+        if not isinstance(dev, dict):
+            continue
+        d_name = str(dev.get("name") or "")
+        d_mlfb = str(dev.get("mlfb") or "")
+        d_fam = str(dev.get("family") or "")
+        hay = _esc(f"{d_name} {d_mlfb} {d_fam}".lower())
+        hw_cpu_rows.append(
+            f'<tr class="hw-filter-row" data-hw-search="{hay}">'
+            f'<td class="mono"><strong>{_esc(d_name)}</strong></td>'
+            f'<td class="mono">{_esc(d_mlfb)}</td>'
+            f'<td><span class="badge badge-neutral">{_esc(d_fam)}</span></td>'
+            "</tr>"
+        )
+    hw_cpu_section = (
+        '<div class="hw-subhdr" data-i18n="hw_sec_cpu_stations">DETECTED CPU STATIONS</div>'
+        '<div style="overflow-x:auto"><table class="data-table"><thead><tr>'
+        '<th data-i18n="hw_col_cpu_station">Station</th>'
+        '<th data-i18n="hw_col_cpu_mlfb">MLFB</th>'
+        '<th data-i18n="hw_col_cpu_family">Family</th>'
+        f'</tr></thead><tbody>{"".join(hw_cpu_rows)}</tbody></table></div>'
+        if hw_cpu_rows
+        else ""
+    )
     to_obj = project.get("technology_objects") or {}
     to_instances = list(to_obj.get("instances") or [])
     to_types = list(to_obj.get("types") or [])
@@ -1722,6 +1748,7 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
         {hw_dl_btn}
       </div>
       <textarea id="hw-csv-raw" hidden>{_esc(hw_csv_text)}</textarea>
+      {hw_cpu_section}
       <div class="hw-subhdr" data-i18n="hw_sec_devices">DEVICES &amp; MODULES</div>
       <div style="overflow-x:auto">
         <table class="data-table">
@@ -1887,6 +1914,10 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
       th_network: 'Network',
       th_message: 'Message',
       hw_mlfbs: 'Hardware MLFBs',
+      hw_sec_cpu_stations: 'DETECTED CPU STATIONS',
+      hw_col_cpu_station: 'Station',
+      hw_col_cpu_mlfb: 'MLFB',
+      hw_col_cpu_family: 'Family',
       hw_sec_devices: 'DEVICES & MODULES',
       hw_sec_drives: 'DRIVES, AXES & TECHNOLOGY OBJECTS',
       hw_sec_hmi: 'HMI INVENTORY',
@@ -2014,6 +2045,10 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
       th_network: 'Red / Bloque',
       th_message: 'Mensaje',
       hw_mlfbs: 'MLFBs de Hardware',
+      hw_sec_cpu_stations: 'ESTACIONES CPU DETECTADAS',
+      hw_col_cpu_station: 'Estación',
+      hw_col_cpu_mlfb: 'MLFB',
+      hw_col_cpu_family: 'Familia',
       hw_sec_devices: 'DISPOSITIVOS Y MÓDULOS',
       hw_sec_drives: 'VARIADORES, EJES Y OBJETOS TECNOLÓGICOS',
       hw_sec_hmi: 'INVENTARIO HMI',
