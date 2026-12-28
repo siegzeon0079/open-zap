@@ -70,6 +70,12 @@ All archive and stream extraction paths enforce pure-stdlib upper bounds:
   - `<Alarming><CategoryProperties><Category Index="..."><EnablerOperand RefId="..." UId="..." /><DisplayClass>...</DisplayClass></Category></CategoryProperties>` plus `Interlock`/`Supervision`/`Warning` category and subcategory elements (`InterlockCategory`, `InterlockSubcategory1/2`, `SupervisionCategory`, `SupervisionSubcategory1/2`, `WarningCategory`, `WarningSubcategory1/2`).
 - `IdentXmlPart` ownership matching (`_pick_ident_source_for_sequence()`) links `<GraphStructure>` step/transition `(UId, RefId)` pairs to their source `IdentXmlPart` entry and preserves that hint on `GraphSequence.ident_source`.
 
+### Multi-CPU Station Inventory (`devices[]`, `src/open_zap/extractor.py`)
+- TIA Portal multi-CPU projects store all stations inside a single `PEData.plf` (no separate per-CPU `.plf` files).
+- `PLC_\d+` station names appear in binary records (not XML blobs) near `6ES7 21*` (S7-1200) and `6ES7 51*` (S7-1500) CPU MLFBs.
+- `extract_cpu_devices()` performs a metadata-only scan pairing `PLC_\d+` tokens with `6ES7 [25]1*` MLFBs within a bounded byte window (`±512` bytes, ASCII/UTF-8 and UTF-16LE), returning deduplicated `{"name", "mlfb", "family"}` entries in `project["devices"]`.
+- `open-zap` intentionally keeps block/network/DB lists flat rather than guessing binary object-graph block ownership.
+
 ---
 
 ## 5. Decoded vs. Undecoded Scope

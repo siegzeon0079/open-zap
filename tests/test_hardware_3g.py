@@ -58,3 +58,56 @@ def test_extract_hardware_mlfbs_filters_wildcards_and_deduplicates() -> None:
         "6ES7 211-1AE40-0XB0",
         "6SL3 210-1KE11-8UB2",
     ]
+
+
+def test_extract_cpu_devices_pairing_dedup_and_window() -> None:
+    from open_zap.extractor import extract_cpu_devices
+
+    single = b"\x00PLC_1\x00CPU\x006ES7214-1AG40-0XB0\x00"
+    assert extract_cpu_devices(single) == [
+        {"name": "PLC_1", "mlfb": "6ES7 214-1AG40-0XB0", "family": "S7-1200"}
+    ]
+
+    dual = (
+        b"PLC_1 ... 6ES7 515-2AM02-0AB0 ... PLC_1 ... 6ES7515-2AM02-0AB0"
+        + (b"." * 1200)
+        + b"PLC_2 ... 6ES7 212-1AE40-0XB0"
+        + (b"." * 1200)
+        + b"PLC_9"
+        + (b"." * 700)
+        + b"6ES7 511-1AK02-0AB0"
+    )
+    assert extract_cpu_devices(dual) == [
+        {"name": "PLC_1", "mlfb": "6ES7 515-2AM02-0AB0", "family": "S7-1500"},
+        {"name": "PLC_2", "mlfb": "6ES7 212-1AE40-0XB0", "family": "S7-1200"},
+    ]
+
+    u16_blob = ("PLC_3  6ES7 516-3AN02-0AB0").encode("utf-16le")
+    assert extract_cpu_devices(u16_blob) == [
+        {"name": "PLC_3", "mlfb": "6ES7 516-3AN02-0AB0", "family": "S7-1500"}
+    ]
+
+    assert extract_cpu_devices(b"") == []
+
+
+def test_hardware_tab_cpu_stations_table_present_and_omitted() -> None:
+    empty_html = render_html_dossier({"project_name": "NoDevs", "devices": []})
+    assert 'data-i18n="hw_sec_cpu_stations"' not in empty_html
+
+    pop_html = render_html_dossier(
+        {
+            "project_name": "DualCPU",
+            "devices": [
+                {"name": "PLC_1", "mlfb": "6ES7 515-2AM02-0AB0", "family": "S7-1500"},
+                {"name": "PLC_2", "mlfb": "6ES7 214-1AG40-0XB0", "family": "S7-1200"},
+            ],
+        }
+    )
+    assert 'data-i18n="hw_sec_cpu_stations"' in pop_html
+    assert "DETECTED CPU STATIONS" in pop_html
+    assert "ESTACIONES CPU DETECTADAS" in pop_html
+    assert "PLC_1" in pop_html
+    assert "PLC_2" in pop_html
+    assert "6ES7 515-2AM02-0AB0" in pop_html
+    assert "S7-1500" in pop_html
+    assert "S7-1200" in pop_html
