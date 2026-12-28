@@ -176,6 +176,8 @@ Siemens, SIMATIC, STEP 7, TIA Portal, and SINAMICS are trademarks of Siemens AG.
 
 - **Current release:** `v0.11.1` (strict SemVer 2.0.0, pure Python 3.11+ stdlib).
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — pipeline architecture, `PEData.plf` / `<FlgNet>` recovery, GRAPH SFC + `TrCoil` linking, SVG layout, and Pyodide WASM deployment.
+- [docs/ZAP_FORMAT.md](docs/ZAP_FORMAT.md) — clean-room `.zap*`/`.ap*`/SimaticML/`PEData.plf`/`RtData.plf` container, `limits.py`, `<FlgNet>`, and `<SCLSource>` reference.
+- [docs/ZAP_PROGRAMMING_GUIDE.md](docs/ZAP_PROGRAMMING_GUIDE.md) — `LAD`/`FBD`/`SCL` rendering, `PLCopen TC6 XML 2.01`, `xref`, `OZ001`–`OZ008` lint (SARIF 2.1.0), and Sysmac migration.
 - [CONTRIBUTING.md](CONTRIBUTING.md) — local setup, verification checks, Python 3.11 compatibility, and clean-room rules.
 - [SECURITY.md](SECURITY.md) — offline threat model and private vulnerability reporting.
 
