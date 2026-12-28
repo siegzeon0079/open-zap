@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Parallel Local Sample Runner (`scripts/test_samples.py`):** Added pure-stdlib `ProcessPoolExecutor` sample-archive runner with `-j`/`--workers` (`--workers 1` sequential mode).
+
+## [0.12.0] - 2026-12-28
+
+### Added
+- **S7-GRAPH `AddInfos` & `ident_source` (`Z5.1`):** Parsed `GraphStructure` metadata, `AddInfos` XML, and `ident_source` hint.
+- **Multi-CPU `devices[]` Inventory (`Z5.2`):** Added metadata-only CPU devices inventory and `#tab-hw` table.
+- **Technical Guides & README Sync (`Z11.2`, `Z5.3`):** Added `docs/ZAP_FORMAT.md` and `docs/ZAP_PROGRAMMING_GUIDE.md`, and documented `Z5.1`–`Z5.2` in bilingual READMEs.
+
 ## [0.11.1] - 2026-12-27
 
 ### Security
