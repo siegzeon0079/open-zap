@@ -174,6 +174,8 @@ Siemens, SIMATIC, STEP 7, TIA Portal, and SINAMICS are trademarks of Siemens AG.
 
 ## Documentation & Contributing
 
+- Parallel local sample corpus testing: `python scripts/test_samples.py` (with `-j`/`--workers`; `Samples/` is local-only and gitignored).
+
 - **Current release:** `v0.12.0` (strict SemVer 2.0.0, pure Python 3.11+ stdlib).
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — pipeline architecture, `PEData.plf` / `<FlgNet>` recovery, GRAPH SFC + `TrCoil` linking, SVG layout, and Pyodide WASM deployment.
 - [docs/ZAP_FORMAT.md](docs/ZAP_FORMAT.md) — clean-room `.zap*`/`.ap*`/SimaticML/`PEData.plf`/`RtData.plf` container, `limits.py`, `<FlgNet>`, and `<SCLSource>` reference.
