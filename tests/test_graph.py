@@ -471,3 +471,114 @@ def test_graph_jump_edge_routes_below_transition_label() -> None:
     assert drop_y >= lbl_y + 15.0
     assert drop_y < svg_h
 
+
+def test_graph_structure_metadata_and_add_infos_roundtrip() -> None:
+    from open_zap.graph import graph_sequence_from_dict, parse_graph_add_infos_xml
+
+    gs_xml = (
+        '\ufeff<GraphStructure Version="11.0.0.0" AddInfoNetId="7">'
+        "<Sequence>"
+        "<Steps>"
+        '<Step UId="100001" RefId="1" Init="true" />'
+        "</Steps>"
+        "<Transitions>"
+        '<Transition UId="200001" RefId="2" />'
+        "</Transitions>"
+        "<Branches />"
+        "<Structure />"
+        "</Sequence>"
+        "</GraphStructure>"
+    ).encode("utf-8") + b"\x00" * 16
+
+    add_infos_xml = (
+        '\ufeff<AddInfos Version="11.0.0.0">'
+        "<ExternalJumps />"
+        "<AdditionalTexts />"
+        '<ExtensionBlock RefId="55" UId="9001" />'
+        "<Alarming>"
+        "<CategoryProperties>"
+        '<Category Index="0">'
+        '<EnablerOperand RefId="77" UId="9002" />'
+        "<DisplayClass>1</DisplayClass>"
+        "</Category>"
+        "</CategoryProperties>"
+        "<InterlockCategory>2</InterlockCategory>"
+        "<InterlockSubcategory1>3</InterlockSubcategory1>"
+        "<SupervisionCategory>4</SupervisionCategory>"
+        "<SupervisionSubcategory2>5</SupervisionSubcategory2>"
+        "<WarningCategory>6</WarningCategory>"
+        "</Alarming>"
+        "</AddInfos>"
+    ).encode("utf-8") + b"\x00" * 16
+
+    parsed_ai = parse_graph_add_infos_xml(add_infos_xml)
+    assert parsed_ai["version"] == "11.0.0.0"
+    assert parsed_ai["extension_block_ref"] == "55"
+    assert parsed_ai["extension_block_uid"] == "9001"
+    assert parsed_ai["has_external_jumps"] is False
+    assert parsed_ai["has_additional_texts"] is False
+    assert parsed_ai["alarming"]["categories"] == [
+        {
+            "index": "0",
+            "enabler_ref_id": "77",
+            "enabler_uid": "9002",
+            "display_class": "1",
+        }
+    ]
+    assert parsed_ai["alarming"]["interlock"] == {"category": "2", "subcategory1": "3"}
+    assert parsed_ai["alarming"]["supervision"] == {"category": "4", "subcategory2": "5"}
+    assert parsed_ai["alarming"]["warning"] == {"category": "6"}
+
+    seqs = extract_graph_sequences_from_sources(
+        [("BLOB@0x1000", gs_xml), ("BLOB@0x1100", add_infos_xml)]
+    )
+    assert len(seqs) == 1
+    seq = seqs[0]
+    assert seq.version == "11.0.0.0"
+    assert seq.add_info_net_id == "7"
+    assert seq.add_infos == parsed_ai
+
+    d = seq.to_dict()
+    assert d["version"] == "11.0.0.0"
+    assert d["add_info_net_id"] == "7"
+    assert d["add_infos"] == parsed_ai
+    assert "ident_source" not in d
+
+    restored = graph_sequence_from_dict(d)
+    assert restored.version == "11.0.0.0"
+    assert restored.add_info_net_id == "7"
+    assert restored.add_infos == parsed_ai
+    assert restored.ident_source == ""
+
+
+def test_graph_structure_omitted_metadata_backwards_compatible() -> None:
+    from open_zap.graph import graph_sequence_from_dict, parse_graph_add_infos_xml
+
+    gs_xml = (
+        "<GraphStructure>"
+        "<Sequence>"
+        '<Steps><Step Number="1" Name="Idle" Init="true" /></Steps>'
+        "<Transitions /><Branches /><Structure />"
+        "</Sequence>"
+        "</GraphStructure>"
+    )
+    seq = parse_graph_structure_xml(gs_xml, name="MinimalSeq")
+    assert seq is not None
+    assert seq.version == ""
+    assert seq.add_info_net_id == ""
+    assert seq.ident_source == ""
+    assert seq.add_infos is None
+
+    d = seq.to_dict()
+    for key in ("version", "add_info_net_id", "ident_source", "add_infos"):
+        assert key not in d
+
+    restored = graph_sequence_from_dict(d)
+    assert restored.version == ""
+    assert restored.add_info_net_id == ""
+    assert restored.ident_source == ""
+    assert restored.add_infos is None
+
+    assert parse_graph_add_infos_xml("<NotAddInfos />") == {}
+    assert parse_graph_add_infos_xml("<AddInfos><Broken") == {}
+

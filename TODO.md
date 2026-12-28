@@ -63,3 +63,4 @@
 - [x] **Patch `v0.9.2`** — Fixed `extract_hardware_mlfbs()` wildcard mask filtering (`"xx"`/`"*"`) and canonical spacing/hyphen deduplication with unit tests.
 - [x] **Milestone `v0.10.0`** — Replaced Pages demo/export button strips with unified ISA-101 `#demo-select` & `#export-select` dropdowns (`.shell-select`) and synced `docs/design_guidelines.md`.
 - [x] **Milestone `v0.11.0`** — Expanded built-in instant demo library from 3 to 5 clean-room MIT synthetic demos (`Packaging Cell (HMI + HW)` and `Process PID (SCL + FB)`) with full EN/ES labels and test coverage.
+- [x] **Z5.1** — Capture `<GraphStructure>` root attributes (`Version`, `AddInfoNetId`), parse companion `<AddInfos>` XML (`parse_graph_add_infos_xml()`), preserve `IdentXmlPart` `ident_source` hint on `GraphSequence`, document the verified schema in `docs/ZAP_FORMAT.md`, and add synthetic unit tests in `tests/test_graph.py`.

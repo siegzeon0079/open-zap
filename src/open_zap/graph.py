@@ -321,11 +321,15 @@ class GraphSequence:
     branches: list[GraphBranch] = field(default_factory=list)
     connections: list[GraphConnection] = field(default_factory=list)
     chains: list[dict[str, Any]] = field(default_factory=list)
+    version: str = ""
+    add_info_net_id: str = ""
+    ident_source: str = ""
+    add_infos: dict[str, Any] | None = None
 
     def to_dict(self) -> dict[str, Any]:
         jumps = sum(1 for c in self.connections if c.link_type.lower() == "jump")
         linked = sum(1 for t in self.transitions if t.condition or t.operands)
-        return {
+        out: dict[str, Any] = {
             "name": self.name,
             "block_id": self.block_id,
             "source": self.source,
@@ -340,6 +344,15 @@ class GraphSequence:
             "connections": [c.to_dict() for c in self.connections],
             "chains": list(self.chains),
         }
+        if self.version:
+            out["version"] = self.version
+        if self.add_info_net_id:
+            out["add_info_net_id"] = self.add_info_net_id
+        if self.ident_source:
+            out["ident_source"] = self.ident_source
+        if self.add_infos is not None:
+            out["add_infos"] = dict(self.add_infos)
+        return out
 
     def to_markdown(self) -> str:
         lines: list[str] = [
@@ -955,7 +968,94 @@ def parse_graph_structure_xml(
         branches=branches,
         connections=connections,
         chains=_build_chains(steps, connections),
+        version=str(root.attrib.get("Version") or ""),
+        add_info_net_id=str(root.attrib.get("AddInfoNetId") or ""),
+        ident_source=str(preferred_ident_src or ""),
     )
+
+
+def parse_graph_add_infos_xml(xml_text: bytes | str) -> dict[str, Any]:
+    """Parse a companion PEData.plf <AddInfos> XML blob into metadata."""
+    clean = _clean_xml_text(xml_text)
+    if "<AddInfos" not in clean:
+        return {}
+    try:
+        root = ET.fromstring(clean)
+    except ET.ParseError:
+        return {}
+    if _local_tag(root.tag) != "AddInfos":
+        return {}
+
+    version = str(root.attrib.get("Version") or "")
+    ext_ref = ""
+    ext_uid = ""
+    has_external_jumps = False
+    has_additional_texts = False
+    categories: list[dict[str, str]] = []
+    alarm_groups: dict[str, dict[str, str]] = {}
+
+    _alarm_tags = {
+        "InterlockCategory": ("interlock", "category"),
+        "InterlockSubcategory1": ("interlock", "subcategory1"),
+        "InterlockSubcategory2": ("interlock", "subcategory2"),
+        "SupervisionCategory": ("supervision", "category"),
+        "SupervisionSubcategory1": ("supervision", "subcategory1"),
+        "SupervisionSubcategory2": ("supervision", "subcategory2"),
+        "WarningCategory": ("warning", "category"),
+        "WarningSubcategory1": ("warning", "subcategory1"),
+        "WarningSubcategory2": ("warning", "subcategory2"),
+    }
+
+    for el in root.iter():
+        tag = _local_tag(el.tag)
+        if tag == "ExtensionBlock":
+            ext_ref = str(el.attrib.get("RefId") or "")
+            ext_uid = str(el.attrib.get("UId") or "")
+        elif tag == "ExternalJumps":
+            has_external_jumps = bool(list(el) or (el.text or "").strip())
+        elif tag == "AdditionalTexts":
+            has_additional_texts = bool(list(el) or (el.text or "").strip())
+        elif tag == "Category":
+            enabler_ref = ""
+            enabler_uid = ""
+            display_class = ""
+            for ch in el:
+                ctag = _local_tag(ch.tag)
+                if ctag == "EnablerOperand":
+                    enabler_ref = str(ch.attrib.get("RefId") or "")
+                    enabler_uid = str(ch.attrib.get("UId") or "")
+                elif ctag == "DisplayClass":
+                    display_class = (ch.text or "").strip()
+            categories.append(
+                {
+                    "index": str(el.attrib.get("Index") or ""),
+                    "enabler_ref_id": enabler_ref,
+                    "enabler_uid": enabler_uid,
+                    "display_class": display_class,
+                }
+            )
+        elif tag in _alarm_tags:
+            grp, key = _alarm_tags[tag]
+            val = (el.text or "").strip()
+            if val:
+                alarm_groups.setdefault(grp, {})[key] = val
+
+    alarming: dict[str, Any] = {}
+    if categories:
+        alarming["categories"] = categories
+    for grp, vals in alarm_groups.items():
+        alarming[grp] = vals
+
+    result: dict[str, Any] = {
+        "version": version,
+        "extension_block_ref": ext_ref,
+        "extension_block_uid": ext_uid,
+        "has_external_jumps": has_external_jumps,
+        "has_additional_texts": has_additional_texts,
+    }
+    if alarming:
+        result["alarming"] = alarming
+    return result
 
 
 def extract_graph_sequences_from_sources(
@@ -967,7 +1067,7 @@ def extract_graph_sequences_from_sources(
     """Extract all <GraphStructure> sequences from PEData.plf blob sources."""
     sequences: list[GraphSequence] = []
     seq_num = 0
-    for src_name, buf in sources:
+    for idx, (src_name, buf) in enumerate(sources):
         if b"<GraphStructure" not in buf:
             continue
         seq_num += 1
@@ -980,6 +1080,18 @@ def extract_graph_sequences_from_sources(
             networks=networks,
         )
         if seq is not None and (seq.steps or seq.transitions):
+            for dist in (1, 2, 3):
+                found = False
+                for delta in (dist, -dist):
+                    j = idx + delta
+                    if 0 <= j < len(sources) and b"<AddInfos" in sources[j][1]:
+                        parsed_ai = parse_graph_add_infos_xml(sources[j][1])
+                        if parsed_ai:
+                            seq.add_infos = parsed_ai
+                            found = True
+                            break
+                if found:
+                    break
             sequences.append(seq)
     return sequences
 
@@ -1242,6 +1354,7 @@ def graph_sequence_from_dict(data: dict[str, Any]) -> GraphSequence:
         )
         for c in (data.get("connections") or [])
     ]
+    raw_add_infos = data.get("add_infos")
     return GraphSequence(
         name=str(data.get("name") or "GRAPH"),
         block_id=str(data.get("block_id") or ""),
@@ -1251,4 +1364,8 @@ def graph_sequence_from_dict(data: dict[str, Any]) -> GraphSequence:
         branches=branches,
         connections=connections,
         chains=list(data.get("chains") or _build_chains(steps, connections)),
+        version=str(data.get("version") or ""),
+        add_info_net_id=str(data.get("add_info_net_id") or ""),
+        ident_source=str(data.get("ident_source") or ""),
+        add_infos=dict(raw_add_infos) if isinstance(raw_add_infos, dict) else None,
     )

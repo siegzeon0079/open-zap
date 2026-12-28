@@ -62,6 +62,14 @@ All archive and stream extraction paths enforce pure-stdlib upper bounds:
 ### XML Escape Decoding
 - `decode_xml_escapes()` converts Siemens `_xHHHH_` hex escapes (4-digit Unicode code points) back to characters.
 
+### `<GraphStructure>` & Companion `<AddInfos>` Metadata (`src/open_zap/graph.py`)
+- Offline `PEData.plf` `<GraphStructure>` blobs carry root attributes `Version` (observed `"11.0.0.0"`) and `AddInfoNetId` (observed constant slot `"7"`). `AddInfoNetId` does not directly match `<FlgNet RefId="...">` or `<FlgNet ID="...">`; instead it references the companion `<AddInfos>` metadata slot.
+- Companion `<AddInfos Version="...">` blobs (typically within ±3 blobs of `<GraphStructure>`) carry:
+  - `<ExternalJumps />` and `<AdditionalTexts />`
+  - `<ExtensionBlock RefId="..." UId="..." />`
+  - `<Alarming><CategoryProperties><Category Index="..."><EnablerOperand RefId="..." UId="..." /><DisplayClass>...</DisplayClass></Category></CategoryProperties>` plus `Interlock`/`Supervision`/`Warning` category and subcategory elements (`InterlockCategory`, `InterlockSubcategory1/2`, `SupervisionCategory`, `SupervisionSubcategory1/2`, `WarningCategory`, `WarningSubcategory1/2`).
+- `IdentXmlPart` ownership matching (`_pick_ident_source_for_sequence()`) links `<GraphStructure>` step/transition `(UId, RefId)` pairs to their source `IdentXmlPart` entry and preserves that hint on `GraphSequence.ident_source`.
+
 ---
 
 ## 5. Decoded vs. Undecoded Scope
