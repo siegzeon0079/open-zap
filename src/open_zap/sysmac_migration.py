@@ -11,6 +11,7 @@ import re
 from pathlib import Path
 from typing import Any
 
+from .limits import sanitize_csv_cell
 from .svg_renderer import is_fbd_network, is_graph_internal_network
 
 _LITERAL_RE = re.compile(
@@ -1209,9 +1210,9 @@ def generate_sysmac_migration(project: dict[str, Any]) -> dict[str, str]:
     for inst_name in sorted(fb_instances):
         fb_type = fb_instances[inst_name]
         cmt = "Auto-generated edge trigger instance" if fb_type in ("R_TRIG", "F_TRIG") else f"POU-local FB instance ({fb_type})"
-        lwriter.writerow([inst_name, fb_type, "", "", "False", "False", "DoNotPublish", cmt])
+        lwriter.writerow([sanitize_csv_cell(c) for c in [inst_name, fb_type, "", "", "False", "False", "DoNotPublish", cmt]])
     for sv_name, init_no, gname in step_vars:
-        lwriter.writerow([sv_name, "INT", str(init_no), "", "False", "False", "DoNotPublish", f"GRAPH SFC step register ({gname})"])
+        lwriter.writerow([sanitize_csv_cell(c) for c in [sv_name, "INT", str(init_no), "", "False", "False", "DoNotPublish", f"GRAPH SFC step register ({gname})"]])
     local_csv = local_buf.getvalue()
 
     # global_variables.csv
@@ -1220,7 +1221,7 @@ def generate_sysmac_migration(project: dict[str, Any]) -> dict[str, str]:
     writer.writerow(["Name", "DataType", "InitialValue", "AT", "Retain", "Constant", "NetworkPublish", "Comment"])
     for vname in sorted(var_registry):
         dtype, comment = var_registry[vname]
-        writer.writerow([vname, dtype, "", "", "False", "False", "DoNotPublish", comment])
+        writer.writerow([sanitize_csv_cell(c) for c in [vname, dtype, "", "", "False", "False", "DoNotPublish", comment]])
     global_csv = csv_buf.getvalue()
 
     # migration_checklist.md
@@ -1278,13 +1279,16 @@ def generate_sysmac_migration(project: dict[str, Any]) -> dict[str, str]:
         dwriter.writerow(["Section", "Member", "Type", "Offset", "Remanence", "Accessibility", "StartValue"])
         for row in db_start_values:
             dwriter.writerow([
-                row.get("section", ""),
-                row.get("member_path", ""),
-                row.get("data_type", ""),
-                row.get("offset", ""),
-                row.get("remanence", ""),
-                row.get("accessibility", ""),
-                row.get("start_value", ""),
+                sanitize_csv_cell(c)
+                for c in [
+                    row.get("section", ""),
+                    row.get("member_path", ""),
+                    row.get("data_type", ""),
+                    row.get("offset", ""),
+                    row.get("remanence", ""),
+                    row.get("accessibility", ""),
+                    row.get("start_value", ""),
+                ]
             ])
         artifacts["db_values.csv"] = db_buf.getvalue()
 

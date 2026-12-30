@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+- **Security Hardening (`Z9.1`):**
+  - Added `validate_zip_member_path()` (rejecting `..` traversal, absolute paths, drive letters, and NUL bytes) inside `check_zip_limits()` in `src/open_zap/limits.py`.
+  - Added `parse_xml_safe()` (rejecting `<!DOCTYPE`/`<!ENTITY` declarations on both `str` and `bytes` payloads) in `src/open_zap/limits.py` and wired it into `src/open_zap/scl.py`.
+  - Added `sanitize_csv_cell()` in `src/open_zap/limits.py` (prefixing formula-leading `=`, `+`, `-`, `@`, `\t`, `\r` string cells with `'`, while preserving pure negative numeric values) and applied it to all CSV writers in `src/open_zap/sysmac_migration.py`.
+  - Verified `.github/workflows/pages.yml` already uses the two-job `build` + `deploy` split with `concurrency: { group: "pages", cancel-in-progress: false }`, and `scripts/build_pages.py` already includes `rel="noopener noreferrer"` on `target="_blank"`.
+  - Added focused unit tests in `tests/test_security_hardening.py`.
+
 ### Added
 - **Parallel Local Sample Runner (`scripts/test_samples.py`):** Added pure-stdlib `ProcessPoolExecutor` sample-archive runner with `-j`/`--workers` (`--workers 1` sequential mode).
 

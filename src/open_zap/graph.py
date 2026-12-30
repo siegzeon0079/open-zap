@@ -17,6 +17,8 @@ from collections import deque
 from dataclasses import dataclass, field
 from typing import Any
 
+from .limits import parse_xml_safe
+
 
 def _local_tag(tag: str) -> str:
     return tag.split("}")[-1] if "}" in tag else tag
@@ -818,7 +820,7 @@ def parse_graph_structure_xml(
     if "<GraphStructure" not in clean:
         return None
     try:
-        root = ET.fromstring(clean)
+        root = parse_xml_safe(clean)
     except ET.ParseError:
         return None
 
@@ -980,7 +982,7 @@ def parse_graph_add_infos_xml(xml_text: bytes | str) -> dict[str, Any]:
     if "<AddInfos" not in clean:
         return {}
     try:
-        root = ET.fromstring(clean)
+        root = parse_xml_safe(clean)
     except ET.ParseError:
         return {}
     if _local_tag(root.tag) != "AddInfos":

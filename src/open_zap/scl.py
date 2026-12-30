@@ -10,6 +10,8 @@ import re
 import xml.etree.ElementTree as ET
 from typing import Any
 
+from .limits import parse_xml_safe
+
 _TOKEN_MAP: dict[str, str] = {
     # Punctuation & operators
     "BracO": "(",
@@ -97,7 +99,7 @@ def decode_scl_source(xml_str: str) -> dict[str, Any]:
             "line_count": int,
         }
     """
-    root = ET.fromstring(xml_str.strip())
+    root = parse_xml_safe(xml_str.strip())
     version = str(root.attrib.get("Version") or root.attrib.get("version") or "")
 
     # Locate <RootStatements> if present; otherwise walk the root directly.

@@ -26,6 +26,7 @@ from .limits import (
     MAX_ZIP_TOTAL_BYTES,
     check_zip_limits,
     decompress_zlib_bounded,
+    parse_xml_safe,
     read_zip_member_bounded,
 )
 
@@ -290,7 +291,7 @@ def parse_ap_metadata(ap_file: str | None, ap_xml: bytes | None) -> dict[str, An
     if not ap_xml:
         return meta
     try:
-        root = ET.fromstring(ap_xml)
+        root = parse_xml_safe(ap_xml)
         prods: list[str] = []
         for el in root.iter():
             tag = _local_tag(el.tag)
@@ -319,7 +320,7 @@ def parse_ident_xml_parts(sources: list[tuple[str, bytes]]) -> tuple[dict[str, l
         for m in pat.finditer(buf):
             part_count += 1
             try:
-                root = ET.fromstring(m.group(0))
+                root = parse_xml_safe(m.group(0))
             except Exception:  # noqa: BLE001, S112
                 continue
 
@@ -579,7 +580,7 @@ def parse_flgnets(
         for m in pat.finditer(buf):
             raw_xml = m.group(0)
             try:
-                root = ET.fromstring(raw_xml)
+                root = parse_xml_safe(raw_xml)
             except Exception:  # noqa: BLE001, S112
                 continue
 
@@ -2178,7 +2179,7 @@ def extract_db_inventory(sources: list[tuple[str, bytes]]) -> list[dict[str, Any
     for _src_name, buf in sources:
         for m in pat.finditer(buf):
             try:
-                root = ET.fromstring(m.group(0))
+                root = parse_xml_safe(m.group(0))
             except Exception:  # noqa: BLE001, S112
                 continue
             for child in root:
@@ -2262,7 +2263,7 @@ def extract_interface_start_values(sources: list[tuple[str, bytes]]) -> list[dic
     for _src_name, buf in sources:
         for m in root_re.finditer(buf):
             try:
-                el = ET.fromstring(m.group(0))
+                el = parse_xml_safe(m.group(0))
             except Exception:  # noqa: BLE001, S112
                 continue
 
