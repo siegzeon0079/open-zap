@@ -10,6 +10,8 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any
 
+from .limits import parse_xml_safe
+
 _SIMATICML_TAGS = {
     "SW.Blocks.OB",
     "SW.Blocks.FB",
@@ -51,10 +53,9 @@ def is_simaticml_xml(path: Path) -> bool:
     if not path.is_file() or path.suffix.lower() != ".xml":
         return False
     try:
-        tree = ET.parse(path)
-    except (ET.ParseError, OSError):
+        root = parse_xml_safe(path.read_bytes())
+    except (ET.ParseError, OSError, ValueError):
         return False
-    root = tree.getroot()
     if _local_tag(root.tag) in _SIMATICML_TAGS:
         return True
     for el in root.iter():
@@ -425,8 +426,7 @@ def load_simaticml_project(path: Path) -> dict[str, Any]:
 
     for xf in xml_files:
         total_bytes += xf.stat().st_size
-        tree = ET.parse(xf)
-        root = tree.getroot()
+        root = parse_xml_safe(xf.read_bytes())
         if eng_version is None:
             eng_version = _extract_eng_version(root)
 
