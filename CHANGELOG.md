@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.2] - 2026-12-30
+
+### Security
+- Blocked UTF-16/32 XML DTD bypasses and enforced symlink and size containment for directory inputs.
+
+### Fixed
+- Improved the Pages UI's `.plf` file acceptance, load-sequence guarding, and Pyodide MEMFS cleanup.
+
+### Release Preparation
+- Added bilingual Early Development (0.x) README notices and aligned package metadata and CLI version to `0.12.2`.
+
 ## [0.12.1] - 2026-12-30
 
 ### Security

@@ -1,5 +1,7 @@
 # open-zap
 
+> **Desarrollo temprano (0.x):** Este proyecto está en una etapa temprana de desarrollo; las interfaces y el comportamiento pueden cambiar entre versiones.
+
 [English](README.md) | **Español** · [Historial de cambios](CHANGELOG.md)
 
 [![CI](https://github.com/siegzeon0079/open-zap/actions/workflows/ci.yml/badge.svg)](https://github.com/siegzeon0079/open-zap/actions/workflows/ci.yml)
@@ -169,7 +171,7 @@ Siemens, SIMATIC, STEP 7, TIA Portal y SINAMICS son marcas registradas de Siemen
 
 - Pruebas paralelas de corpus local: `python scripts/test_samples.py` (con `-j`/`--workers`; `Samples/` es solo local y está en `.gitignore`).
 
-- **Versión actual:** `v0.6.13` (`102` pruebas unitarias `pytest` aprobadas, solo stdlib).
+- **Versión preparada:** `v0.12.2` (SemVer 2.0.0 estricto, solo biblioteca estándar de Python 3.11+).
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — arquitectura del pipeline, recuperación `PEData.plf` / `<FlgNet>`, enlace GRAPH SFC + `TrCoil`, separación SVG y despliegue Pyodide WASM.
 - [docs/ZAP_FORMAT.md](docs/ZAP_FORMAT.md) — referencia *clean-room* de contenedores `.zap*`/`.ap*`/SimaticML/`PEData.plf`/`RtData.plf`, `limits.py`, `<FlgNet>` y `<SCLSource>`.
 - [docs/ZAP_PROGRAMMING_GUIDE.md](docs/ZAP_PROGRAMMING_GUIDE.md) — renderizado `LAD`/`FBD`/`SCL`, `PLCopen TC6 XML 2.01`, `xref`, lint `OZ001`–`OZ008` (SARIF 2.1.0) y migración Sysmac.
