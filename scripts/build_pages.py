@@ -1012,7 +1012,7 @@ def _index_html() -> str:
     </select>
   </div>
   <div class="drop-zone" id="drop-zone" role="button" tabindex="0">
-    <input type="file" id="file-input" accept=".zap15,.zap16,.zap17,.zap18,.zap19,.zap20,.zap21,.zip,.xml" hidden>
+    <input type="file" id="file-input" accept=".zap15,.zap16,.zap17,.zap18,.zap19,.zap20,.zap21,.zip,.xml,.plf" hidden>
     <span data-i18n="drop_prompt">Drop a .zap*, .zip, or SimaticML .xml archive here, or click to select</span>
   </div>
   <div class="toolbar">
@@ -1059,6 +1059,7 @@ def _index_html() -> str:
   let pyodidePromise = null;
   let exportsBlobMap = {};
   let wasmReady = false;
+  let loadSeq = 0;
 
   const I18N = {
     en: {
@@ -1231,30 +1232,34 @@ def _index_html() -> str:
     });
   }
 
-  async function ensurePyodide() {
+  async function ensurePyodide(isCurrent = () => true) {
     if (pyodide) return pyodide;
     if (pyodidePromise) return pyodidePromise;
     pyodidePromise = (async () => {
-      clearError();
-      statusEl.dataset.custom = "1";
-      setStatus(t("loading_py"));
+      if (isCurrent()) {
+        clearError();
+        statusEl.dataset.custom = "1";
+        setStatus(t("loading_py"));
+      }
       await loadScript(PYODIDE_URL);
       const py = await loadPyodide();
-      setStatus(t("unpacking"));
+      if (isCurrent()) setStatus(t("unpacking"));
       const resp = await fetch("./open_zap.zip?v=__OPEN_AWL_ZAP_HASH__", { cache: "no-store" });
       if (!resp.ok) throw new Error("Failed to fetch ./open_zap.zip (HTTP " + resp.status + ")");
       const zipBuf = await resp.arrayBuffer();
       py.unpackArchive(zipBuf, "zip");
-      setStatus(t("wasm_engine_ready"));
       pyodide = py;
       wasmReady = true;
       document.getElementById("btn-load-wasm").disabled = true;
       document.getElementById("btn-load-wasm").textContent = t("wasm_ready");
+      if (isCurrent()) setStatus(t("wasm_engine_ready"));
       return py;
     })().catch(err => {
       pyodidePromise = null;
-      showError("Pyodide load error: " + err.message);
-      setStatus(t("wasm_failed"));
+      if (isCurrent()) {
+        showError("Pyodide load error: " + err.message);
+        setStatus(t("wasm_failed"));
+      }
       throw err;
     });
     return pyodidePromise;
@@ -1280,15 +1285,19 @@ def _index_html() -> str:
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
-  async function inspectFile(file) {
-    if (!file) return;
+  async function inspectFile(file, seq) {
+    const isCurrent = () => seq === loadSeq;
+    if (!file || !isCurrent()) return;
     clearError();
     try {
-      const py = await ensurePyodide();
+      const py = await ensurePyodide(isCurrent);
+      if (!isCurrent()) return;
       statusEl.dataset.custom = "1";
       setStatus(t("inspecting") + file.name + "...");
-      const buf = new Uint8Array(await file.arrayBuffer());
-      const memPath = "/tmp/" + sanitizeName(file.name);
+      const fileBuf = await file.arrayBuffer();
+      if (!isCurrent()) return;
+      const buf = new Uint8Array(fileBuf);
+      const memPath = "/tmp/" + seq + "_" + sanitizeName(file.name);
       py.FS.writeFile(memPath, buf);
       const theme = document.documentElement.dataset.theme || "light";
       py.globals.set("_oz_path", memPath);
@@ -1306,7 +1315,10 @@ from open_zap.hmi_svg import render_hmi_screen_wireframes
 from open_zap.linter import lint_project, format_lint_sarif
 from open_zap.sysmac_migration import generate_sysmac_migration
 
-_items = process_project(Path(_oz_path), None)
+try:
+    _items = process_project(Path(_oz_path), None)
+finally:
+    Path(_oz_path).unlink(missing_ok=True)
 _proj = _items[0]
 _dossier = render_html_dossier(_proj, theme=_oz_theme, lang=_oz_lang)
 _plcopen = export_plcopen_xml(_proj)
@@ -1357,6 +1369,10 @@ with zipfile.ZipFile(_exp_buf, "w", compression=zipfile.ZIP_DEFLATED) as _ezf:
     "export_zip": _exp_buf.getvalue(),
 }
 `);
+      if (!isCurrent()) {
+        resProxy.destroy();
+        return;
+      }
       const res = resProxy.toJs({ dict_converter: Object.fromEntries });
       resProxy.destroy();
       exportsBlobMap = res;
@@ -1366,6 +1382,7 @@ with zipfile.ZipFile(_exp_buf, "w", compression=zipfile.ZIP_DEFLATED) as _ezf:
       document.getElementById("demo-select").value = "";
       setStatus(t("inspected_local") + res.project_name + t("locally_suffix"));
     } catch (err) {
+      if (!isCurrent()) return;
       showError("Inspect failed: " + err.message);
       setStatus(t("inspect_error"));
     }
@@ -1382,6 +1399,7 @@ with zipfile.ZipFile(_exp_buf, "w", compression=zipfile.ZIP_DEFLATED) as _ezf:
   });
 
   document.getElementById("demo-select").addEventListener("change", (ev) => {
+    loadSeq += 1;
     const sel = ev.target;
     if (!sel.value) return;
     clearError();
@@ -1397,11 +1415,11 @@ with zipfile.ZipFile(_exp_buf, "w", compression=zipfile.ZIP_DEFLATED) as _ezf:
   const fi = document.getElementById("file-input");
   dz.addEventListener("click", () => fi.click());
   dz.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fi.click(); } });
-  fi.addEventListener("change", () => { inspectFile(fi.files[0]); fi.value = ""; });
+  fi.addEventListener("change", () => { inspectFile(fi.files[0], ++loadSeq); fi.value = ""; });
   ["dragenter", "dragover"].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.add("dragover"); }));
   ["dragleave", "drop"].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.remove("dragover"); }));
   dz.addEventListener("drop", e => {
-    if (e.dataTransfer.files && e.dataTransfer.files.length) inspectFile(e.dataTransfer.files[0]);
+    if (e.dataTransfer.files && e.dataTransfer.files.length) inspectFile(e.dataTransfer.files[0], ++loadSeq);
   });
 
   document.getElementById("export-select").addEventListener("change", (ev) => {

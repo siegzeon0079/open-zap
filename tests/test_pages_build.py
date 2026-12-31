@@ -55,6 +55,12 @@ def test_build_pages_bundle_and_contents(tmp_path: Path) -> None:
     assert "./demos/servo_station.html?v=" in idx_txt
     assert "./demos/conveyor_scl_lad.html?v=" in idx_txt
     assert "./demos/graph_sfc_demo.html?v=" in idx_txt
+    assert 'id="file-input" accept=".zap15,.zap16,.zap17,.zap18,.zap19,.zap20,.zap21,.zip,.xml,.plf"' in idx_txt
+    assert "let loadSeq = 0;" in idx_txt
+    assert "inspectFile(fi.files[0], ++loadSeq)" in idx_txt
+    assert "loadSeq += 1;" in idx_txt
+    assert "if (!isCurrent()) return;" in idx_txt
+    assert "finally:\n    Path(_oz_path).unlink(missing_ok=True)" in idx_txt
     assert 'localStorage.getItem("open_zap_theme")' in idx_txt
     assert 'localStorage.setItem("open_zap_theme"' in idx_txt
     assert "pyodide" in idx_txt.lower()
