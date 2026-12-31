@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Any
 
 from .limits import (
+    MAX_DECOMPRESSED_BYTES,
     MAX_ZIP_DEPTH,
     MAX_ZIP_TOTAL_BYTES,
     check_zip_limits,
@@ -216,9 +217,32 @@ def _load_from_zipfile(
 def load_project_inputs(input_path: Path) -> list[dict[str, Any]]:
     """Load one or more TIA Portal projects from a .zap*, .zip (including nested bundles), folder, PEData.plf, or RtData.plf."""
     if input_path.is_dir():
-        plf_candidates = list(input_path.rglob("PEData.plf"))
-        ap_candidates = [p for p in input_path.rglob("*.ap*") if re.search(r"\.ap\d+(?:_\d+)?$", p.name, re.IGNORECASE)]
-        rt_candidates = list(input_path.rglob("RtData.plf"))
+        root_resolved = input_path.resolve()
+
+        def _directory_candidates(matches: Any) -> list[Path]:
+            candidates: list[Path] = []
+            for child in matches:
+                if child.is_symlink():
+                    continue
+                resolved = child.resolve()
+                if not resolved.is_relative_to(root_resolved):
+                    continue
+                if not resolved.is_file():
+                    continue
+                if resolved.stat().st_size > MAX_DECOMPRESSED_BYTES:
+                    raise ValueError(
+                        f"Project file exceeds maximum size ({MAX_DECOMPRESSED_BYTES} bytes): {child}"
+                    )
+                candidates.append(child)
+            return candidates
+
+        plf_candidates = _directory_candidates(input_path.rglob("PEData.plf"))
+        ap_candidates = _directory_candidates(
+            p
+            for p in input_path.rglob("*.ap*")
+            if re.search(r"\.ap\d+(?:_\d+)?$", p.name, re.IGNORECASE)
+        )
+        rt_candidates = _directory_candidates(input_path.rglob("RtData.plf"))
         if not plf_candidates:
             if rt_candidates:
                 return [

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import zipfile
+from pathlib import Path
 
 import pytest
 
@@ -69,6 +70,16 @@ def test_parse_xml_safe_rejects_dtd_and_entity(payload: str | bytes) -> None:
         parse_xml_safe(payload)
 
 
+@pytest.mark.parametrize(
+    "encoding",
+    ["utf-8", "utf-16-le", "utf-16-be", "utf-16", "utf-32-le", "utf-32-be", "utf-32"],
+)
+def test_parse_xml_safe_rejects_utf16_and_utf32_dtd(encoding: str) -> None:
+    payload = '  <!DOCTYPE r [<!ENTITY x "ok">]><r>&x;</r>'.encode(encoding)
+    with pytest.raises(ValueError, match="DTD/ENTITY"):
+        parse_xml_safe(payload)
+
+
 def test_parse_xml_safe_accepts_valid_xml() -> None:
     root = parse_xml_safe('<Document><SW.Blocks.FC><AttributeList><Name>Main</Name></AttributeList></SW.Blocks.FC></Document>')
     assert root.tag == "Document"
@@ -93,3 +104,26 @@ def test_parse_xml_safe_accepts_valid_xml() -> None:
 )
 def test_sanitize_csv_cell(raw: object, expected: object) -> None:
     assert sanitize_csv_cell(raw) == expected
+
+
+def test_directory_loader_skips_symlink_and_rejects_oversized_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from open_zap import extractor
+
+    root = tmp_path / "project"
+    root.mkdir()
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    secret = outside / "PEData.plf"
+    secret.write_bytes(b"outside-secret")
+    (root / "PEData.plf").symlink_to(secret)
+    with pytest.raises(FileNotFoundError):
+        extractor.load_project_inputs(root)
+
+    oversized = root / "PEData.plf"
+    oversized.unlink()
+    oversized.write_bytes(b"too-large")
+    monkeypatch.setattr(extractor, "MAX_DECOMPRESSED_BYTES", 4)
+    with pytest.raises(ValueError, match="maximum size"):
+        extractor.load_project_inputs(root)

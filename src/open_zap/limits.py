@@ -33,7 +33,30 @@ def validate_zip_member_path(name: str) -> None:
 def parse_xml_safe(data: str | bytes) -> ET.Element:
     """Parse XML after rejecting DTD/entity expansion declarations."""
     if isinstance(data, (bytes, bytearray)):
-        if _XML_FORBIDDEN_BYTES_RE.search(data):
+        raw = bytes(data)
+        encoding = "utf-8"
+        if raw.startswith((b"\x00\x00\xfe\xff", b"\xff\xfe\x00\x00")):
+            encoding = "utf-32"
+        elif raw.startswith((b"\xfe\xff", b"\xff\xfe")):
+            encoding = "utf-16"
+        elif len(raw) >= 4:
+            sample = raw[:64]
+            lane_zero_rates = [
+                sample[index::4].count(0) / len(sample[index::4])
+                for index in range(4)
+                if sample[index::4]
+            ]
+            if all(lane_zero_rates[index] > 0.6 for index in (1, 2, 3)):
+                encoding = "utf-32-le"
+            elif all(lane_zero_rates[index] > 0.6 for index in (0, 1, 2)):
+                encoding = "utf-32-be"
+            else:
+                even_nuls = sample[0::2].count(0)
+                odd_nuls = sample[1::2].count(0)
+                if even_nuls or odd_nuls:
+                    encoding = "utf-16-be" if even_nuls > odd_nuls else "utf-16-le"
+        text = raw.decode(encoding, errors="ignore")
+        if _XML_FORBIDDEN_RE.search(text) or _XML_FORBIDDEN_BYTES_RE.search(raw):
             raise ValueError("XML payload contains forbidden DTD/ENTITY declaration")
     else:
         if _XML_FORBIDDEN_RE.search(data):
