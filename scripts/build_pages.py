@@ -744,6 +744,8 @@ def _index_html() -> str:
   body {
     margin: 0;
     font-family: "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+    font-size: 14px;
+    line-height: 1.5;
     background: var(--bg-canvas);
     color: var(--ink-primary);
     display: flex;
@@ -788,6 +790,7 @@ def _index_html() -> str:
   .toolbar { display: flex; flex-wrap: nowrap; gap: 5px; align-items: center; flex-shrink: 0; }
   .btn {
     padding: 4px 9px;
+    font-family: inherit;
     font-size: 12px;
     font-weight: 600;
     background: var(--bg-elevated);
@@ -811,6 +814,7 @@ def _index_html() -> str:
   .seg-toggle .seg-btn {
     background: var(--bg-elevated);
     color: var(--ink-primary);
+    font-family: inherit;
     font-size: 12px;
     font-weight: 600;
     padding: 4px 9px;
