@@ -1431,7 +1431,7 @@ def render_html_dossier(project: dict[str, Any], *, theme: str = "light", lang: 
     padding: 0;
     color: #1D4ED8;
     font-family: var(--font-mono);
-    font-size: 12.5px;
+    font-size: 13px;
     font-weight: 600;
     cursor: pointer;
     text-decoration: none;

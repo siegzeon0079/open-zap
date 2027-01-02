@@ -932,7 +932,7 @@ def _index_html() -> str:
     background: var(--accent-error-bg);
     color: var(--accent-error);
     border-bottom: 1px solid var(--accent-error);
-    font-size: 12.5px;
+    font-size: 12px;
     font-weight: 600;
   }
   .error-banner.visible { display: block; }
@@ -943,7 +943,7 @@ def _index_html() -> str:
     border-bottom: 1px solid var(--border);
   }
   .diff-panel.visible { display: block; }
-  .diff-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; font-size: 12.5px; }
+  .diff-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; font-size: 12px; }
   pre.diff-out {
     margin: 0;
     padding: 10px;
@@ -985,7 +985,6 @@ def _index_html() -> str:
     <span class="privacy-pill" data-i18n="privacy_pill">100% Local in Your Browser (WebAssembly) — Files Never Leave Your Device</span>
   </div>
   <div class="toolbar">
-    <button type="button" class="btn" id="btn-load-wasm" data-i18n="load_wasm">Load WASM Engine</button>
     <button type="button" class="btn" id="btn-toggle-diff" data-i18n="toggle_diff">Semantic Diff (2 Files)</button>
     <div class="seg-toggle" id="layout-toggle" role="group" aria-label="Layout mode">
       <button type="button" class="seg-btn active" id="btn-layout-classic" data-layout-btn="classic" data-i18n="layout_classic">Classic</button>
@@ -1058,14 +1057,11 @@ def _index_html() -> str:
   let pyodide = null;
   let pyodidePromise = null;
   let exportsBlobMap = {};
-  let wasmReady = false;
   let loadSeq = 0;
 
   const I18N = {
     en: {
       privacy_pill: "100% Local in Your Browser (WebAssembly) — Files Never Leave Your Device",
-      load_wasm: "Load WASM Engine",
-      wasm_ready: "WASM Ready",
       toggle_diff: "Semantic Diff (2 Files)",
       layout_classic: "Classic",
       layout_compact: "Compact",
@@ -1101,8 +1097,6 @@ def _index_html() -> str:
     },
     es: {
       privacy_pill: "100% Local en Navegador (WebAssembly) — Sin subir archivos",
-      load_wasm: "Motor WASM",
-      wasm_ready: "WASM Listo",
       toggle_diff: "Diff (2)",
       layout_classic: "Clásico",
       layout_compact: "Compacto",
@@ -1178,12 +1172,7 @@ def _index_html() -> str:
     currentLang = (lang === "es") ? "es" : "en";
     document.documentElement.lang = currentLang;
     document.querySelectorAll("[data-i18n]").forEach(el => {
-      const k = el.dataset.i18n;
-      if (k === "load_wasm" && wasmReady) {
-        el.textContent = t("wasm_ready");
-      } else {
-        el.textContent = t(k);
-      }
+      el.textContent = t(el.dataset.i18n);
     });
     document.querySelectorAll("[data-lang-btn]").forEach(btn => {
       btn.classList.toggle("active", btn.dataset.langBtn === currentLang);
@@ -1249,9 +1238,6 @@ def _index_html() -> str:
       const zipBuf = await resp.arrayBuffer();
       py.unpackArchive(zipBuf, "zip");
       pyodide = py;
-      wasmReady = true;
-      document.getElementById("btn-load-wasm").disabled = true;
-      document.getElementById("btn-load-wasm").textContent = t("wasm_ready");
       if (isCurrent()) setStatus(t("wasm_engine_ready"));
       return py;
     })().catch(err => {
@@ -1387,8 +1373,6 @@ with zipfile.ZipFile(_exp_buf, "w", compression=zipfile.ZIP_DEFLATED) as _ezf:
       setStatus(t("inspect_error"));
     }
   }
-
-  document.getElementById("btn-load-wasm").addEventListener("click", () => { ensurePyodide(); });
 
   document.getElementById("btn-theme").addEventListener("click", () => {
     const root = document.documentElement;
